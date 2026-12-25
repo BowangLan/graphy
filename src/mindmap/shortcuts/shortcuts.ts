@@ -6,7 +6,7 @@ export type Shortcut = { action: string; keys: string[] }
 
 export type ShortcutGroup = { title: string; shortcuts: Shortcut[] }
 
-/** Keep in step with the keyboard table in docs/features.md. */
+/** Keep in step with the keyboard table in docs/help/keyboard.md. */
 export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'Node Selected',

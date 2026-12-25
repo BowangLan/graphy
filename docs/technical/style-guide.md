@@ -2,7 +2,7 @@
 
 Vercel-like: deep dark, subtle and muted, compact spacing, square corners. The content on the canvas should stand out more than the UI around it.
 
-Tokens are defined in [`src/index.css`](../src/index.css). Use them instead of raw hex values or Tailwind's default palette.
+Tokens are defined in [`src/index.css`](../../src/index.css). Use them instead of raw hex values or Tailwind's default palette.
 
 ## Color
 
@@ -62,7 +62,7 @@ Compact density, on Tailwind's 4px scale (with 2px half-steps where helpful).
 
 ## Components
 
-Shared components are in [`src/components/ui`](../src/components/ui), built on [Base UI](https://base-ui.com). Run the app and open `/components` to see them all. Use these before writing new ones.
+Shared components are in [`src/components/ui`](../../src/components/ui), built on [Base UI](https://base-ui.com). Run the app and open `/components` to see them all. Use these before writing new ones.
 
 - Controls: Button, Input, Textarea, Select, Checkbox, RadioGroup, ChoiceGroup, Switch, Slider. Wrap inputs and selects in a Field for a label, description, or error.
 - Layout and overlays: Dialog, Sheet, Popover, Menu, Tooltip, Tabs, Card, Separator, Kbd.

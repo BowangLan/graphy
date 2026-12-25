@@ -19,7 +19,15 @@ The canvas needs Chrome 157 or later.
 
 ## Docs
 
-- [Features](docs/features.md): what the app does, its requirements and controls
-- [Architecture](docs/architecture.md): how the code is organized
-- [Extending the mind map](docs/extending.md): adding operations, node types, icons and more
-- [Style guide](docs/style-guide.md): rules for UI work
+See [docs/README.md](docs/README.md) for the full documentation index.
+
+### User-facing
+
+- [Help](docs/help/README.md): user guide covering nodes, selection, edges, layouts, canvas, keyboard shortcuts, and settings
+
+### Technical
+
+- [Architecture](docs/technical/architecture.md): how the code is organized
+- [Extending the mind map](docs/technical/extending.md): adding operations, node types, icons, and more
+- [Style guide](docs/technical/style-guide.md): rules for UI work
+- [Product requirements](docs/technical/requirements.md): feature requirements and current limitations

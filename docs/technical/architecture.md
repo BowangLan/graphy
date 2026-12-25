@@ -1,0 +1,57 @@
+# Architecture
+
+How the code is organized and why. To add something, see [extending the mind map](extending.md). For product requirements, see [requirements](requirements.md); for user-facing behavior, see the [help docs](../help/README.md).
+
+## Requirements
+
+- Node types and their components extend to kinds of node beyond text.
+- Connection points extend to custom ones.
+- The icon library can be swapped.
+- The canvas is built on HTML-in-Canvas.
+- The graph engine can be tested on its own, and stays easy to maintain as operations are added.
+- The interface uses Geist and a shared set of basic control and layout components.
+
+## Parts
+
+| Folder | What it does |
+| ------ | ------------ |
+| [`src/graph`](../../src/graph) | The engine: the data model, layout and every operation |
+| [`src/mindmap`](../../src/mindmap) | The mind map UI: turns input into operations and draws the result |
+| [`src/canvas`](../../src/canvas) | A general canvas with pan, zoom, dragging and box selection. Knows nothing about mind maps |
+| [`src/icons`](../../src/icons) | Our icon names, and the library that draws them |
+| [`src/showcase`](../../src/showcase) | The `/components` page |
+| [`src/hooks`](../../src/hooks) | Hooks shared by the canvas and the mind map |
+| [`src/components/ui`](../../src/components/ui) | Shared components, covered in the [style guide](style-guide.md) |
+
+The engine has no React, Zustand or browser code, which the linter enforces, so its tests run on their own.
+
+A `.tsx` file holds one component. The exception is [`icons.tsx`](../../src/components/ui/icons.tsx), a set of small drawings. Logic that isn't markup goes in a hook or a plain function next to it.
+
+Inside `src/mindmap`, [`MindMap`](../../src/mindmap/MindMap.tsx) creates the store, [`MindMapWorkspace`](../../src/mindmap/MindMapWorkspace.tsx) lays out the UI, and [`MindMapCanvas`](../../src/mindmap/MindMapCanvas.tsx) connects the map to the canvas. The folders hold one feature each: `nodes`, `edges`, `appearance`, `entity-types`, `toolbar`, `settings`, `shortcuts`, and `state` for the stores.
+
+## Data
+
+A map is plain JSON (`MindMapDocument` in [`model.ts`](../../src/graph/model.ts)). Each node and edge has a `type` that looks up its behavior.
+
+## State
+
+- A [Zustand](https://zustand.docs.pmnd.rs) store per map holds the document, the selection and the current edit ([`store.ts`](../../src/mindmap/state/store.ts)). Components read it with `useGraph` and change it with `run` from `useRun`.
+- Every change is an operation: an [Effect](https://effect.website) that takes the current state and returns the next one. If it fails, it gives a typed error and the map stays as it was.
+- Anything an operation needs from outside, such as new IDs or rendered heights, comes from `GraphEnvironment` in [`operation.ts`](../../src/graph/operation.ts). Tests supply predictable values.
+- Settings are a separate store ([`settings.ts`](../../src/mindmap/state/settings.ts)) saved in the browser. The engine gets the ones it needs, such as the color of new nodes, through `GraphEnvironment`.
+- Short-lived UI state, such as the camera, an edge being dragged or a node on its way to a new place, stays in the components.
+
+## Rendering
+
+The document changes on every pointer move while dragging, so components are split and memoized to keep that cheap:
+
+- Components read the smallest piece of state they need, as close as possible to where it's used. `MindMapWorkspace` never reads nodes or the selection.
+- The canvas re-renders an item only when its object changes, so operations must keep the same object for nodes they don't touch. Keep `renderItem` stable too.
+- `NodeView` takes a node's `type`, `data` and `appearance` rather than the node, so moving a node doesn't re-render it.
+- Pass memoized components functions that keep their identity: `useCallback`, or [`useEventCallback`](../../src/hooks/use-event-callback.ts) for a handler that needs the latest props. Handlers read current state from the store when they run.
+- Operations put nodes in their final place at once (layout shifts go through `shiftLayout` in [`layout-shift.ts`](../../src/graph/operations/layout-shift.ts)). A single centralized spring-physics engine ([`motion.ts`](../../src/canvas/motion.ts) and [`spring.ts`](../../src/canvas/spring.ts)) animates both nodes and the camera together in lockstep, so anything that moves a node or frames the view is animated with velocity continuity. Drawing code gets current positions from `getPosition`.
+- Values that change every frame, such as the camera or the dash animation, live in refs.
+
+## Canvas
+
+Node content is real HTML drawn into the canvas with the [HTML-in-Canvas API](https://developer.chrome.com/docs/web-platform/html-in-canvas). That keeps it sharp at any zoom and its controls working, but needs Chrome 157 or later.
