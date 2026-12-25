@@ -8,12 +8,12 @@ export type ShortcutGroup = { title: string; shortcuts: Shortcut[] }
 /** Keep in step with the keyboard table in docs/features.md. */
 export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
-    title: 'Node selected',
+    title: 'Node Selected',
     shortcuts: [
-      { action: 'Add child', keys: ['Tab'] },
-      { action: 'Add sibling', keys: ['Enter'] },
+      { action: 'Add Child', keys: ['Tab'] },
+      { action: 'Add Sibling', keys: ['Enter'] },
       { action: 'Edit', keys: ['Space'] },
-      { action: 'Select nearest node', keys: ['←', '↑', '↓', '→'] },
+      { action: 'Select Nearest Node', keys: ['←', '↑', '↓', '→'] },
       { action: 'Delete', keys: [isMac ? '⌫' : 'Delete'] },
       { action: 'Deselect', keys: ['Esc'] },
     ],
@@ -22,29 +22,29 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'Editing',
     shortcuts: [
       { action: 'Finish', keys: ['Enter'] },
-      { action: 'New line', keys: ['Shift', 'Enter'] },
-      { action: 'Finish and add child', keys: ['Tab'] },
-      { action: 'Undo this edit', keys: ['Esc'] },
+      { action: 'New Line', keys: ['Shift', 'Enter'] },
+      { action: 'Finish and Add Child', keys: ['Tab'] },
+      { action: 'Undo This Edit', keys: ['Esc'] },
     ],
   },
   {
     title: 'Selecting',
     shortcuts: [
-      { action: 'Select all nodes', keys: [MOD, 'A'] },
-      { action: 'Add or remove node', keys: ['Shift', 'Click'] },
-      { action: 'Add with a box', keys: ['Shift', 'Drag'] },
+      { action: 'Select All Nodes', keys: [MOD, 'A'] },
+      { action: 'Add or Remove Node', keys: ['Shift', 'Click'] },
+      { action: 'Add With a Box', keys: ['Shift', 'Drag'] },
     ],
   },
   {
     title: 'Canvas',
     shortcuts: [
       { action: 'Pan', keys: ['Space', 'Drag'] },
-      { action: 'Pan, nothing selected', keys: ['←', '↑', '↓', '→'] },
-      { action: 'Zoom in', keys: [MOD, '+'] },
-      { action: 'Zoom out', keys: [MOD, '−'] },
+      { action: 'Pan, Nothing Selected', keys: ['←', '↑', '↓', '→'] },
+      { action: 'Zoom In', keys: [MOD, '+'] },
+      { action: 'Zoom Out', keys: [MOD, '−'] },
       { action: 'Zoom to 100%', keys: [MOD, '0'] },
-      { action: 'Show shortcuts', keys: ['?'] },
-      { action: 'Open settings', keys: [MOD, ','] },
+      { action: 'Show Shortcuts', keys: ['?'] },
+      { action: 'Open Settings', keys: [MOD, ','] },
     ],
   },
 ]

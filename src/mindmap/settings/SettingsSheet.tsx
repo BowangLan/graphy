@@ -22,7 +22,7 @@ export const SettingsSheet = memo(function SettingsSheet({
         finalFocus={finalFocus}
         footer={
           <Button onClick={() => useSettings.setState(DEFAULT_SETTINGS)}>
-            Reset to defaults
+            Reset to Defaults
           </Button>
         }
       >

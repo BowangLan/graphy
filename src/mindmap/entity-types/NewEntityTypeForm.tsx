@@ -1,6 +1,6 @@
-import { memo, useCallback, type Dispatch, type SetStateAction } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { Button } from '../../components/ui/button'
-import { PlusIcon } from '../../components/ui/icons'
+import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
 import {
   createEntityNodeType,
@@ -14,28 +14,33 @@ import { ColorPicker } from '../appearance/ColorPicker'
 import { IconPicker } from '../appearance/IconPicker'
 import { useMindMapStore } from '../state/store'
 
-export type EntityTypeDraft = Pick<EntityTypeConfig, 'label' | 'color' | 'icon'>
+type EntityTypeDraft = Pick<EntityTypeConfig, 'label' | 'color' | 'icon'>
+
+const INITIAL_DRAFT: EntityTypeDraft = {
+  label: '',
+  color: 'blue',
+  icon: 'tag',
+}
 
 type Props = {
-  draft: EntityTypeDraft
-  onDraftChange: Dispatch<SetStateAction<EntityTypeDraft>>
-  onCreated: (type: EntityNodeType) => void
+  onCreated: () => void
+  onCancel: () => void
 }
 
 export const NewEntityTypeForm = memo(function NewEntityTypeForm({
-  draft,
-  onDraftChange,
   onCreated,
+  onCancel,
 }: Props) {
   const store = useMindMapStore()
+  const [draft, setDraft] = useState<EntityTypeDraft>(INITIAL_DRAFT)
 
   const changeColor = useCallback(
-    (color: NodeColor) => onDraftChange((current) => ({ ...current, color })),
-    [onDraftChange],
+    (color: NodeColor) => setDraft((current) => ({ ...current, color })),
+    [],
   )
   const changeIcon = useCallback(
-    (icon: IconName) => onDraftChange((current) => ({ ...current, icon })),
-    [onDraftChange],
+    (icon: IconName) => setDraft((current) => ({ ...current, icon })),
+    [],
   )
 
   const create = () => {
@@ -44,22 +49,21 @@ export const NewEntityTypeForm = memo(function NewEntityTypeForm({
     const { graph, run } = store.getState()
     const type = getUnusedType(label, graph.document.entityTypes ?? [])
     if (run(ops.addEntityType({ ...draft, type, label, colorMode: 'left' }))) {
-      onDraftChange((current) => ({ ...current, label: '' }))
-      onCreated(type)
+      setDraft(INITIAL_DRAFT)
+      onCreated()
     }
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="text-base font-medium text-foreground">New entity type</h3>
-      <div className="flex gap-1.5">
+      <Field label="Name">
         <Input
-          aria-label="New entity type name"
+          autoFocus
           placeholder="e.g. Repository, Metric, Cluster…"
           value={draft.label}
           onChange={(event) => {
             const label = event.target.value
-            onDraftChange((current) => ({ ...current, label }))
+            setDraft((current) => ({ ...current, label }))
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
@@ -68,17 +72,22 @@ export const NewEntityTypeForm = memo(function NewEntityTypeForm({
             }
           }}
         />
+      </Field>
+      <ColorPicker value={draft.color} onValueChange={changeColor} />
+      <IconPicker value={draft.icon} onValueChange={changeIcon} />
+      <div className="flex justify-end gap-1.5 border-t border-border pt-2.5">
+        <Button size="small" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button
           variant="primary"
+          size="small"
           onClick={create}
           disabled={!draft.label.trim()}
         >
-          <PlusIcon />
-          Add
+          Add Type
         </Button>
       </div>
-      <ColorPicker value={draft.color} onValueChange={changeColor} />
-      <IconPicker value={draft.icon} onValueChange={changeIcon} />
     </div>
   )
 })

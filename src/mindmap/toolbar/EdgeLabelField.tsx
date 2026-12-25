@@ -17,7 +17,7 @@ export const EdgeLabelField = memo(function EdgeLabelField() {
     <div className="pointer-events-auto flex items-center gap-1.5 border border-border bg-surface px-2 py-1">
       <span className="text-sm text-muted">Relation</span>
       <Input
-        aria-label="Relationship label"
+        aria-label="Relationship Label"
         placeholder="e.g. DEPENDS_ON"
         value={edge.label ?? ''}
         onChange={(event) => run(ops.setEdgeLabel(edge.id, event.target.value))}

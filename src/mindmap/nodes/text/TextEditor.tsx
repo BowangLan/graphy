@@ -20,7 +20,7 @@ export function TextEditor({ value, onChange, onDone }: Props) {
     <textarea
       ref={ref}
       rows={1}
-      aria-label="Node text"
+      aria-label="Node Text"
       placeholder="Type something…"
       className={`${nodeText} field-sizing-content resize-none outline-none placeholder:text-muted`}
       value={value}

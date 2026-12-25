@@ -68,3 +68,8 @@ Shared components are in [`src/components/ui`](../src/components/ui), built on [
 - Layout and overlays: Dialog, Sheet, Popover, Menu, Tooltip, Tabs, Card, Separator, Kbd.
 - Triggers take a Button through `render`: `<DialogTrigger render={<Button />}>Open</DialogTrigger>`.
 - On the canvas, dragging a control inside an item won't move the item. For a custom control, add `data-canvas-interactive`.
+
+## Anti-patterns
+
+- **Uncapitalized buttons, labels, and titles.** Capitalize (Title Case) all action text inside buttons, labels, and titles (pages, sheets, dialogs, panels, sections). Write "Entity Types", "New Entity Type", and "Remove Type" — not "Entity types", "New entity type", or "Remove type". Keep full-sentence descriptions and helper text in sentence case.
+- **Inline forms or expanding rows for entity lists.** When managing a list of entities (for example, in the Entity Types sheet), always use a contextual `Popover` or `Dialog` for create and update actions. Don't embed a permanent creation form alongside the list or expand list rows inline like an accordion to edit an item.

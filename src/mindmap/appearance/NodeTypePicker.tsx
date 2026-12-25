@@ -43,7 +43,7 @@ export const NodeTypePicker = memo(function NodeTypePicker({
 
   return (
     <ChoiceGroup
-      label="Entity type"
+      label="Entity Type"
       options={options}
       value={value}
       onValueChange={onValueChange}

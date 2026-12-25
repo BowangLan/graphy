@@ -15,7 +15,7 @@ export const PresetSelect = memo(function PresetSelect({
 }: Props) {
   return (
     <Select
-      aria-label="Graph preset"
+      aria-label="Graph Preset"
       options={PRESET_OPTIONS}
       value={value}
       onValueChange={onValueChange}

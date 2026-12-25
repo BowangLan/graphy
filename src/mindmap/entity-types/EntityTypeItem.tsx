@@ -1,6 +1,10 @@
-import { memo } from 'react'
-import { cn } from '../../components/ui/cn'
-import type { EntityNodeType, EntityTypeConfig } from '../../graph/model'
+import { memo, useState } from 'react'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '../../components/ui/popover'
+import type { EntityTypeConfig } from '../../graph/model'
 import { Icon } from '../../icons/Icon'
 import { getNodeColor } from '../appearance/colors'
 import { useGraph } from '../state/store'
@@ -8,31 +12,19 @@ import { EntityTypeEditor } from './EntityTypeEditor'
 
 type Props = {
   entity: EntityTypeConfig
-  isExpanded: boolean
-  onExpandedTypeChange: (type: EntityNodeType | null) => void
 }
 
-/** An entity type and how many nodes use it. Expands to edit it. */
-export const EntityTypeItem = memo(function EntityTypeItem({
-  entity,
-  isExpanded,
-  onExpandedTypeChange,
-}: Props) {
+/** An entity type and how many nodes use it. Opens a contextual popover to edit it. */
+export const EntityTypeItem = memo(function EntityTypeItem({ entity }: Props) {
+  const [open, setOpen] = useState(false)
   const count = useGraph(
     ({ document }) =>
       document.nodes.filter((node) => node.type === entity.type).length,
   )
 
   return (
-    <div className="border border-border bg-background">
-      <button
-        type="button"
-        onClick={() => onExpandedTypeChange(isExpanded ? null : entity.type)}
-        className={cn(
-          'flex w-full items-center gap-2 px-2.5 py-2 text-left transition-colors hover:bg-hover',
-          isExpanded && 'bg-hover',
-        )}
-      >
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className="flex w-full items-center gap-2 border border-border bg-background px-2.5 py-2 text-left transition-colors hover:bg-hover data-popup-open:bg-hover">
         <span
           className="flex size-4 shrink-0 items-center justify-center text-muted"
           style={{ color: getNodeColor(entity) }}
@@ -43,14 +35,16 @@ export const EntityTypeItem = memo(function EntityTypeItem({
           {entity.label}
         </span>
         <span className="text-xs text-muted tabular-nums">{count}</span>
-      </button>
-
-      {isExpanded && (
-        <EntityTypeEditor
-          entity={entity}
-          onRemoved={() => onExpandedTypeChange(null)}
-        />
-      )}
-    </div>
+      </PopoverTrigger>
+      <PopoverContent
+        side="left"
+        align="start"
+        sideOffset={8}
+        title="Edit Entity Type"
+        className="w-72"
+      >
+        <EntityTypeEditor entity={entity} onRemoved={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
   )
 })

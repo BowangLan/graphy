@@ -15,7 +15,7 @@ export const ShortcutsDialog = memo(function ShortcutsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="Keyboard shortcuts"
+        title="Keyboard Shortcuts"
         className="max-w-2xl"
         finalFocus={finalFocus}
       >

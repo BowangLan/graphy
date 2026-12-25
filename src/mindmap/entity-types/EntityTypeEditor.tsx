@@ -1,4 +1,5 @@
 import { Button } from '../../components/ui/button'
+import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
 import type { EntityTypeConfig } from '../../graph/model'
 import * as ops from '../../graph/operations'
@@ -10,29 +11,24 @@ type Props = { entity: EntityTypeConfig; onRemoved: () => void }
 export function EntityTypeEditor({ entity, onRemoved }: Props) {
   const run = useRun()
   const { type } = entity
-  const inputId = `label-${type}`
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border p-2.5">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={inputId} className="text-sm font-medium text-muted">
-          Name
-        </label>
+    <div className="flex flex-col gap-3">
+      <Field label="Name">
         <Input
-          id={inputId}
           value={entity.label}
           onChange={(event) =>
             run(ops.updateEntityType(type, { label: event.target.value }))
           }
         />
-      </div>
+      </Field>
 
       <AppearanceFields
         appearance={entity}
         onChange={(change) => run(ops.updateEntityType(type, change))}
       />
 
-      <div className="flex justify-end pt-1">
+      <div className="flex justify-end border-t border-border pt-2.5">
         <Button
           variant="danger"
           size="small"
@@ -41,7 +37,7 @@ export function EntityTypeEditor({ entity, onRemoved }: Props) {
             onRemoved()
           }}
         >
-          Remove type
+          Remove Type
         </Button>
       </div>
     </div>

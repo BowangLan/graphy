@@ -56,7 +56,7 @@ export function SettingsForm() {
       />
       <div className="flex flex-col gap-1.5">
         <Switch
-          label="Snap to grid"
+          label="Snap to Grid"
           aria-describedby={snapHintId}
           checked={settings.snapToGrid}
           onCheckedChange={(snapToGrid) => set({ snapToGrid })}
@@ -67,7 +67,7 @@ export function SettingsForm() {
       </div>
       <div className="flex flex-col gap-1.5">
         <ChoiceGroup
-          label="Scroll to"
+          label="Scroll To"
           options={SCROLLS}
           value={settings.scroll}
           onValueChange={(scroll) => set({ scroll })}
@@ -81,7 +81,7 @@ export function SettingsForm() {
         </p>
       </div>
       <ChoiceGroup
-        label="Connection lines"
+        label="Connection Lines"
         options={EDGES}
         value={settings.edgeType}
         onValueChange={(edgeType) => set({ edgeType })}
@@ -89,7 +89,7 @@ export function SettingsForm() {
         optionClassName={bordered}
       />
       <ChoiceGroup
-        label="New node color"
+        label="New Node Color"
         options={NEW_NODE_COLORS}
         value={settings.newNodeColor}
         onValueChange={(newNodeColor) => set({ newNodeColor })}

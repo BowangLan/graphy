@@ -39,7 +39,7 @@ export function OverlaysSection() {
         <Dialog>
           <DialogTrigger render={<Button />}>Dialog</DialogTrigger>
           <DialogContent
-            title="Rename graph"
+            title="Rename Graph"
             description="You can change this at any time."
             footer={
               <>
@@ -50,7 +50,7 @@ export function OverlaysSection() {
               </>
             }
           >
-            <Field label="Graph name">
+            <Field label="Graph Name">
               <Input defaultValue="Untitled" />
             </Field>
           </DialogContent>
@@ -76,7 +76,10 @@ export function OverlaysSection() {
       <Row>
         {SIDES.map((side) => (
           <Sheet key={side}>
-            <SheetTrigger render={<Button />}>Sheet {side}</SheetTrigger>
+            <SheetTrigger render={<Button />}>
+              Sheet {side[0].toUpperCase()}
+              {side.slice(1)}
+            </SheetTrigger>
             <SheetContent
               side={side}
               title="Settings"
@@ -87,7 +90,7 @@ export function OverlaysSection() {
                 </SheetClose>
               }
             >
-              <Switch label="Show grid" defaultChecked />
+              <Switch label="Show Grid" defaultChecked />
             </SheetContent>
           </Sheet>
         ))}

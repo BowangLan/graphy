@@ -4,8 +4,8 @@ import type { ColorMode } from '../../graph/model'
 
 const MODES: { value: ColorMode; label: string }[] = [
   { value: 'none', label: 'None' },
-  { value: 'left', label: 'Left border' },
-  { value: 'all', label: 'All borders' },
+  { value: 'left', label: 'Left Border' },
+  { value: 'all', label: 'All Borders' },
 ]
 
 type Props = { value: ColorMode; onValueChange: (value: ColorMode) => void }
@@ -16,7 +16,7 @@ export const ColorModePicker = memo(function ColorModePicker({
 }: Props) {
   return (
     <ChoiceGroup
-      label="Color mode"
+      label="Color Mode"
       options={MODES}
       value={value}
       onValueChange={onValueChange}

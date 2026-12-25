@@ -43,7 +43,7 @@ export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
       <input
         ref={inputRef}
         type="text"
-        aria-label="Entity name"
+        aria-label="Entity Name"
         placeholder="Entity name…"
         className="w-full bg-transparent text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted"
         value={label}
@@ -67,7 +67,7 @@ export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
           className="flex items-center gap-1 self-start px-1 py-0.5 text-sm text-muted transition-colors hover:bg-hover hover:text-foreground"
         >
           <PlusIcon width={10} height={10} />
-          Add property
+          Add Property
         </button>
       </div>
     </div>

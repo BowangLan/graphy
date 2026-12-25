@@ -17,17 +17,17 @@ export const ZoomControls = memo(function ZoomControls({
 }: Props) {
   return (
     <>
-      <ToolbarButton label="Zoom out" onClick={onZoomOut}>
+      <ToolbarButton label="Zoom Out" onClick={onZoomOut}>
         <MinusIcon />
       </ToolbarButton>
       <ToolbarButton
-        label="Reset zoom to 100%"
+        label="Reset Zoom to 100%"
         className="w-13 text-sm font-normal tabular-nums"
         onClick={onReset}
       >
         {Math.round(zoom * 100)}%
       </ToolbarButton>
-      <ToolbarButton label="Zoom in" onClick={onZoomIn}>
+      <ToolbarButton label="Zoom In" onClick={onZoomIn}>
         <PlusIcon />
       </ToolbarButton>
     </>

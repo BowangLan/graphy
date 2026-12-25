@@ -10,13 +10,13 @@ export function TogglesSection() {
   const [align, setAlign] = useState<'left' | 'right'>('left')
 
   return (
-    <Section title="Toggles and slider">
+    <Section title="Toggles and Slider">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-3">
-          <Checkbox label="Snap to grid" defaultChecked />
-          <Checkbox label="Some selected" indeterminate />
+          <Checkbox label="Snap to Grid" defaultChecked />
+          <Checkbox label="Some Selected" indeterminate />
           <Checkbox label="Unavailable" disabled />
-          <Switch label="Show grid" defaultChecked />
+          <Switch label="Show Grid" defaultChecked />
         </div>
         <RadioGroup
           label="Direction"

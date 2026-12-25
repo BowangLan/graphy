@@ -11,7 +11,7 @@ export const CanvasActions = memo(function CanvasActions({
 }: Props) {
   return (
     <>
-      <ToolbarButton label="Keyboard shortcuts" onClick={onOpenHelp}>
+      <ToolbarButton label="Keyboard Shortcuts" onClick={onOpenHelp}>
         <KeyboardIcon />
       </ToolbarButton>
       <ToolbarButton label="Settings" onClick={onOpenSettings}>
