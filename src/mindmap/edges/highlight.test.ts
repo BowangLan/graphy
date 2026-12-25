@@ -15,3 +15,14 @@ test.each<[string, Selection, Hovered, string[]]>([
   const isHighlighted = createHighlightTest(selection, hovered)
   expect(edges.filter(isHighlighted).map(({ id }) => id)).toEqual(expected)
 })
+
+test('highlights forcedEdgeIds and activeNodeIds passed in extra', () => {
+  const isHighlighted = createHighlightTest(null, null, {
+    forcedEdgeIds: new Set(['c-d']),
+    activeNodeIds: new Set(['a']),
+  })
+  expect(edges.filter(isHighlighted).map(({ id }) => id)).toEqual([
+    'a-b',
+    'c-d',
+  ])
+})
