@@ -6,9 +6,10 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react'
+import { GRID_SIZE } from '../canvas/grid'
 import { InfiniteCanvas, type CanvasHandle } from '../canvas/InfiniteCanvas'
 import { ToolbarButton } from '../canvas/ToolbarButton'
-import { KeyboardIcon } from '../components/ui/icons'
+import { KeyboardIcon, SettingsIcon } from '../components/ui/icons'
 import type { Point } from '../geometry'
 import {
   findNodeAt,
@@ -27,6 +28,8 @@ import * as ops from '../graph/operations'
 import { getSelectedNodeIds } from '../graph/state'
 import { edgeTypes } from './edge-types'
 import { NODE_GUTTER, NodeView } from './NodeView'
+import { useSettings } from './settings'
+import { SettingsSheet } from './SettingsSheet'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import {
   createMindMapStore,
@@ -48,6 +51,13 @@ const ARROWS: Record<string, Point> = {
   ArrowDown: { x: 0, y: 1 },
 }
 
+const snap = (value: number) => Math.round(value / GRID_SIZE) * GRID_SIZE
+
+const getDefaults = () => {
+  const { newNodeColor, edgeType } = useSettings.getState()
+  return { nodeColor: newNodeColor === 'none' ? null : newNodeColor, edgeType }
+}
+
 const hitTestContext = document.createElement('canvas').getContext('2d')!
 
 export function MindMap({
@@ -62,7 +72,9 @@ export function MindMap({
   }, [])
   // The store only calls heightOf when it runs an operation, never in render.
   // oxlint-disable-next-line react/refs
-  const [store] = useState(() => createMindMapStore(initialDocument, heightOf))
+  const [store] = useState(() =>
+    createMindMapStore(initialDocument, heightOf, getDefaults),
+  )
   return (
     <MindMapStoreContext value={store}>
       <MindMapCanvas canvasRef={canvasRef} heightOf={heightOf} />
@@ -83,6 +95,7 @@ function MindMapCanvas({
   const map = useGraph((graph) => graph.document)
   const selection = useGraph((graph) => graph.selection)
   const selectedIds = getSelectedNodeIds(selection)
+  const { grid, snapToGrid, scroll, edgeType } = useSettings()
   /** Nodes that stay selected while dragging a selection box. */
   const marqueeBaseRef = useRef<readonly string[]>([])
   /** The loose end of an edge being dragged out of a port. */
@@ -90,8 +103,14 @@ function MindMapCanvas({
   const cancelConnectionRef = useRef<(() => void) | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
 
   useEffect(() => () => cancelConnectionRef.current?.(), [])
+
+  // New edges take the setting from getDefaults. This updates existing ones.
+  useEffect(() => {
+    run(ops.setEdgeType(edgeType))
+  }, [run, edgeType])
 
   const getEdgePath = useCallback(
     (edge: MindMapEdge) => {
@@ -124,10 +143,10 @@ function MindMapCanvas({
           direction: { x: -from.direction.x, y: -from.direction.y },
         }
         ctx.strokeStyle = color('muted')
-        ctx.stroke(edgeTypes.curve.getPath(from, to))
+        ctx.stroke(edgeTypes[edgeType].getPath(from, to))
       }
     },
-    [map, selection, getEdgePath, heightOf],
+    [map, selection, getEdgePath, heightOf, edgeType],
   )
 
   const findEdgeAt = (point: Point) => {
@@ -220,6 +239,11 @@ function MindMapCanvas({
       return
     }
     if (event.ctrlKey || event.metaKey) {
+      if (event.key === ',') {
+        setIsSettingsOpen(true)
+        event.preventDefault()
+        return
+      }
       if (event.key.toLowerCase() !== 'a' || event.shiftKey) return
       run(ops.selectAll())
       event.preventDefault()
@@ -297,9 +321,17 @@ function MindMapCanvas({
       <InfiniteCanvas
         ref={canvasRef}
         items={items}
-        onItemMove={(id, x, y) =>
-          run(ops.moveNode(id, x + NODE_GUTTER, y + NODE_GUTTER))
-        }
+        grid={grid}
+        scroll={scroll}
+        onItemMove={(id, itemX, itemY) => {
+          const x = itemX + NODE_GUTTER
+          const y = itemY + NODE_GUTTER
+          run(
+            snapToGrid
+              ? ops.moveNode(id, snap(x), snap(y))
+              : ops.moveNode(id, x, y),
+          )
+        }}
         onItemPress={(id, additive) => {
           if (additive) {
             run(ops.toggleNode(id))
@@ -327,15 +359,24 @@ function MindMapCanvas({
         onSpaceTap={onSpaceTap}
         drawUnderlay={drawEdges}
         toolbar={
-          <ToolbarButton
-            label="Keyboard shortcuts"
-            onClick={() => setIsHelpOpen(true)}
-          >
-            <KeyboardIcon />
-          </ToolbarButton>
+          <>
+            <ToolbarButton
+              label="Keyboard shortcuts"
+              onClick={() => setIsHelpOpen(true)}
+            >
+              <KeyboardIcon />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Settings"
+              onClick={() => setIsSettingsOpen(true)}
+            >
+              <SettingsIcon />
+            </ToolbarButton>
+          </>
         }
       />
       <ShortcutsDialog open={isHelpOpen} onOpenChange={setIsHelpOpen} />
+      <SettingsSheet open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />
       {map.nodes.length === 0 && (
         <p className="pointer-events-none fixed inset-0 flex items-center justify-center text-sm text-muted">
           Double-click to add a node

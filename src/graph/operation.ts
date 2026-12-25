@@ -1,7 +1,14 @@
 import { Context, Data, Effect } from 'effect'
 import type { HeightOf } from './layout'
-import type { MindMapDocument, MindMapNode } from './model'
+import type { EdgeType, MindMapDocument, MindMapNode, NodeColor } from './model'
 import type { GraphState } from './state'
+
+/** How new nodes and edges start out. */
+export type GraphDefaults = {
+  /** Null leaves new nodes uncolored. */
+  nodeColor: NodeColor | null
+  edgeType: EdgeType
+}
 
 /** What the graph needs from outside. Tests provide their own. */
 export class GraphEnvironment extends Context.Service<
@@ -10,6 +17,7 @@ export class GraphEnvironment extends Context.Service<
     /** Returns a new unique ID on each call. */
     readonly createId: () => string
     readonly heightOf: HeightOf
+    readonly getDefaults: () => GraphDefaults
   }
 >()('graphy/GraphEnvironment') {}
 

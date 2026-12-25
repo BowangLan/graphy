@@ -24,7 +24,7 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 - The icon is the same size as the node's text and takes the node's color. With no color it's muted.
 - There are eight colors and 40 icons. Picking a color on an uncolored node turns on the left border.
 - With several nodes selected, a change made from any of them applies to all.
-- New nodes start uncolored, with the text icon.
+- New nodes start with the text icon, uncolored unless you pick a color in [settings](#settings).
 
 ### Selecting several nodes
 
@@ -92,13 +92,32 @@ Delete and Escape also work on a selected edge.
 
 | Action           | How                                                                      |
 | ---------------- | ------------------------------------------------------------------------ |
-| Pan              | Scroll, middle-drag, Space+drag, two-finger drag on touch, or arrow keys with nothing selected |
+| Pan              | Scroll (Shift+scroll if scrolling is set to zoom), middle-drag, Space+drag, two-finger drag on touch, or arrow keys with nothing selected |
 | Zoom, 10–800%    | Pinch, Ctrl/Cmd+scroll, Ctrl/Cmd and +/−, or the toolbar                  |
 | Reset to 100%    | Ctrl/Cmd+0, or click the percentage                                      |
 
 - Nodes stay sharp at any zoom, and the controls in them work.
-- A dot grid shows position and scale.
+- A grid shows position and scale.
 - Needs Chrome 157 or later. Other browsers show a notice.
+
+## Settings
+
+**Requirements:** a basic set of preferences.
+
+Click the settings button in the bottom-right toolbar, or press Ctrl/Cmd+, when you aren't editing text.
+
+| Setting          | Choices                          | Default |
+| ---------------- | -------------------------------- | ------- |
+| Grid             | Dots, lines or none              | Dots    |
+| Snap to grid     | On or off                        | Off     |
+| Scroll to        | Pan or zoom                      | Pan     |
+| Connection lines | Curved, straight or elbow        | Curved  |
+| New node color   | None, or one of the eight colors | None    |
+
+- Changes apply right away and are saved in this browser. They aren't part of a map.
+- Snapping applies while dragging, to the top-left corner of the node you drag. It works with the grid hidden, and other selected nodes keep their distance from it.
+- The connection line setting changes every connection, not only new ones.
+- A new node color shows as a left border. Existing nodes keep their color.
 
 ## Interface
 

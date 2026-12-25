@@ -32,6 +32,7 @@ A map is plain JSON (`MindMapDocument` in [`model.ts`](../src/graph/model.ts)). 
 - A [Zustand](https://zustand.docs.pmnd.rs) store per map holds the document, the selection and the current edit ([`store.ts`](../src/mindmap/store.ts)). Components read it with `useGraph` and change it with `run` from `useRun`.
 - Every change is an operation: an [Effect](https://effect.website) that takes the current state and returns the next one. If it fails, it gives a typed error and the map stays as it was.
 - Anything an operation needs from outside, such as new IDs or rendered heights, comes from `GraphEnvironment` in [`operation.ts`](../src/graph/operation.ts). Tests supply predictable values.
+- Settings are a separate store ([`settings.ts`](../src/mindmap/settings.ts)) saved in the browser. The engine gets the ones it needs, such as the color of new nodes, through `GraphEnvironment`.
 - Short-lived UI state, such as the camera or an edge being dragged, stays in the components.
 
 ## Canvas

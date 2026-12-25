@@ -1,7 +1,12 @@
 import { Context, Effect } from 'effect'
 import type { MindMapEdge, MindMapNode } from './model'
 import { createNode } from './node-types'
-import { GraphEnvironment, type GraphError, type Operation } from './operation'
+import {
+  GraphEnvironment,
+  type GraphDefaults,
+  type GraphError,
+  type Operation,
+} from './operation'
 import { createEdge } from './operations/edges'
 import { createGraphState } from './state'
 
@@ -15,6 +20,7 @@ export const testNode = (id: string, x = 0, y = 0): MindMapNode => ({
 export const testEdge = (parentId: string, childId: string): MindMapEdge =>
   createEdge(
     `${parentId}-${childId}`,
+    'curve',
     { nodeId: parentId, portId: 'right' },
     { nodeId: childId, portId: 'left' },
   )
@@ -27,16 +33,19 @@ export function makeTestGraph({
   nodes = [],
   edges = [],
   heights = {},
+  defaults = {},
 }: {
   nodes?: MindMapNode[]
   edges?: MindMapEdge[]
   heights?: Record<string, number>
+  defaults?: Partial<GraphDefaults>
 } = {}) {
   let count = 0
   const runSync = Effect.runSyncWith(
     Context.make(GraphEnvironment, {
       createId: () => `new-${++count}`,
       heightOf: (id) => heights[id],
+      getDefaults: () => ({ nodeColor: null, edgeType: 'curve', ...defaults }),
     }),
   )
   let state = createGraphState({ nodes, edges })

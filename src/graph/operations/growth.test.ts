@@ -86,3 +86,17 @@ test('adding to a missing node or port fails', () => {
     portId: 'top',
   })
 })
+
+test('new nodes and edges use the defaults', () => {
+  const graph = makeTestGraph({
+    nodes: [testNode('a')],
+    defaults: { nodeColor: 'green', edgeType: 'straight' },
+  })
+  graph.run(addChild('a'), addSibling('a'), addNodeAt({ x: 0, y: 500 }))
+  const [, ...added] = graph.state.document.nodes
+  expect(added).toHaveLength(3)
+  for (const { appearance } of added) {
+    expect(appearance).toMatchObject({ colorMode: 'left', color: 'green' })
+  }
+  expect(graph.state.document.edges[0].type).toBe('straight')
+})

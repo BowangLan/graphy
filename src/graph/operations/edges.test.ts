@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { makeTestGraph, testEdge, testNode } from '../testing'
-import { connect, connectAt } from './edges'
+import { connect, connectAt, setEdgeType } from './edges'
 
 const from = { nodeId: 'a', portId: 'right' }
 const to = { nodeId: 'b', portId: 'left' }
@@ -44,4 +44,20 @@ test.each([
     connectAt(from, 'b', { x, y: 23 }),
   )
   expect(document.edges[0].to).toEqual({ nodeId: 'b', portId })
+})
+
+test('connect uses the default edge type', () => {
+  const graph = makeTestGraph({ nodes, defaults: { edgeType: 'elbow' } })
+  expect(graph.run(connect(from, to)).document.edges[0].type).toBe('elbow')
+})
+
+test('setEdgeType changes every edge, or nothing if they match', () => {
+  const graph = makeTestGraph({
+    nodes: [...nodes, testNode('c', 600)],
+    edges: [testEdge('a', 'b'), testEdge('b', 'c')],
+  })
+  const before = graph.state
+  expect(graph.run(setEdgeType('curve'))).toBe(before)
+  const { edges } = graph.run(setEdgeType('straight')).document
+  expect(edges.map(({ type }) => type)).toEqual(['straight', 'straight'])
 })

@@ -63,7 +63,9 @@ export type Port = {
 export type EdgeEnd = { nodeId: string; portId: string }
 
 /** To add an edge type, extend this and add a spec in mindmap/edge-types.ts. */
-export type EdgeType = 'curve'
+export const EDGE_TYPES = ['curve', 'straight', 'elbow'] as const
+
+export type EdgeType = (typeof EDGE_TYPES)[number]
 
 /** Runs from parent to child. */
 export type MindMapEdge = {

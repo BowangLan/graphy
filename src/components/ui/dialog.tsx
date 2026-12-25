@@ -17,6 +17,8 @@ export type DialogContentProps = {
   description?: ReactNode
   /** Actions, aligned to the end. */
   footer?: ReactNode
+  /** Darkens the page behind. Turn off to keep live changes there visible. */
+  dimmed?: boolean
   /** Where focus goes on close. Defaults to the trigger. */
   finalFocus?: ComponentProps<typeof Base.Popup>['finalFocus']
   className?: string
@@ -41,13 +43,16 @@ export function DialogPanel({
   title,
   description,
   footer,
+  dimmed = true,
   finalFocus,
   className,
   children,
 }: DialogContentProps) {
   return (
     <Base.Portal>
-      <Base.Backdrop className={cn('fixed inset-0 z-50 bg-black/70', fade)} />
+      <Base.Backdrop
+        className={cn('fixed inset-0 z-50', dimmed && 'bg-black/70', fade)}
+      />
       <Base.Popup
         finalFocus={finalFocus}
         className={cn('fixed z-50 flex flex-col', className)}

@@ -5,6 +5,7 @@ import type { HeightOf } from '../graph/layout'
 import type { MindMapDocument } from '../graph/model'
 import {
   GraphEnvironment,
+  type GraphDefaults,
   type GraphError,
   type Operation,
 } from '../graph/operation'
@@ -22,10 +23,12 @@ export type MindMapStore = {
 export function createMindMapStore(
   document: MindMapDocument,
   heightOf: HeightOf,
+  getDefaults: () => GraphDefaults,
 ) {
   const environment = Context.make(GraphEnvironment, {
     createId: () => crypto.randomUUID(),
     heightOf,
+    getDefaults,
   })
   return createStore<MindMapStore>()((set, get) => ({
     graph: createGraphState(document),

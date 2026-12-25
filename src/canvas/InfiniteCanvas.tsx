@@ -17,6 +17,7 @@ import {
   zoomTo,
   type Camera,
 } from './camera'
+import { drawGrid, type GridStyle } from './grid'
 import { supportsHtmlInCanvas } from './html-in-canvas'
 import { ToolbarButton } from './ToolbarButton'
 
@@ -42,6 +43,9 @@ export type CanvasHandle = {
 type Props = {
   ref?: Ref<CanvasHandle>
   items: CanvasItem[]
+  grid?: GridStyle
+  /** Ctrl or Cmd always zooms, and Shift always pans. */
+  scroll?: 'pan' | 'zoom'
   onItemMove: (id: string, x: number, y: number) => void
   /** `additive` means Shift, Ctrl or Cmd is held, to extend a selection. */
   onItemPress?: (id: string, additive: boolean) => void
@@ -82,8 +86,6 @@ const DRAG_THRESHOLD = 3
 const REVEAL_MARGIN = 48
 const ZOOM_STEP = 1.25
 const ARROW_PAN = 64
-const GRID_SIZE = 24
-const MIN_GRID_SPACING = 16
 /** Targets that handle their own pointer and keyboard input. */
 const INTERACTIVE = [
   'a',
@@ -103,6 +105,8 @@ const INTERACTIVE = [
 export function InfiniteCanvas({
   ref,
   items,
+  grid = 'dots',
+  scroll = 'pan',
   onItemMove,
   onItemPress,
   onItemClick,
@@ -119,6 +123,8 @@ export function InfiniteCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const elementsRef = useRef(new Map<string, HTMLElement>())
   const itemsRef = useRef(items)
+  const gridRef = useRef(grid)
+  const scrollRef = useRef(scroll)
   const drawUnderlayRef = useRef(drawUnderlay)
   const onKeyDownRef = useRef(onKeyDownProp)
   const onSpaceTapRef = useRef(onSpaceTap)
@@ -153,6 +159,7 @@ export function InfiniteCanvas({
     ctx.scale(scaleX, scaleY)
     drawGrid(
       ctx,
+      gridRef.current,
       camera,
       canvas.clientWidth,
       canvas.clientHeight,
@@ -290,13 +297,15 @@ export function InfiniteCanvas({
   useLayoutEffect(() => {
     onKeyDownRef.current = onKeyDownProp
     onSpaceTapRef.current = onSpaceTap
-  }, [onKeyDownProp, onSpaceTap])
+    scrollRef.current = scroll
+  }, [onKeyDownProp, onSpaceTap, scroll])
 
   useLayoutEffect(() => {
     itemsRef.current = items
+    gridRef.current = grid
     drawUnderlayRef.current = drawUnderlay
     requestDraw()
-  }, [items, drawUnderlay, requestDraw])
+  }, [items, grid, drawUnderlay, requestDraw])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -333,7 +342,11 @@ export function InfiniteCanvas({
       const dy = event.deltaY * unit
       const camera = cameraRef.current
       // Trackpad pinches arrive as wheel events with ctrlKey set.
-      if (event.ctrlKey || event.metaKey) {
+      const isZoom =
+        event.ctrlKey ||
+        event.metaKey ||
+        (scrollRef.current === 'zoom' && !event.shiftKey)
+      if (isZoom) {
         // Clamped so one mouse-wheel notch isn't a huge jump.
         const delta = Math.max(-25, Math.min(25, dy))
         setCamera(
@@ -610,28 +623,6 @@ export function InfiniteCanvas({
       </div>
     </div>
   )
-}
-
-function drawGrid(
-  ctx: CanvasRenderingContext2D,
-  camera: Camera,
-  width: number,
-  height: number,
-  color: string,
-) {
-  // Drop every other dot as you zoom out, so the grid never gets dense.
-  let spacing = GRID_SIZE * camera.zoom
-  while (spacing < MIN_GRID_SPACING) spacing *= 2
-
-  const offset = (value: number) => ((value % spacing) + spacing) % spacing
-  ctx.beginPath()
-  for (let x = offset(camera.x); x < width; x += spacing) {
-    for (let y = offset(camera.y); y < height; y += spacing) {
-      ctx.rect(x - 0.75, y - 0.75, 1.5, 1.5)
-    }
-  }
-  ctx.fillStyle = color
-  ctx.fill()
 }
 
 function toCanvasPoint(

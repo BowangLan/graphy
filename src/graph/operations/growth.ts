@@ -31,14 +31,17 @@ const findPort = (node: MindMapNode, portId: string) => {
     : Effect.fail(new PortNotFound({ nodeId: node.id, portId }))
 }
 
+const createDefaultNode = Effect.fnUntraced(function* (position: Point) {
+  const { createId, getDefaults } = yield* GraphEnvironment
+  const { nodeColor } = getDefaults()
+  return createNode(createId(), DEFAULT_NODE_TYPE, position, nodeColor)
+})
+
 /** Adds an unconnected node centered on `point`. */
 export const addNodeAt = (point: Point): Operation =>
   Effect.fnUntraced(function* (state) {
-    const { createId } = yield* GraphEnvironment
     const position = centerOn(getNodeSpec(DEFAULT_NODE_TYPE).size, point)
-    return yield* addNode(createNode(createId(), DEFAULT_NODE_TYPE, position))(
-      state,
-    )
+    return yield* addNode(yield* createDefaultNode(position))(state)
   })
 
 /**
@@ -51,7 +54,7 @@ export const addConnectedNode = (
   { avoidOverlap = false } = {},
 ): Operation<NodeNotFound | PortNotFound> =>
   Effect.fnUntraced(function* (state) {
-    const { createId, heightOf } = yield* GraphEnvironment
+    const { createId, heightOf, getDefaults } = yield* GraphEnvironment
     const { nodes } = state.document
     const parent = yield* findNode(state.document, from.nodeId)
     const { direction } = yield* findPort(parent, from.portId)
@@ -66,9 +69,10 @@ export const addConnectedNode = (
         direction,
       )
     }
-    const node = createNode(createId(), DEFAULT_NODE_TYPE, position)
+    const node = yield* createDefaultNode(position)
     const to = { nodeId: node.id, portId: port.id }
-    return yield* addNode(node, createEdge(createId(), from, to))(state)
+    const edge = createEdge(createId(), getDefaults().edgeType, from, to)
+    return yield* addNode(node, edge)(state)
   })
 
 /**
@@ -104,7 +108,7 @@ export const addSibling = (
   id: string,
 ): Operation<NodeNotFound | PortNotFound> =>
   Effect.fnUntraced(function* (state) {
-    const { createId, heightOf } = yield* GraphEnvironment
+    const { heightOf } = yield* GraphEnvironment
     const { document } = state
     const node = yield* findNode(document, id)
     const parentEdge = getParentEdge(document, id)
@@ -121,7 +125,5 @@ export const addSibling = (
       document.nodes.map((other) => getNodeRect(other, heightOf)),
       { x: 1, y: 0 },
     )
-    return yield* addNode(createNode(createId(), DEFAULT_NODE_TYPE, position))(
-      state,
-    )
+    return yield* addNode(yield* createDefaultNode(position))(state)
   })

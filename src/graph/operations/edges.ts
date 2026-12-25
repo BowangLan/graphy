@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import type { Point } from '../../geometry'
 import { nearestPort } from '../geometry'
 import { getNodeRect } from '../layout'
-import type { EdgeEnd, MindMapEdge } from '../model'
+import type { EdgeEnd, EdgeType, MindMapEdge } from '../model'
 import { getNodeSpec } from '../node-types'
 import {
   ConnectionRejected,
@@ -14,9 +14,10 @@ import {
 
 export const createEdge = (
   id: string,
+  type: EdgeType,
   from: EdgeEnd,
   to: EdgeEnd,
-): MindMapEdge => ({ id, type: 'curve', from, to })
+): MindMapEdge => ({ id, type, from, to })
 
 /** Two nodes can share only one edge, whichever way it runs. */
 export const connect = (
@@ -38,13 +39,25 @@ export const connect = (
     if (isConnected) {
       return yield* new ConnectionRejected({ reason: 'already-connected' })
     }
-    const { createId } = yield* GraphEnvironment
-    const edge = createEdge(createId(), from, to)
+    const { createId, getDefaults } = yield* GraphEnvironment
+    const edge = createEdge(createId(), getDefaults().edgeType, from, to)
     return {
       ...state,
       document: { ...document, edges: [...document.edges, edge] },
     }
   })
+
+/** Changes every edge in the map. */
+export const setEdgeType =
+  (type: EdgeType): Operation =>
+  (state) => {
+    const { document } = state
+    if (document.edges.every((edge) => edge.type === type)) {
+      return Effect.succeed(state)
+    }
+    const edges = document.edges.map((edge) => ({ ...edge, type }))
+    return Effect.succeed({ ...state, document: { ...document, edges } })
+  }
 
 /** Connects to whichever of the node's ports is nearest to `point`. */
 export const connectAt = (

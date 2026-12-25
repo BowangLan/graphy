@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef } from 'react'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Kbd } from '../components/ui/kbd'
+import { useReturnFocus } from './use-return-focus'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
 const MOD = isMac ? '⌘' : 'Ctrl'
@@ -46,6 +46,7 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { action: 'Zoom out', keys: [MOD, '−'] },
       { action: 'Zoom to 100%', keys: [MOD, '0'] },
       { action: 'Show shortcuts', keys: ['?'] },
+      { action: 'Open settings', keys: [MOD, ','] },
     ],
   },
 ]
@@ -53,25 +54,14 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
 type Props = { open: boolean; onOpenChange: (open: boolean) => void }
 
 export function ShortcutsDialog({ open, onOpenChange }: Props) {
-  const previousFocusRef = useRef<Element | null>(null)
-
-  // Runs before the dialog moves focus into itself.
-  useLayoutEffect(() => {
-    if (open) previousFocusRef.current = document.activeElement
-  }, [open])
+  const finalFocus = useReturnFocus(open)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="Keyboard shortcuts"
         className="max-w-2xl"
-        // Back to the selected node, so its keys work again right away.
-        finalFocus={() => {
-          const previous = previousFocusRef.current
-          return previous instanceof HTMLElement && previous !== document.body
-            ? previous
-            : false
-        }}
+        finalFocus={finalFocus}
       >
         <div className="grid gap-x-12 gap-y-6 sm:grid-cols-2">
           {GROUPS.map((group) => (

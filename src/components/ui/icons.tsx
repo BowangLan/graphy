@@ -45,6 +45,12 @@ export const MinusIcon = (props: SVGProps<SVGSVGElement>) => (
   </Icon>
 )
 
+export const SettingsIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M1.75 5h6M11.25 5h3M1.75 11h3M8.25 11h6M7.75 3.25h3.5v3.5h-3.5zM4.75 9.25h3.5v3.5h-3.5z" />
+  </Icon>
+)
+
 export const PlusIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}>
     <path d="M3 8h10M8 3v10" />

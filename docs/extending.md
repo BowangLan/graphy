@@ -23,7 +23,13 @@ Give the node type its own `ports` list. A port has a position on the node and a
 
 ## Add an edge type
 
-Extend `EdgeType` in [`model.ts`](../src/graph/model.ts) and add its path in [`edge-types.ts`](../src/mindmap/edge-types.ts). Drawing and click detection both use that path.
+Add it to `EDGE_TYPES` in [`model.ts`](../src/graph/model.ts), its path in [`edge-types.ts`](../src/mindmap/edge-types.ts), and its label in [`SettingsSheet.tsx`](../src/mindmap/SettingsSheet.tsx). Drawing and click detection both use that path.
+
+## Add a setting
+
+1. Add its type, default and allowed values in [`settings.ts`](../src/mindmap/settings.ts). Saved values that aren't allowed fall back to the default.
+2. Add its control in [`SettingsSheet.tsx`](../src/mindmap/SettingsSheet.tsx).
+3. Read it with `useSettings` in a component. If an operation needs it, pass it through `getDefaults` in `GraphEnvironment`.
 
 ## Swap the icon library
 

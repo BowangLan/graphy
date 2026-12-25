@@ -4,7 +4,11 @@ import { testNode } from '../graph/testing'
 import { createMindMapStore } from './store'
 
 const makeStore = () =>
-  createMindMapStore({ nodes: [testNode('a')], edges: [] }, () => undefined)
+  createMindMapStore(
+    { nodes: [testNode('a')], edges: [] },
+    () => undefined,
+    () => ({ nodeColor: null, edgeType: 'curve' }),
+  )
 
 test('run applies an operation and notifies subscribers', () => {
   const store = makeStore()

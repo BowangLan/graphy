@@ -5,25 +5,17 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '../components/ui/popover'
-import { NODE_COLORS } from '../graph/model'
 import type { ColorMode, NodeAppearance } from '../graph/model'
 import { Icon } from '../icons/Icon'
 import { ICON_LABELS, ICON_NAMES } from '../icons/names'
-import { getColorValue, getNodeColor } from './appearance'
+import { getNodeColor } from './appearance'
+import { COLOR_OPTIONS } from './color-options'
 
 const MODES: { value: ColorMode; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'left', label: 'Left border' },
   { value: 'all', label: 'All borders' },
 ]
-
-const COLORS = NODE_COLORS.map((color) => ({
-  value: color,
-  label: color[0].toUpperCase() + color.slice(1),
-  content: (
-    <span className="size-4" style={{ background: getColorValue(color) }} />
-  ),
-}))
 
 const ICONS = ICON_NAMES.map((name) => ({
   value: name,
@@ -69,7 +61,7 @@ export function AppearancePopover({
         />
         <ChoiceGroup
           label="Color"
-          options={COLORS}
+          options={COLOR_OPTIONS}
           value={colorMode === 'none' ? null : color}
           onValueChange={(value) =>
             // Choosing a color on an uncolored node should show it.

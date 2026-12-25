@@ -1,6 +1,12 @@
 import type { Point, Size } from '../geometry'
 import type { IconName } from '../icons/names'
-import type { MindMapNode, NodeDataMap, NodeType, Port } from './model'
+import type {
+  MindMapNode,
+  NodeColor,
+  NodeDataMap,
+  NodeType,
+  Port,
+} from './model'
 
 export type NodeSpec<T extends NodeType> = {
   /** Width is fixed. Height is the starting point and grows with content. */
@@ -45,6 +51,7 @@ export function createNode(
   id: string,
   type: NodeType,
   { x, y }: Point,
+  color: NodeColor | null = null,
 ): MindMapNode {
   const { icon, createData } = getNodeSpec(type)
   return {
@@ -52,7 +59,11 @@ export function createNode(
     type,
     x,
     y,
-    appearance: { colorMode: 'none', color: 'blue', icon },
+    appearance: {
+      colorMode: color ? 'left' : 'none',
+      color: color ?? 'blue',
+      icon,
+    },
     data: createData(),
   }
 }
