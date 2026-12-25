@@ -53,7 +53,7 @@ import {
   traceDirectional,
   type GraphPath,
 } from '../../graph/queries'
-import { getSelectedNodeIds } from '../../graph/state'
+import { getFocusedNodeId, getSelectedNodeIds } from '../../graph/state'
 import { useEventCallback } from '../../hooks/use-event-callback'
 import type { RowAnchorY } from '../edges/anchors'
 import type { Aperture } from '../edges/layout-helpers'
@@ -945,6 +945,8 @@ export function useExploreController({
   }, [activeMode, dataKey, modeKey, store, createLayoutSizeOf])
 
   const selectedIds = useMemo(() => getSelectedNodeIds(selection), [selection])
+  const hasFocusLayout =
+    focusBehavior === 'relayout' && getFocusedNodeId(selection) !== null
 
   // Pure planned width lookup (safe during render / useMemo, zero ref reads).
   const plannedWidthOf = useCallback<WidthOf>(
@@ -985,7 +987,7 @@ export function useExploreController({
   // Neutral collapsed column headers when no mode/unfold/focus is active.
   const neutralSheetHeaders = useMemo(() => {
     if (activeMode !== null || unfoldedNodeId !== null) return undefined
-    if (focusBehavior === 'relayout' && selectedIds.length === 1) return undefined
+    if (hasFocusLayout) return undefined
     const sizeOf = (node: MindMapNode): Size => {
       const spec = getNodeSpec(node.type, map.entityTypes)
       return {
@@ -998,8 +1000,7 @@ export function useExploreController({
   }, [
     activeMode,
     unfoldedNodeId,
-    focusBehavior,
-    selectedIds.length,
+    hasFocusLayout,
     map,
     plannedWidthOf,
     heightOf,

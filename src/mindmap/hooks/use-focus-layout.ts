@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, type RefObject } from 'react'
 import type { CanvasHandle } from '../../canvas/types'
 import type { HeightOf } from '../../graph/layout'
-import { getSelectedNodeIds } from '../../graph/state'
+import { getFocusedNodeId } from '../../graph/state'
 import { useSettings } from '../state/settings'
 import { useGraph } from '../state/store'
 import { useLayoutShift, type FocusSnapshot } from './use-layout-shift'
@@ -16,8 +16,8 @@ type Options = {
 
 /**
  * Applies the focus layout, camera framing, and node visibility filter when
- * `focusBehavior` is `'relayout'` and a single node is selected. Restores the
- * pre-select layout and camera when deselected.
+ * `focusBehavior` is `'relayout'` and a single node is selected, except with a
+ * selection box. Restores the pre-select layout and camera when deselected.
  */
 export function useFocusLayout({
   canvasRef,
@@ -37,10 +37,9 @@ export function useFocusLayout({
     focusSnapshotRef,
   })
 
-  const selectedIds = getSelectedNodeIds(selection)
   const focusedId =
-    !disabled && focusBehavior === 'relayout' && selectedIds.length === 1
-      ? selectedIds[0]
+    !disabled && focusBehavior === 'relayout'
+      ? getFocusedNodeId(selection)
       : null
 
   const visibleNodeIds = useMemo<ReadonlySet<string> | null>(() => {

@@ -33,3 +33,12 @@ export function selectionOf(ids: readonly string[]): Selection {
 export function getSelectedNodeIds(selection: Selection): readonly string[] {
   return selection?.kind === 'nodes' ? selection.ids : []
 }
+
+/**
+ * The node the focus layout centers on: the only selected one, unless a
+ * selection box picked it.
+ */
+export function getFocusedNodeId(selection: Selection): string | null {
+  if (selection?.kind !== 'nodes' || selection.boxed) return null
+  return selection.ids.length === 1 ? selection.ids[0] : null
+}

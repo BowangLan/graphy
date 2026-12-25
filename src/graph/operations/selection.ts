@@ -32,7 +32,10 @@ export const toggleNode = (id: string): Operation<NodeNotFound> =>
     )(state)
   })
 
-/** Selects every node the rect touches, after the ones in `baseIds`. */
+/**
+ * Selects every node the rect touches, after the ones in `baseIds`. Marks the
+ * selection as boxed, unless it already has exactly these nodes.
+ */
 export const selectInRect = (
   rect: Rect,
   baseIds: readonly string[] = [],
@@ -48,7 +51,16 @@ export const selectInRect = (
           intersects(rect, getNodeRect(node, heightOf)),
       )
       .map(({ id }) => id)
-    return yield* selectNodes([...baseIds, ...hits])(state)
+    const ids = [...baseIds, ...hits]
+    const current = getSelectedNodeIds(state.selection)
+    const isUnchanged =
+      ids.length > 0 &&
+      ids.length === current.length &&
+      ids.every((id, index) => id === current[index])
+    if (isUnchanged) return yield* select(state.selection)(state)
+    return yield* select(
+      ids.length ? { kind: 'nodes', ids, boxed: true } : null,
+    )(state)
   })
 
 /** Moves the selection to the nearest node, from the latest selected one. */

@@ -32,6 +32,7 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 **Requirements:** dragging on the canvas selects multiple nodes.
 
 - Drag empty canvas to draw a box. Every node it touches is selected as you drag.
+- Drawing a box never starts the focus layout, whatever the settings, even if it selects one node. Click the node to focus it.
 - Hold Shift, Ctrl or Cmd while dragging to add to the selection, or while clicking a node to add or remove it.
 - Ctrl/Cmd+A selects every node.
 - Drag any selected node to move them all. Delete removes them all.

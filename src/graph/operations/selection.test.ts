@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { makeTestGraph, testEdge, testNode } from '../testing'
+import { getFocusedNodeId } from '../state'
 import { edit } from './editing'
 import {
   deleteSelection,
@@ -12,6 +13,10 @@ import {
 } from './selection'
 
 const nodesSelected = (...ids: string[]) => ({ kind: 'nodes', ids })
+const boxSelected = (...ids: string[]) => ({
+  ...nodesSelected(...ids),
+  boxed: true,
+})
 
 /** a → b → c, left to right. */
 const chain = (heights = {}) =>
@@ -53,11 +58,34 @@ test('toggleNode replaces a selected edge', () => {
 test('selectInRect adds the nodes it touches to the base', () => {
   const rect = { x: 250, y: 0, width: 400, height: 10 }
   expect(chain().run(selectInRect(rect)).selection).toEqual(
-    nodesSelected('b', 'c'),
+    boxSelected('b', 'c'),
   )
   expect(chain().run(selectInRect(rect, ['c', 'a'])).selection).toEqual(
-    nodesSelected('c', 'a', 'b'),
+    boxSelected('c', 'a', 'b'),
   )
+})
+
+test('selectInRect never focuses a node, but clicking it afterwards does', () => {
+  const onlyB = { x: 310, y: 0, width: 10, height: 10 }
+  const nothing = { x: 0, y: -900, width: 1, height: 1 }
+  const graph = chain()
+  expect(getFocusedNodeId(graph.run(selectInRect(onlyB)).selection)).toBeNull()
+  // Extending with an empty box keeps it unfocused.
+  const { selection } = graph.run(selectInRect(nothing, ['b']))
+  expect(selection).toEqual(boxSelected('b'))
+  expect(getFocusedNodeId(graph.run(selectNodes(['b'])).selection)).toBe('b')
+})
+
+test('selectInRect keeps a focused node focused until the box adds another', () => {
+  const nothing = { x: 0, y: -900, width: 1, height: 1 }
+  const onlyB = { x: 310, y: 0, width: 10, height: 10 }
+  const graph = chain()
+  graph.run(selectNodes(['a']))
+  const empty = graph.run(selectInRect(nothing, ['a']))
+  expect(getFocusedNodeId(empty.selection)).toBe('a')
+  graph.run(selectInRect(onlyB, ['a']))
+  const shrunk = graph.run(selectInRect(nothing, ['a']))
+  expect(getFocusedNodeId(shrunk.selection)).toBeNull()
 })
 
 test('selectInRect uses rendered heights', () => {

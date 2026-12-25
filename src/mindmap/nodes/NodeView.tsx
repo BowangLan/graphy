@@ -16,7 +16,7 @@ import {
 } from '../../graph/model'
 import { getEntityTypeConfig, getNodeSpec } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
-import { getSelectedNodeIds } from '../../graph/state'
+import { getFocusedNodeId, getSelectedNodeIds } from '../../graph/state'
 import { AppearancePopover } from '../appearance/AppearancePopover'
 import { getNodeColor } from '../appearance/colors'
 import { useExploreStore } from '../state/explore'
@@ -94,6 +94,10 @@ export const NodeView = memo(function NodeView({
     const ids = getSelectedNodeIds(selection)
     return ids.length === 1 && ids[0] === id
   })
+  /** Like `isActive`, but not when a selection box picked the node. */
+  const isLayoutFocused = useGraph(
+    ({ selection }) => getFocusedNodeId(selection) === id,
+  )
   const isEditing = useGraph(({ editing }) => editing?.id === id)
   const expandOnFocus = useSettings(
     (settings) =>
@@ -294,7 +298,7 @@ export const NodeView = memo(function NodeView({
             data={data}
             entityType={entityType}
             isEditing={isEditing}
-            isExpanded={isActive && expandOnFocus}
+            isExpanded={isLayoutFocused && expandOnFocus}
             isUnfolded={isUnfolded}
             isSheetRow={isSheetRow}
             isCompareCard={isCompareCard}
@@ -318,7 +322,7 @@ export const NodeView = memo(function NodeView({
                 data={data}
                 entityType={entityType}
                 isEditing={isEditing}
-                isExpanded={isActive && expandOnFocus}
+                isExpanded={isLayoutFocused && expandOnFocus}
                 isUnfolded={isUnfolded}
                 isSheetRow={isSheetRow}
                 isCompareCard={isCompareCard}
