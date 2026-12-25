@@ -10,7 +10,7 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 
 - A new map starts with one selected node, "Central idea".
 - Double-click empty canvas to add an unconnected node.
-- Click a node to select it. Its size stays the same, and it's drawn on top of the others.
+- Click a node to select it when nothing else is selected. Its size stays the same, and it's drawn on top of the others.
 - An entity node shows only its name. Edit it to see its type, and see and change its properties.
 - Drag a node to move it. Its children stay where they are unless they're selected too.
 - Delete a node to remove it and its edges. Its children stay, and its parent is selected.
@@ -36,9 +36,11 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 - Hold Shift, Ctrl or Cmd while dragging to add to the selection, or while clicking a node to add or remove it.
 - Ctrl/Cmd+A selects every node.
 - Drag any selected node to move them all. Delete removes them all.
-- Click one node, or empty canvas, to go back to a single or empty selection.
+- With something selected, clicking anything outside it (another node, an edge or empty canvas) only clears the selection. Click again to select. This applies to a selected edge too.
+- Click a node in a group to select only that node.
+- Dragging a node outside the selection also clears it, and moves only that node without selecting it.
 - Tab, Enter and Space need a single node, so they do nothing with several selected. Arrow keys continue from the latest one.
-- Edges are selected one at a time, by clicking.
+- Edges are selected one at a time, by clicking with nothing else selected.
 
 ### Editing
 
@@ -60,7 +62,7 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 - Press Escape while dragging to cancel.
 - Hover or select a node to highlight its edges, with dashes flowing from output to input. Hover an edge to highlight only that one. Highlighting never moves an edge.
 - Hold X for the X-Ray Aperture, a box around the pointer that lifts every edge passing through it and every edge of the nodes it touches. While it's open, hovering doesn't highlight anything, and lifted and selected edges look the same: solid lines in their nodes' colors, or the foreground color where a node has none. Its frame is drawn above the nodes.
-- Click an edge to select it, then press Delete to remove it.
+- With nothing selected, click an edge to select it, then press Delete to remove it.
 - Two nodes can share only one edge, and a node can't connect to itself.
 - A node can have several parents. Where one parent matters, such as adding a sibling, the oldest edge wins.
 

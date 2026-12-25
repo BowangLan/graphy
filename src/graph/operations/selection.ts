@@ -30,6 +30,28 @@ export const moveSelectionTo =
   (state) =>
     select(moveSelection(state.selection, id))(state)
 
+/**
+ * What a plain click on `target` does. With something else selected it only
+ * clears that, so selecting the target takes another click.
+ */
+export const clickSelect =
+  (target: Selection): Operation =>
+  (state) => {
+    const { selection } = state
+    if (selection && !isWithin(selection, target)) return select(null)(state)
+    return target?.kind === 'nodes' && target.ids.length === 1
+      ? moveSelectionTo(target.ids[0])(state)
+      : select(target)(state)
+  }
+
+function isWithin(selection: Selection, target: Selection) {
+  if (target?.kind === 'edge') {
+    return selection?.kind === 'edge' && selection.id === target.id
+  }
+  const selectedIds = getSelectedNodeIds(selection)
+  return target !== null && target.ids.every((id) => selectedIds.includes(id))
+}
+
 /** Asks for the focus layout around the only selected node, or leaves it. */
 export const toggleFocus = (): Operation => (state) => {
   const { selection } = state

@@ -4,6 +4,7 @@ import { getFocusedNodeId } from '../state'
 import { edit } from './editing'
 import { addChild } from './growth'
 import {
+  clickSelect,
   deleteSelection,
   moveSelectionTo,
   select,
@@ -34,6 +35,45 @@ test('select stops editing', () => {
     selection: null,
     editing: null,
   })
+})
+
+test('clickSelect selects a node or edge when nothing is selected', () => {
+  const edge = { kind: 'edge', id: 'a-b' } as const
+  const graph = chain()
+  graph.run(select(null))
+  expect(graph.run(clickSelect(edge)).selection).toEqual(edge)
+  expect(graph.run(clickSelect(edge)).selection).toEqual(edge)
+  graph.run(select(null))
+  const { selection } = graph.run(clickSelect({ kind: 'nodes', ids: ['b'] }))
+  expect(selection).toEqual(nodesSelected('b'))
+})
+
+test.each([
+  ['another node', { kind: 'nodes', ids: ['c'] }],
+  ['an edge', { kind: 'edge', id: 'a-b' }],
+  ['empty canvas', null],
+] as const)('clickSelect on %s only clears the selection', (_, target) => {
+  const graph = chain()
+  graph.run(selectNodes(['a', 'b']))
+  expect(graph.run(clickSelect(target)).selection).toBeNull()
+})
+
+test('clickSelect clears a selected edge when clicking elsewhere', () => {
+  const graph = chain()
+  graph.run(select({ kind: 'edge', id: 'a-b' }))
+  const other = clickSelect({ kind: 'edge', id: 'b-c' })
+  expect(graph.run(other).selection).toBeNull()
+  graph.run(select({ kind: 'edge', id: 'a-b' }))
+  const node = clickSelect({ kind: 'nodes', ids: ['a'] })
+  expect(graph.run(node).selection).toBeNull()
+})
+
+test('clickSelect on a node in the group selects only that node', () => {
+  const { selection } = chain().run(
+    selectNodes(['a', 'b']),
+    clickSelect({ kind: 'nodes', ids: ['b'] }),
+  )
+  expect(selection).toEqual(nodesSelected('b'))
 })
 
 test('selectAll selects every node, or nothing in an empty map', () => {

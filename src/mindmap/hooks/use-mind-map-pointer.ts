@@ -6,7 +6,7 @@ import type { Point } from '../../geometry'
 import type { HeightOf, WidthOf } from '../../graph/layout'
 import type { NodeType } from '../../graph/model'
 import * as ops from '../../graph/operations'
-import { getSelectedNodeIds } from '../../graph/state'
+import { getSelectedNodeIds, selectionOf } from '../../graph/state'
 import type { RowAnchorY } from '../edges/anchors'
 import type { Hovered } from '../edges/highlight'
 import { findEdgeAt } from '../edges/hit-test'
@@ -53,6 +53,9 @@ export function useMindMapPointer({
   const store = useMindMapStore()
   /** Nodes that stay selected while dragging a selection box. */
   const marqueeBaseRef = useRef<readonly string[]>([])
+
+  /** Whether the last press cleared a selection, so its click does nothing. */
+  const didPressClearRef = useRef(false)
 
   /** Compared on every pointer move, so only changes re-render. */
   const hoveredRef = useRef<Hovered>(null)
@@ -105,22 +108,24 @@ export function useMindMapPointer({
       onHoverChange(next)
     },
     onItemPress: (id, additive) => {
+      didPressClearRef.current = false
       if (isProxyNodeId(id)) return
       if (additive) {
         run(ops.toggleNode(id))
       } else if (!getSelectedIds().includes(id)) {
-        run(ops.selectNodes([id]))
+        didPressClearRef.current = store.getState().graph.selection !== null
+        run(ops.clickSelect(selectionOf([id])))
       }
     },
     onItemClick: (id, additive) => {
       if (isProxyNodeId(id)) {
         const realId = stripProxyNodeId(id)
-        run(ops.selectNodes([realId]))
-        onJumpToNode?.(realId)
+        run(ops.clickSelect(selectionOf([realId])))
+        if (getSelectedIds().includes(realId)) onJumpToNode?.(realId)
         return
       }
       // Pressing a selected node keeps the group, in case it's dragged.
-      if (!additive) run(ops.moveSelectionTo(id))
+      if (!additive && !didPressClearRef.current) run(ops.moveSelectionTo(id))
     },
     onMarqueeStart: (additive) => {
       marqueeBaseRef.current = additive ? getSelectedIds() : []
@@ -136,7 +141,7 @@ export function useMindMapPointer({
     onBackgroundClick: (point, additive) => {
       if (additive) return
       const edge = getEdgeAt(point)
-      run(ops.select(edge ? { kind: 'edge', id: edge.id } : null))
+      run(ops.clickSelect(edge ? { kind: 'edge', id: edge.id } : null))
     },
     onDoubleClick: (nodeId, point) => {
       if (nodeId) {

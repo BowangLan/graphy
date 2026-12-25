@@ -53,7 +53,7 @@ import {
   traceDirectional,
   type GraphPath,
 } from '../../graph/queries'
-import { getFocusedNodeId, getSelectedNodeIds } from '../../graph/state'
+import { getFocusedNodeId, getSelectedNodeIds, selectionOf } from '../../graph/state'
 import { useEventCallback } from '../../hooks/use-event-callback'
 import type { RowAnchorY } from '../edges/anchors'
 import type { Aperture } from '../edges/layout-helpers'
@@ -1883,11 +1883,15 @@ export function useExploreController({
             `${worldHit.rowKey}::${worldHit.colKey}`,
           )
           if (cell && cell.edgeIds.length > 0) {
-            run(ops.select({ kind: 'edge', id: cell.edgeIds[0] }))
+            run(ops.clickSelect({ kind: 'edge', id: cell.edgeIds[0] }))
             return true
           }
           if (worldHit.rowNodeId && worldHit.colNodeId) {
-            run(ops.selectNodes([worldHit.rowNodeId, worldHit.colNodeId]))
+            run(
+              ops.clickSelect(
+                selectionOf([worldHit.rowNodeId, worldHit.colNodeId]),
+              ),
+            )
             return true
           }
           return false
