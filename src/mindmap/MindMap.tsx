@@ -261,27 +261,26 @@ function MindMapCanvas({
           selectedNodeSet.has(edge.from.nodeId) ||
           selectedNodeSet.has(edge.to.nodeId)
 
-        const fromNode = nodeById.get(edge.from.nodeId)
-        const toNode = nodeById.get(edge.to.nodeId)
-        const hasNodeColor =
-          fromNode?.appearance.colorMode !== 'none' ||
-          toNode?.appearance.colorMode !== 'none'
-
-        const baseFallback = isSelected ? foreground : defaultStroke
-        const edgeStroke = hasNodeColor
-          ? makeEdgeGradient(
-              from.point,
-              to.point,
-              getEndpointColor(edge.from.nodeId, baseFallback),
-              getEndpointColor(edge.to.nodeId, baseFallback),
-            )
-          : baseFallback
-
         if (isConnected) {
+          const fromNode = nodeById.get(edge.from.nodeId)
+          const toNode = nodeById.get(edge.to.nodeId)
+          const hasNodeColor =
+            fromNode?.appearance.colorMode !== 'none' ||
+            toNode?.appearance.colorMode !== 'none'
+
+          const baseStroke = hasNodeColor
+            ? makeEdgeGradient(
+                from.point,
+                to.point,
+                getEndpointColor(edge.from.nodeId, defaultStroke),
+                getEndpointColor(edge.to.nodeId, defaultStroke),
+              )
+            : defaultStroke
+
           // Solid muted gradient base + bright flowing gradient dashes from source to target.
           ctx.save()
           ctx.lineWidth = EDGE_WIDTH
-          ctx.strokeStyle = edgeStroke
+          ctx.strokeStyle = baseStroke
           ctx.globalAlpha = hasNodeColor ? 0.35 : 1
           ctx.stroke(path)
           ctx.restore()
@@ -301,12 +300,9 @@ function MindMapCanvas({
           ctx.stroke(path)
           ctx.restore()
         } else {
-          ctx.save()
-          ctx.lineWidth = isSelected ? HIGHLIGHT_EDGE_WIDTH : EDGE_WIDTH
-          ctx.strokeStyle = edgeStroke
-          ctx.globalAlpha = !isSelected && hasNodeColor ? 0.5 : 1
+          ctx.lineWidth = EDGE_WIDTH
+          ctx.strokeStyle = isSelected ? foreground : defaultStroke
           ctx.stroke(path)
-          ctx.restore()
         }
 
         if (edge.label) {
@@ -337,13 +333,7 @@ function MindMapCanvas({
           point: connection.pointer,
           direction: { x: -from.direction.x, y: -from.direction.y },
         }
-        const muted = color('muted')
-        ctx.strokeStyle = makeEdgeGradient(
-          from.point,
-          to.point,
-          getEndpointColor(connection.from.nodeId, muted),
-          muted,
-        )
+        ctx.strokeStyle = color('muted')
         ctx.stroke(edgeTypes[edgeType].getPath(from, to))
       }
     },
