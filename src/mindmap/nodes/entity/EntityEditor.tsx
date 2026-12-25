@@ -1,0 +1,75 @@
+import { useLayoutEffect, useRef } from 'react'
+import { PlusIcon } from '../../../components/ui/icons'
+import type { EntityNodeData, EntityProperty } from '../../../graph/model'
+import { useEventCallback } from '../../../hooks/use-event-callback'
+import { onEnter } from '../on-enter'
+import { EntityTypeLabel } from './EntityTypeLabel'
+import { PropertyRow } from './PropertyRow'
+
+type Props = {
+  typeLabel: string
+  data: EntityNodeData
+  onChange: (data: EntityNodeData) => void
+  onDone: () => void
+}
+
+export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
+  const { label, properties } = data
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useLayoutEffect(() => {
+    inputRef.current?.focus({ preventScroll: true })
+    inputRef.current?.select()
+  }, [])
+
+  const changeProperty = useEventCallback(
+    (index: number, change: Partial<EntityProperty>) =>
+      onChange({
+        label,
+        properties: properties.map((property, i) =>
+          i === index ? { ...property, ...change } : property,
+        ),
+      }),
+  )
+  const removeProperty = useEventCallback((index: number) =>
+    onChange({ label, properties: properties.filter((_, i) => i !== index) }),
+  )
+  const addProperty = () =>
+    onChange({ label, properties: [...properties, { key: '', value: '' }] })
+
+  return (
+    <div className="flex flex-col gap-1.5 pr-2.5 pl-1">
+      <EntityTypeLabel label={typeLabel} />
+      <input
+        ref={inputRef}
+        type="text"
+        aria-label="Entity name"
+        placeholder="Entity name…"
+        className="w-full bg-transparent text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted"
+        value={label}
+        onChange={(event) => onChange({ label: event.target.value, properties })}
+        onKeyDown={onEnter(onDone)}
+      />
+      <div className="flex flex-col gap-1 border-t border-border pt-1.5">
+        {properties.map((property, index) => (
+          <PropertyRow
+            key={index}
+            index={index}
+            property={property}
+            onChange={changeProperty}
+            onRemove={removeProperty}
+            onDone={onDone}
+          />
+        ))}
+        <button
+          type="button"
+          onClick={addProperty}
+          className="flex items-center gap-1 self-start px-1 py-0.5 text-sm text-muted transition-colors hover:bg-hover hover:text-foreground"
+        >
+          <PlusIcon width={10} height={10} />
+          Add property
+        </button>
+      </div>
+    </div>
+  )
+}

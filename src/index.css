@@ -29,7 +29,7 @@
   --color-muted: #a1a1a1;
   --color-danger: #ff6166;
 
-  /* Node colors, listed in src/mindmap/appearance.ts. */
+  /* Node colors, listed in src/graph/model.ts. */
   --color-node-red: #ff6166;
   --color-node-orange: #ff9a45;
   --color-node-yellow: #e8c547;

@@ -19,9 +19,15 @@ How the code is organized and why. To add something, see [extending the mind map
 | [`src/mindmap`](../src/mindmap) | The mind map UI: turns input into operations and draws the result |
 | [`src/canvas`](../src/canvas) | A general canvas with pan, zoom, dragging and box selection. Knows nothing about mind maps |
 | [`src/icons`](../src/icons) | Our icon names, and the library that draws them |
+| [`src/showcase`](../src/showcase) | The `/components` page |
+| [`src/hooks`](../src/hooks) | Hooks shared by the canvas and the mind map |
 | [`src/components/ui`](../src/components/ui) | Shared components, covered in the [style guide](style-guide.md) |
 
 The engine has no React, Zustand or browser code, which the linter enforces, so its tests run on their own.
+
+A `.tsx` file holds one component. The exception is [`icons.tsx`](../src/components/ui/icons.tsx), a set of small drawings. Logic that isn't markup goes in a hook or a plain function next to it.
+
+Inside `src/mindmap`, [`MindMap`](../src/mindmap/MindMap.tsx) creates the store, [`MindMapWorkspace`](../src/mindmap/MindMapWorkspace.tsx) lays out the UI, and [`MindMapCanvas`](../src/mindmap/MindMapCanvas.tsx) connects the map to the canvas. The folders hold one feature each: `nodes`, `edges`, `appearance`, `entity-types`, `toolbar`, `settings`, `shortcuts`, and `state` for the stores.
 
 ## Data
 
@@ -29,11 +35,21 @@ A map is plain JSON (`MindMapDocument` in [`model.ts`](../src/graph/model.ts)). 
 
 ## State
 
-- A [Zustand](https://zustand.docs.pmnd.rs) store per map holds the document, the selection and the current edit ([`store.ts`](../src/mindmap/store.ts)). Components read it with `useGraph` and change it with `run` from `useRun`.
+- A [Zustand](https://zustand.docs.pmnd.rs) store per map holds the document, the selection and the current edit ([`store.ts`](../src/mindmap/state/store.ts)). Components read it with `useGraph` and change it with `run` from `useRun`.
 - Every change is an operation: an [Effect](https://effect.website) that takes the current state and returns the next one. If it fails, it gives a typed error and the map stays as it was.
 - Anything an operation needs from outside, such as new IDs or rendered heights, comes from `GraphEnvironment` in [`operation.ts`](../src/graph/operation.ts). Tests supply predictable values.
-- Settings are a separate store ([`settings.ts`](../src/mindmap/settings.ts)) saved in the browser. The engine gets the ones it needs, such as the color of new nodes, through `GraphEnvironment`.
+- Settings are a separate store ([`settings.ts`](../src/mindmap/state/settings.ts)) saved in the browser. The engine gets the ones it needs, such as the color of new nodes, through `GraphEnvironment`.
 - Short-lived UI state, such as the camera or an edge being dragged, stays in the components.
+
+## Rendering
+
+The document changes on every pointer move while dragging, so components are split and memoized to keep that cheap:
+
+- Components read the smallest piece of state they need, as close as possible to where it's used. `MindMapWorkspace` never reads nodes or the selection.
+- The canvas re-renders an item only when its object changes, so operations must keep the same object for nodes they don't touch. Keep `renderItem` stable too.
+- `NodeView` takes a node's `type`, `data` and `appearance` rather than the node, so moving a node doesn't re-render it.
+- Pass memoized components functions that keep their identity: `useCallback`, or [`useEventCallback`](../src/hooks/use-event-callback.ts) for a handler that needs the latest props. Handlers read current state from the store when they run.
+- Values that change every frame, such as the camera or the dash animation, live in refs.
 
 ## Canvas
 

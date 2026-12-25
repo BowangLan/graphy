@@ -4,7 +4,7 @@ import {
   DialogClose,
   DialogPanel,
   DialogTrigger,
-  type DialogContentProps,
+  type DialogPanelProps,
 } from './dialog'
 
 /** A dialog attached to an edge of the screen. */
@@ -21,7 +21,7 @@ const sides = {
     'inset-x-0 bottom-0 max-h-[calc(100dvh-2rem)] border-t data-ending-style:translate-y-full data-starting-style:translate-y-full',
 }
 
-type Props = DialogContentProps & { side?: keyof typeof sides }
+type Props = DialogPanelProps & { side?: keyof typeof sides }
 
 export function SheetContent({ side = 'right', className, ...props }: Props) {
   return (

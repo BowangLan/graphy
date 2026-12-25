@@ -16,7 +16,7 @@ export type EntityNodeData = {
 /**
  * Built-in node types and the data each stores. To add a built-in node type,
  * add an entry here, a matching spec in node-types.ts, and a view in
- * mindmap/node-views.ts.
+ * mindmap/nodes/node-views.ts.
  */
 export type BuiltInNodeDataMap = {
   text: { text: string }
@@ -128,7 +128,7 @@ export type Port = {
 
 export type EdgeEnd = { nodeId: string; portId: string }
 
-/** To add an edge type, extend this and add a spec in mindmap/edge-types.ts. */
+/** To add an edge type, extend this and add a spec in mindmap/edges/edge-types.ts. */
 export const EDGE_TYPES = ['curve', 'straight', 'elbow'] as const
 
 export type EdgeType = (typeof EDGE_TYPES)[number]

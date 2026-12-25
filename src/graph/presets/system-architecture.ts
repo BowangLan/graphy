@@ -1,0 +1,251 @@
+import type {
+  EntityTypeConfig,
+  MindMapDocument,
+  MindMapEdge,
+  MindMapNode,
+} from '../model'
+import { entityNode, relation } from './builders'
+
+export function createSystemArchitectureDocument(): MindMapDocument {
+  const entityTypes: EntityTypeConfig[] = [
+    {
+      type: 'entity:gateway',
+      label: 'Gateway',
+      icon: 'globe',
+      color: 'purple',
+      colorMode: 'left',
+    },
+    {
+      type: 'entity:service',
+      label: 'Service',
+      icon: 'code',
+      color: 'blue',
+      colorMode: 'left',
+    },
+    {
+      type: 'entity:database',
+      label: 'Database',
+      icon: 'database',
+      color: 'green',
+      colorMode: 'left',
+    },
+    {
+      type: 'entity:queue',
+      label: 'Queue',
+      icon: 'bolt',
+      color: 'orange',
+      colorMode: 'left',
+    },
+    {
+      type: 'entity:team',
+      label: 'Team',
+      icon: 'people',
+      color: 'teal',
+      colorMode: 'left',
+    },
+  ]
+
+  const nodes: MindMapNode[] = [
+    entityNode(
+      'gw-edge',
+      'entity:gateway',
+      -520,
+      -40,
+      'API Gateway',
+      [
+        { key: 'protocol', value: 'HTTPS / gRPC' },
+        { key: 'sla', value: '99.99%' },
+      ],
+      entityTypes,
+    ),
+    entityNode(
+      'svc-auth',
+      'entity:service',
+      -120,
+      -200,
+      'Auth Service',
+      [
+        { key: 'runtime', value: 'Go 1.24' },
+        { key: 'tier', value: 'Tier 0' },
+      ],
+      entityTypes,
+    ),
+    entityNode(
+      'svc-orders',
+      'entity:service',
+      -120,
+      -20,
+      'Orders Service',
+      [
+        { key: 'runtime', value: 'TypeScript' },
+        { key: 'replicas', value: '12' },
+      ],
+      entityTypes,
+    ),
+    entityNode(
+      'svc-billing',
+      'entity:service',
+      -120,
+      160,
+      'Billing Service',
+      [
+        { key: 'runtime', value: 'Rust' },
+        { key: 'pci', value: 'Scoped' },
+      ],
+      entityTypes,
+    ),
+    entityNode(
+      'db-users',
+      'entity:database',
+      290,
+      -200,
+      'Users DB',
+      [
+        { key: 'engine', value: 'Postgres 16' },
+        { key: 'region', value: 'us-east-1' },
+      ],
+      entityTypes,
+    ),
+    entityNode(
+      'db-orders',
+      'entity:database',
+      290,
+      -40,
+      'Orders DB',
+      [
+        { key: 'engine', value: 'Postgres 16' },
+        { key: 'shards', value: '4' },
+      ],
+      entityTypes,
+    ),
+    entityNode(
+      'q-events',
+      'entity:queue',
+      290,
+      110,
+      'Order Events',
+      [
+        { key: 'broker', value: 'Kafka' },
+        { key: 'retention', value: '7d' },
+      ],
+      entityTypes,
+    ),
+    entityNode(
+      'db-ledger',
+      'entity:database',
+      290,
+      250,
+      'Ledger DB',
+      [
+        { key: 'engine', value: 'CockroachDB' },
+        { key: 'mode', value: 'Multi-region' },
+      ],
+      entityTypes,
+    ),
+    entityNode(
+      'team-platform',
+      'entity:team',
+      -520,
+      -220,
+      'Platform Team',
+      [{ key: 'lead', value: 'Maya Chen' }],
+      entityTypes,
+    ),
+    entityNode(
+      'team-commerce',
+      'entity:team',
+      -520,
+      160,
+      'Commerce Team',
+      [{ key: 'lead', value: 'Devon Brooks' }],
+      entityTypes,
+    ),
+  ]
+
+  const edges: MindMapEdge[] = [
+    relation('e-gw-auth', 'gw-edge', 'right', 'svc-auth', 'left', 'ROUTES_TO'),
+    relation(
+      'e-gw-orders',
+      'gw-edge',
+      'right',
+      'svc-orders',
+      'left',
+      'ROUTES_TO',
+    ),
+    relation(
+      'e-gw-billing',
+      'gw-edge',
+      'right',
+      'svc-billing',
+      'left',
+      'ROUTES_TO',
+    ),
+    relation('e-auth-db', 'svc-auth', 'right', 'db-users', 'left', 'READS'),
+    relation(
+      'e-orders-db',
+      'svc-orders',
+      'right',
+      'db-orders',
+      'left',
+      'WRITES',
+    ),
+    relation(
+      'e-orders-q',
+      'svc-orders',
+      'right',
+      'q-events',
+      'left',
+      'PUBLISHES',
+    ),
+    relation(
+      'e-billing-q',
+      'svc-billing',
+      'right',
+      'q-events',
+      'left',
+      'CONSUMES',
+    ),
+    relation(
+      'e-billing-db',
+      'svc-billing',
+      'right',
+      'db-ledger',
+      'left',
+      'WRITES',
+    ),
+    relation(
+      'e-plat-gw',
+      'team-platform',
+      'bottom',
+      'gw-edge',
+      'top',
+      'OWNS',
+    ),
+    relation(
+      'e-plat-auth',
+      'team-platform',
+      'right',
+      'svc-auth',
+      'left',
+      'OWNS',
+    ),
+    relation(
+      'e-comm-orders',
+      'team-commerce',
+      'right',
+      'svc-orders',
+      'left',
+      'OWNS',
+    ),
+    relation(
+      'e-comm-billing',
+      'team-commerce',
+      'right',
+      'svc-billing',
+      'left',
+      'OWNS',
+    ),
+  ]
+
+  return { entityTypes, nodes, edges }
+}

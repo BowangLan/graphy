@@ -1,10 +1,11 @@
-import type { Point } from '../geometry'
+import type { Point, Rect, Size } from '../geometry'
 
 /** Maps world to screen (CSS px): screen = world * zoom + (x, y). */
 export type Camera = { x: number; y: number; zoom: number }
 
 export const MIN_ZOOM = 0.1
 export const MAX_ZOOM = 8
+const REVEAL_MARGIN = 48
 
 export function screenToWorld(camera: Camera, point: Point): Point {
   return {
@@ -26,4 +27,30 @@ export function zoomTo(camera: Camera, zoom: number, anchor: Point): Camera {
     y: anchor.y - world.y * next,
     zoom: next,
   }
+}
+
+/** Pans just enough to bring a world rect into view. */
+export function panToReveal(camera: Camera, rect: Rect, viewport: Size): Camera {
+  const dx = revealOffset(
+    rect.x * camera.zoom + camera.x,
+    rect.width * camera.zoom,
+    viewport.width,
+  )
+  const dy = revealOffset(
+    rect.y * camera.zoom + camera.y,
+    rect.height * camera.zoom,
+    viewport.height,
+  )
+  return dx || dy ? panBy(camera, dx, dy) : camera
+}
+
+/** How far to pan along one axis so a span fits inside the view. */
+function revealOffset(start: number, length: number, viewport: number) {
+  const end = start + length
+  if (start < REVEAL_MARGIN) return REVEAL_MARGIN - start
+  if (end > viewport - REVEAL_MARGIN) {
+    // Keep the start visible when the span is longer than the view.
+    return Math.max(viewport - REVEAL_MARGIN - end, REVEAL_MARGIN - start)
+  }
+  return 0
 }

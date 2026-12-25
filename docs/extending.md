@@ -12,8 +12,8 @@ How to make common additions. For how the parts fit together, see [architecture]
 ## Add a node type
 
 1. Add its data shape to `NodeDataMap` in [`model.ts`](../src/graph/model.ts).
-2. Write a component that shows and edits that data, like [`TextNode.tsx`](../src/mindmap/TextNode.tsx).
-3. Add its spec (size, ports, starting icon and data) in [`node-types.ts`](../src/graph/node-types.ts), and its label and component in [`node-views.ts`](../src/mindmap/node-views.ts). TypeScript reports an error until you do both.
+2. Write a component that shows and edits that data, like [`TextNode.tsx`](../src/mindmap/nodes/text/TextNode.tsx).
+3. Add its spec (size, ports, starting icon and data) in [`node-types.ts`](../src/graph/node-types.ts), and its label and component in [`node-views.ts`](../src/mindmap/nodes/node-views.ts). TypeScript reports an error until you do both.
 
 Selection, dragging, ports, color, icon, Tab and Escape work for every type. New nodes are always text for now: `DEFAULT_NODE_TYPE` in [`node-types.ts`](../src/graph/node-types.ts) sets this, so choosing a type needs its own UI.
 
@@ -23,13 +23,17 @@ Give the node type its own `ports` list. A port has a position on the node and a
 
 ## Add an edge type
 
-Add it to `EDGE_TYPES` in [`model.ts`](../src/graph/model.ts), its path in [`edge-types.ts`](../src/mindmap/edge-types.ts), and its label in [`SettingsSheet.tsx`](../src/mindmap/SettingsSheet.tsx). Drawing and click detection both use that path.
+Add it to `EDGE_TYPES` in [`model.ts`](../src/graph/model.ts), its path in [`edge-types.ts`](../src/mindmap/edges/edge-types.ts), and its label in [`SettingsForm.tsx`](../src/mindmap/settings/SettingsForm.tsx). Drawing and click detection both use that path.
 
 ## Add a setting
 
-1. Add its type, default and allowed values in [`settings.ts`](../src/mindmap/settings.ts). Saved values that aren't allowed fall back to the default.
-2. Add its control in [`SettingsSheet.tsx`](../src/mindmap/SettingsSheet.tsx).
+1. Add its type, default and allowed values in [`settings.ts`](../src/mindmap/state/settings.ts). Saved values that aren't allowed fall back to the default.
+2. Add its control in [`SettingsForm.tsx`](../src/mindmap/settings/SettingsForm.tsx).
 3. Read it with `useSettings` in a component. If an operation needs it, pass it through `getDefaults` in `GraphEnvironment`.
+
+## Add a preset
+
+Write its document in a new file in [`src/graph/presets`](../src/graph/presets), then add it to `GRAPH_PRESETS` in [`index.ts`](../src/graph/presets/index.ts).
 
 ## Swap the icon library
 
