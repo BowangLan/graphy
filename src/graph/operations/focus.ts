@@ -57,3 +57,24 @@ export const focusNode = (
       ...moves.get(node.id),
     }))
   })
+
+/** Restores nodes to previously saved positions, skipping unchanged or missing ones. */
+export const restorePositions =
+  (positions: ReadonlyMap<string, Point>): Operation =>
+  (state) => {
+    const moves = new Map<string, Point>()
+    for (const node of state.document.nodes) {
+      const saved = positions.get(node.id)
+      if (!saved) continue
+      if (Math.hypot(saved.x - node.x, saved.y - node.y) >= MIN_MOVE) {
+        moves.set(node.id, saved)
+      }
+    }
+    if (!moves.size) return Effect.succeed(state)
+    return Effect.succeed(
+      updateNodes(state, new Set(moves.keys()), (node) => ({
+        ...node,
+        ...moves.get(node.id),
+      })),
+    )
+  }

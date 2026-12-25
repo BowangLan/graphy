@@ -1,4 +1,5 @@
 import type { Point, Rect } from '../geometry'
+import type { Camera } from './camera'
 
 export type CanvasItem = {
   id: string
@@ -10,6 +11,9 @@ export type CanvasItem = {
 export type CanvasHandle = {
   toWorld: (event: { clientX: number; clientY: number }) => Point
   getZoom: () => number
+  getCamera: () => Camera
+  /** Glides the camera to a saved position and zoom. */
+  glideTo: (camera: Camera) => void
   /**
    * Layout size in world units, including the gutter, or null before the item
    * is mounted.

@@ -6,7 +6,7 @@ import type { EntityTypeConfig, MindMapNode } from '../model'
 import { createNode } from '../node-types'
 import { GRAPH_PRESETS } from '../presets'
 import { makeTestGraph, testEdge, testNode } from '../testing'
-import { focusNode } from './focus'
+import { focusNode, restorePositions } from './focus'
 
 const entityTypes: EntityTypeConfig[] = (
   ['person', 'company', 'deal'] as const
@@ -198,6 +198,31 @@ test('classifyNeighbors identifies all categories and focusIds', () => {
   expect(result.both.map((n) => n.id)).toEqual(['both1'])
   expect(result.others.map((n) => n.id)).toEqual(['other1'])
   expect([...result.focusIds].sort()).toEqual(['both1', 'f', 'in1', 'out1'])
+})
+
+test('restorePositions returns nodes to their pre-focus coordinates', () => {
+  const graph = makeTestGraph({
+    nodes: [
+      testNode('focus', 120, 40),
+      testNode('in1', -50, 300),
+      testNode('out1', 420, -180),
+      testNode('other', 700, 500),
+    ],
+    edges: [testEdge('in1', 'focus'), testEdge('focus', 'out1')],
+  })
+
+  const saved = new Map(
+    graph.state.document.nodes.map((node) => [node.id, { x: node.x, y: node.y }]),
+  )
+  graph.run(focusNode('focus', { scatterOthers: true }))
+  const restored = graph.run(restorePositions(saved))
+
+  expect(graph.node('focus')).toMatchObject({ x: 120, y: 40 })
+  expect(graph.node('in1')).toMatchObject({ x: -50, y: 300 })
+  expect(graph.node('out1')).toMatchObject({ x: 420, y: -180 })
+  expect(graph.node('other')).toMatchObject({ x: 700, y: 500 })
+  // Restoring again is a no-op.
+  expect(graph.run(restorePositions(saved))).toBe(restored)
 })
 
 test.each(

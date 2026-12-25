@@ -171,6 +171,8 @@ export function InfiniteCanvas<Item extends CanvasItem>({
           toCanvasPoint(canvasRef.current!, event),
         ),
       getZoom: () => cameraRef.current.zoom,
+      getCamera: () => cameraRef.current,
+      glideTo,
       getItemSize: (id) => {
         const element = elementsRef.current.get(id)
         return element

@@ -1,5 +1,7 @@
-import { useEffect, useMemo, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import type { Camera } from '../../canvas/camera'
 import type { CanvasHandle } from '../../canvas/types'
+import type { Point } from '../../geometry'
 import { boundsOf } from '../../graph/geometry'
 import { getNodeRect, type HeightOf } from '../../graph/layout'
 import { classifyNeighbors } from '../../graph/layouts/focus'
@@ -13,9 +15,15 @@ type Options = {
   heightOf: HeightOf
 }
 
+type FocusSnapshot = {
+  positions: Map<string, Point>
+  camera: Camera | null
+}
+
 /**
  * Applies the focus layout, camera framing, and node visibility filter when
- * `focusBehavior` is `'relayout'` and a single node is selected.
+ * `focusBehavior` is `'relayout'` and a single node is selected. Restores the
+ * pre-select layout and camera when deselected.
  */
 export function useFocusLayout({ canvasRef, heightOf }: Options) {
   const store = useMindMapStore()
@@ -26,6 +34,7 @@ export function useFocusLayout({ canvasRef, heightOf }: Options) {
   const focusBehavior = useSettings((settings) => settings.focusBehavior)
   const focusHideOthers = useSettings((settings) => settings.focusHideOthers)
   const focusExpandNode = useSettings((settings) => settings.focusExpandNode)
+  const snapshotRef = useRef<FocusSnapshot | null>(null)
 
   const selectedIds = getSelectedNodeIds(selection)
   const focusedId =
@@ -52,7 +61,30 @@ export function useFocusLayout({ canvasRef, heightOf }: Options) {
   )
 
   useEffect(() => {
-    if (!focusedId) return
+    if (!focusedId) {
+      const snapshot = snapshotRef.current
+      if (!snapshot) return
+      snapshotRef.current = null
+      run(ops.restorePositions(snapshot.positions))
+      if (snapshot.camera) {
+        canvasRef.current?.glideTo(snapshot.camera)
+      }
+      return
+    }
+
+    const currentNodes = store.getState().graph.document.nodes
+    const isStale =
+      snapshotRef.current !== null &&
+      !currentNodes.some((node) => snapshotRef.current!.positions.has(node.id))
+    if (!snapshotRef.current || isStale) {
+      snapshotRef.current = {
+        positions: new Map(
+          currentNodes.map((node) => [node.id, { x: node.x, y: node.y }]),
+        ),
+        camera: canvasRef.current?.getCamera() ?? null,
+      }
+    }
+
     run(ops.focusNode(focusedId, { scatterOthers: !focusHideOthers }))
     const { document } = store.getState().graph
     const { focusIds } = classifyNeighbors(document, focusedId)
