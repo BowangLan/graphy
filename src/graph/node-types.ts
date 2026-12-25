@@ -3,6 +3,7 @@ import type { IconName } from '../icons/names'
 import {
   isEntityNodeType,
   type BuiltInNodeType,
+  type CollapsedAttributeView,
   type EntityNodeType,
   type EntityTypeConfig,
   type MindMapNode,
@@ -56,6 +57,15 @@ const ENTITY_NODE_SPEC: NodeSpec<EntityNodeType> = {
   ports: LEFT_RIGHT_PORTS,
   icon: 'database',
   createData: () => ({ label: '', properties: [] }),
+}
+
+export function getCollapsedAttributeView(
+  entity: EntityTypeConfig,
+  key: string,
+): CollapsedAttributeView {
+  const views = entity.collapsedAttributeViews
+  if (!views || !Object.hasOwn(views, key)) return 'row'
+  return views[key] ?? 'row'
 }
 
 export function getEntityTypeConfig(

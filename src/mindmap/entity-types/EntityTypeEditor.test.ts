@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { createSystemArchitectureDocument } from '../../graph/presets/system-architecture'
 import { createMindMapStore, MindMapStoreContext } from '../state/store'
+import { CollapsedAttributes } from './CollapsedAttributes'
 import { EntityTypeEditor } from './EntityTypeEditor'
 
 test('the type editor summarizes settings and keeps detailed controls in secondary panels', () => {
@@ -36,4 +37,35 @@ test('the type editor summarizes settings and keeps detailed controls in seconda
   expect(html).not.toMatch(
     /Color Mode|Show on Graph|role="checkbox"|role="radio"/,
   )
+})
+
+test('selected attributes appear in card order with view and move controls', () => {
+  const doc = createSystemArchitectureDocument()
+  const service = doc.entityTypes!.find(
+    (type) => type.type === 'entity:service',
+  )!
+  service.collapsedAttributes = ['runtime', 'replicas']
+  service.collapsedAttributeViews = { runtime: 'badge' }
+  const store = createMindMapStore(
+    doc,
+    () => undefined,
+    () => ({ nodeColor: null, edgeType: 'curve' }),
+  )
+  const html = renderToStaticMarkup(
+    createElement(
+      MindMapStoreContext.Provider,
+      { value: store },
+      createElement(CollapsedAttributes, { entity: service }),
+    ),
+  )
+  expect(html).toContain('View for runtime')
+  expect(html).toContain('View for replicas')
+  expect(html).toContain('>Badge<')
+  expect(html).toContain('>Row<')
+  expect(html).toContain('Move runtime Down')
+  expect(html).toContain('Move replicas Up')
+  expect(html.indexOf('Move runtime Down')).toBeLessThan(
+    html.indexOf('Move replicas Up'),
+  )
+  expect(html).not.toContain('View for carriers')
 })

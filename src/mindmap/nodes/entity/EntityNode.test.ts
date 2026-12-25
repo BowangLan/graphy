@@ -60,6 +60,58 @@ describe('collapsed entity attributes', () => {
     ).not.toContain('<dl')
   })
 
+  test('views follow their keys when reordered or hidden', () => {
+    const entity: EntityTypeConfig = {
+      ...service,
+      collapsedAttributeViews: {
+        owner: 'text',
+        runtime: 'badge',
+        region: 'stat',
+      },
+    }
+    const html = render({
+      ...entity,
+      collapsedAttributes: ['owner', 'runtime', 'region'],
+    })
+    expect(html).toContain('<dt class="sr-only">runtime</dt>')
+    expect(html).toContain('<dt class="sr-only">owner</dt>')
+    expect(html).toContain('>Platform</dd>')
+    expect(html).toContain('>region</dt>')
+    expect(html).toContain('tabular-nums')
+    expect(html.indexOf('Platform')).toBeLessThan(html.indexOf('Go'))
+    expect(html.indexOf('Go')).toBeLessThan(html.indexOf('West'))
+
+    const changed = render({
+      ...entity,
+      collapsedAttributes: ['region', 'runtime'],
+    })
+    expect(changed).not.toContain('Platform')
+    expect(changed).toContain('<dt class="sr-only">runtime</dt>')
+    expect(changed.indexOf('West')).toBeLessThan(changed.indexOf('Go'))
+  })
+
+  test.each(['badge', 'stat'] as const)(
+    'only adjacent %s attributes share a layout',
+    (view) => {
+      const entity = {
+        ...service,
+        collapsedAttributeViews: { owner: view, region: view },
+      }
+      const together = render({
+        ...entity,
+        collapsedAttributes: ['owner', 'region', 'runtime'],
+      })
+      expect(together.match(/<dl /g)).toHaveLength(2)
+      expect(together).toContain(view === 'stat' ? 'grid-cols-2' : 'flex-wrap')
+      const separated = render({
+        ...entity,
+        collapsedAttributes: ['owner', 'runtime', 'region'],
+      })
+      expect(separated.match(/<dl /g)).toHaveLength(3)
+      expect(separated).toContain('>runtime</dt>')
+    },
+  )
+
   test('expanded cards still show unselected properties', () => {
     const html = render({ ...service, collapsedAttributes: ['runtime'] }, true)
     expect(html).toContain('West')

@@ -11,9 +11,15 @@ type Props = {
   title: string
   summary: ReactNode
   children: ReactNode
+  wide?: boolean
 }
 
-export function EntitySettingPopover({ title, summary, children }: Props) {
+export function EntitySettingPopover({
+  title,
+  summary,
+  children,
+  wide,
+}: Props) {
   return (
     <Popover>
       <PopoverTrigger
@@ -31,7 +37,7 @@ export function EntitySettingPopover({ title, summary, children }: Props) {
         align="start"
         sideOffset={8}
         title={title}
-        className="max-h-[min(85vh,var(--available-height))] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto"
+        className={`max-h-[min(85vh,var(--available-height))] max-w-[calc(100vw-2rem)] overflow-y-auto ${wide ? 'w-88' : 'w-72'}`}
       >
         {children}
       </PopoverContent>

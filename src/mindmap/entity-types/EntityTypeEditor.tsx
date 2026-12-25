@@ -62,6 +62,7 @@ export function EntityTypeEditor({ entity, onRemoved }: Props) {
         </EntitySettingPopover>
         <EntitySettingPopover
           title="Collapsed Attributes"
+          wide
           summary={
             collapsedAttributes.length > 1
               ? `${collapsedAttributes.length} Selected`

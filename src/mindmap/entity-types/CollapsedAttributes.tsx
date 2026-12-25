@@ -1,7 +1,22 @@
+import { Button } from '../../components/ui/button'
 import { Checkbox } from '../../components/ui/checkbox'
-import { isEntityNode, type EntityTypeConfig } from '../../graph/model'
+import { ChevronDownIcon } from '../../components/ui/icons'
+import { Select, type SelectOption } from '../../components/ui/select'
+import {
+  isEntityNode,
+  type CollapsedAttributeView,
+  type EntityTypeConfig,
+} from '../../graph/model'
+import { getCollapsedAttributeView } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
 import { useGraph, useRun } from '../state/store'
+
+const views: SelectOption<CollapsedAttributeView>[] = [
+  { value: 'row', label: 'Row' },
+  { value: 'badge', label: 'Badge' },
+  { value: 'stat', label: 'Stat' },
+  { value: 'text', label: 'Text' },
+]
 
 export function CollapsedAttributes({ entity }: { entity: EntityTypeConfig }) {
   const nodes = useGraph((graph) => graph.document.nodes)
@@ -14,43 +29,92 @@ export function CollapsedAttributes({ entity }: { entity: EntityTypeConfig }) {
       if (key.trim()) keys.add(key.trim())
     }
   }
-  // Keep a selected key removable even after its last value is deleted.
-  for (const key of selected) keys.add(key)
+  for (const key of selected) keys.delete(key)
+  const available = Array.from(keys).sort((a, b) => a.localeCompare(b))
+  const setSelected = (collapsedAttributes: string[]) =>
+    run(ops.updateEntityType(entity.type, { collapsedAttributes }))
+  const move = (from: number, to: number) => {
+    const next = [...selected]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    setSelected(next)
+  }
 
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">Collapsed Attributes</legend>
-      {keys.size === 0 ? (
+      {!available.length && !selected.length && (
         <p className="text-sm text-muted">
           Add properties to a node of this type to choose what appears here.
         </p>
-      ) : (
-        <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-          {Array.from(keys)
-            .sort((a, b) => a.localeCompare(b))
-            .map((key) => (
+      )}
+      <div className="flex max-h-80 flex-col gap-1 overflow-y-auto">
+        {[...selected, ...available].map((key, index) => {
+          const checked = index < selected.length
+          return (
+            <div key={key} className="flex min-h-8 shrink-0 items-center gap-1">
               <Checkbox
-                key={key}
-                className="min-h-7 w-full min-w-0 shrink-0 px-1.5 hover:bg-hover"
+                className="min-w-0 flex-1"
                 label={
                   <span className="truncate text-sm" title={key}>
                     {key}
                   </span>
                 }
-                checked={selected.includes(key)}
-                onCheckedChange={(checked) =>
-                  run(
-                    ops.updateEntityType(entity.type, {
-                      collapsedAttributes: checked
-                        ? [...selected, key]
-                        : selected.filter((item) => item !== key),
-                    }),
+                checked={checked}
+                onCheckedChange={(show) =>
+                  setSelected(
+                    show
+                      ? [...selected, key]
+                      : selected.filter((item) => item !== key),
                   )
                 }
               />
-            ))}
-        </div>
-      )}
+              {checked && (
+                <>
+                  <Select
+                    aria-label={`View for ${key}`}
+                    className="h-7 w-24 shrink-0 px-2 text-sm"
+                    options={views}
+                    value={getCollapsedAttributeView(entity, key)}
+                    onValueChange={(view) =>
+                      run(
+                        ops.updateEntityType(entity.type, {
+                          collapsedAttributeViews: {
+                            ...entity.collapsedAttributeViews,
+                            [key]: view,
+                          },
+                        }),
+                      )
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Move ${key} Up`}
+                    title="Move Up"
+                    disabled={index === 0}
+                    onClick={() => move(index, index - 1)}
+                  >
+                    <ChevronDownIcon className="rotate-180" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Move ${key} Down`}
+                    title="Move Down"
+                    disabled={index === selected.length - 1}
+                    onClick={() => move(index, index + 1)}
+                  >
+                    <ChevronDownIcon />
+                  </Button>
+                </>
+              )}
+            </div>
+          )
+        })}
+      </div>
     </fieldset>
   )
 }

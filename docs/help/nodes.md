@@ -7,10 +7,21 @@ Create, edit, style, move, and delete nodes on your map.
 - A new map starts with one selected node, "Central idea".
 - Double-click empty canvas to add an unconnected node.
 - Click a node to select it when nothing else is selected. Its size stays the same, and it's drawn on top of the others.
-- Collapsed entity nodes show only their names by default. In **Edit Entity Type**, select **Collapsed Attributes** to show property values below the name in the order you select them. Nodes skip missing or blank values. Clear all checkboxes to show just the name again.
+- Collapsed entity nodes show only their names by default. Open **Edit Entity Type** → **Collapsed Attributes** to choose which properties appear below the name. Missing and blank values are skipped.
 - Drag a node to move it. Its children stay where they are unless they're selected too.
 - Delete a node to remove it and its edges. Its children stay, and its parent is selected.
 - Nodes have a fixed width. Text wraps and the node grows taller.
+
+## Collapsed attributes
+
+Checked attributes appear first in display order. Use **Move Up** and **Move Down** to reorder them. Choose a view for each attribute.
+
+- **Row** shows the label and value side by side by default.
+- **Badge** shows only the value in a compact badge. Adjacent badges share a line when they fit.
+- **Stat** stacks a small label above a compact value. Adjacent stats appear two per row.
+- **Text** shows the value alone and wraps longer text.
+
+Uncheck an attribute to hide it. Its view is remembered if you select it again. Clear all checkboxes to show just the name.
 
 ## Color and icon
 

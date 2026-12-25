@@ -81,11 +81,15 @@ export type NodeAppearance = {
   icon: IconName
 }
 
+export type CollapsedAttributeView = 'row' | 'badge' | 'stat' | 'text'
+
 /** Schema definition for a dynamic entity type in a graph document. */
 export type EntityTypeConfig = {
   defaultGroupBy?: string | null
   /** Property keys shown below the name on collapsed cards, in display order. */
   collapsedAttributes?: readonly string[]
+  /** Styles are keyed by property so hiding or moving an attribute preserves its view. */
+  collapsedAttributeViews?: Readonly<Partial<Record<string, CollapsedAttributeView>>>
   type: EntityNodeType
   label: string
   icon: IconName
