@@ -1,0 +1,38 @@
+# Extending the mind map
+
+How to make common additions. For how the parts fit together, see [architecture](architecture.md).
+
+## Add an operation
+
+1. Write a function that returns an `Operation` in [`src/graph/operations`](../src/graph/operations). An operation is an [Effect](https://effect.website) that takes the current state and returns the next one, or fails with a typed error, which leaves the map as it was. It can build on other operations: `yield* addNode(node)(state)`.
+2. If it's in a new file, export that from [`index.ts`](../src/graph/operations/index.ts).
+3. Test it next to the code with `makeTestGraph` from [`testing.ts`](../src/graph/testing.ts), which supplies predictable IDs and node heights.
+4. Call it from a component: `run(ops.yourOperation(...))`, with `run` from `useRun`. The store needs no changes.
+
+## Add a node type
+
+1. Add its data shape to `NodeDataMap` in [`model.ts`](../src/graph/model.ts).
+2. Write a component that shows and edits that data, like [`TextNode.tsx`](../src/mindmap/TextNode.tsx).
+3. Add its spec (size, ports, starting icon and data) in [`node-types.ts`](../src/graph/node-types.ts), and its label and component in [`node-views.ts`](../src/mindmap/node-views.ts). TypeScript reports an error until you do both.
+
+Selection, dragging, ports, color, icon, Tab and Escape work for every type. New nodes are always text for now: `DEFAULT_NODE_TYPE` in [`node-types.ts`](../src/graph/node-types.ts) sets this, so choosing a type needs its own UI.
+
+## Add connection points
+
+Give the node type its own `ports` list. A port has a position on the node and a direction that edges leave in, so it can go on any side.
+
+## Add an edge type
+
+Extend `EdgeType` in [`model.ts`](../src/graph/model.ts) and add its path in [`edge-types.ts`](../src/mindmap/edge-types.ts). Drawing and click detection both use that path.
+
+## Swap the icon library
+
+Change [`src/icons/library.ts`](../src/icons/library.ts), the only file that imports it. It maps our icon names to the library's components, and TypeScript reports any that are missing. Maps store our names, so they keep working.
+
+## Add an icon
+
+Add a name and label in [`src/icons/names.ts`](../src/icons/names.ts), then its drawing in `library.ts`.
+
+## Add a node color
+
+Add it to `NODE_COLORS` in [`model.ts`](../src/graph/model.ts) and a matching `--color-node-*` token in [`index.css`](../src/index.css).

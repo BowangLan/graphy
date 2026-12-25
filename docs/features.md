@@ -1,12 +1,12 @@
 # Features
 
-What Graphy does today, grouped by area. Each area lists the requirements it meets and how it behaves. For visual rules, see the [style guide](style-guide.md).
+What Graphy does today for the people using it, grouped by area. Each area lists the requirements it meets and how it behaves. For how it's built, see [architecture](architecture.md).
 
 ## Mind map
 
 ### Nodes
 
-**Requirements:** text nodes for now, with types and components that extend to other kinds of node.
+**Requirements:** text nodes for now, with other kinds to come.
 
 - A new map starts with one selected node, "Central idea".
 - Double-click empty canvas to add an unconnected node.
@@ -17,7 +17,7 @@ What Graphy does today, grouped by area. Each area lists the requirements it mee
 
 ### Color and icon
 
-**Requirements:** three color modes per node, and an icon on every node that can be changed by clicking it. The icon library can be swapped.
+**Requirements:** three color modes per node, and an icon on every node that can be changed by clicking it.
 
 - Click a node's icon to change its icon and color.
 - Color modes: none, left border, or all borders.
@@ -48,7 +48,7 @@ What Graphy does today, grouped by area. Each area lists the requirements it mee
 
 ### Connecting nodes
 
-**Requirements:** basic interactions for connecting nodes. Two connection points per node for now, extensible to custom ones.
+**Requirements:** basic interactions for connecting nodes. Two connection points per node for now.
 
 - Each node has a port on its left and right sides, shown when you hover or select it.
 - Drag from a port to another node to connect them. The node you drag from is the parent.
@@ -88,7 +88,7 @@ Delete and Escape also work on a selected edge.
 
 ## Canvas
 
-**Requirements:** a blank canvas built on HTML-in-Canvas, with zoom, drag and pan.
+**Requirements:** a blank canvas with zoom, drag and pan.
 
 | Action           | How                                                                      |
 | ---------------- | ------------------------------------------------------------------------ |
@@ -96,18 +96,15 @@ Delete and Escape also work on a selected edge.
 | Zoom, 10–800%    | Pinch, Ctrl/Cmd+scroll, Ctrl/Cmd and +/−, or the toolbar                  |
 | Reset to 100%    | Ctrl/Cmd+0, or click the percentage                                      |
 
-- Node content is real HTML drawn into the canvas, so it stays sharp at any zoom and its controls work.
+- Nodes stay sharp at any zoom, and the controls in them work.
 - A dot grid shows position and scale.
 - Needs Chrome 157 or later. Other browsers show a notice.
 
 ## Interface
 
-**Requirements:** dark mode, Geist, a Vercel-like style with square corners, and basic control and layout components.
+**Requirements:** dark mode, and a Vercel-like style with square corners.
 
-- Dark theme only, with colors and type defined as tokens.
-- Controls: Button, Input, Textarea, Select, Checkbox, RadioGroup, ChoiceGroup, Switch, Slider, Field.
-- Layout and overlays: Dialog, Sheet, Popover, Menu, Tooltip, Tabs, Card, Separator, Kbd.
-- `/components` shows them all.
+- Dark theme only.
 
 ## Not supported yet
 
@@ -116,37 +113,3 @@ Delete and Escape also work on a selected edge.
 - Selecting or moving a whole branch at once.
 - Automatic layout.
 - Reattaching an existing edge, or labels on edges.
-
-## Extending the mind map
-
-A map is plain JSON (`MindMapDocument`), and each node and edge has a `type` that looks up its behavior. The code has two parts:
-
-- [`src/graph`](../src/graph) is the engine: the data model, layout and every operation. It has no React, Zustand or browser code, which the linter enforces, so its tests run on their own.
-- [`src/mindmap`](../src/mindmap) is the UI. It turns input into operations and draws the result. A [Zustand](https://zustand.docs.pmnd.rs) store per map holds the current state ([`store.ts`](../src/mindmap/store.ts)).
-
-**Add an operation**
-
-1. Write a function that returns an `Operation` in [`src/graph/operations`](../src/graph/operations). An operation is an [Effect](https://effect.website) that takes the current state and returns the next one, or fails with a typed error, which leaves the map as it was. It can build on other operations: `yield* addNode(node)(state)`.
-2. If it's in a new file, export that from [`index.ts`](../src/graph/operations/index.ts).
-3. Test it next to the code with `makeTestGraph` from [`testing.ts`](../src/graph/testing.ts), which supplies predictable IDs and node heights.
-4. Call it from a component: `run(ops.yourOperation(...))`, with `run` from `useRun`. The store needs no changes.
-
-Anything an operation needs from outside, such as new IDs or rendered heights, comes from `GraphEnvironment` in [`operation.ts`](../src/graph/operation.ts).
-
-**Add a node type**
-
-1. Add its data shape to `NodeDataMap` in [`model.ts`](../src/graph/model.ts).
-2. Write a component that shows and edits that data, like [`TextNode.tsx`](../src/mindmap/TextNode.tsx).
-3. Add its spec (size, ports, starting icon and data) in [`node-types.ts`](../src/graph/node-types.ts), and its label and component in [`node-views.ts`](../src/mindmap/node-views.ts). TypeScript reports an error until you do both.
-
-Selection, dragging, ports, color, icon, Tab and Escape work for every type. New nodes are always text for now: `DEFAULT_NODE_TYPE` in [`node-types.ts`](../src/graph/node-types.ts) sets this, so choosing a type needs its own UI.
-
-**Add connection points:** give the node type its own `ports` list. A port has a position on the node and a direction that edges leave in, so it can go on any side.
-
-**Add an edge type:** extend `EdgeType` in [`model.ts`](../src/graph/model.ts) and add its path in [`edge-types.ts`](../src/mindmap/edge-types.ts). Drawing and click detection both use that path.
-
-**Swap the icon library:** change [`src/icons/library.ts`](../src/icons/library.ts), the only file that imports it. It maps our icon names to the library's components, and TypeScript reports any that are missing. Maps store our names, so they keep working.
-
-**Add an icon:** add a name and label in [`src/icons/names.ts`](../src/icons/names.ts), then its drawing in `library.ts`.
-
-**Add a node color:** add it to `NODE_COLORS` in [`model.ts`](../src/graph/model.ts) and a matching `--color-node-*` token in [`index.css`](../src/index.css).
