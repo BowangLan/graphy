@@ -25,7 +25,7 @@ const MODES: { value: ColorMode; label: string }[] = [
 const ICONS = ICON_NAMES.map((name) => ({
   value: name,
   label: ICON_LABELS[name],
-  content: <Icon name={name} size={16} />,
+  content: <Icon name={name} size={14} />,
 }))
 
 type Props = {
@@ -55,7 +55,7 @@ export function AppearancePopover({
       value: entity.type as NodeType,
       label: entity.label,
       content: (
-        <span className="flex items-center gap-1.5 px-1.5 text-xs">
+        <span className="flex items-center gap-1.5 px-1.5 text-sm">
           <span
             className="flex shrink-0 items-center"
             style={{
@@ -65,7 +65,7 @@ export function AppearancePopover({
                   : getColorValue(entity.color),
             }}
           >
-            <Icon name={entity.icon} size={14} />
+            <Icon name={entity.icon} size={13} />
           </span>
           <span className="truncate">{entity.label}</span>
         </span>
@@ -75,8 +75,8 @@ export function AppearancePopover({
       value: 'text' as NodeType,
       label: 'Note',
       content: (
-        <span className="flex items-center gap-1.5 px-1.5 text-xs">
-          <Icon name="text" size={14} />
+        <span className="flex items-center gap-1.5 px-1.5 text-sm">
+          <Icon name="text" size={13} />
           <span>Note</span>
         </span>
       ),
@@ -89,7 +89,7 @@ export function AppearancePopover({
       <PopoverTrigger
         tabIndex={-1}
         aria-label={`Icon: ${ICON_LABELS[icon]}. Change entity type, icon and color`}
-        className="mt-2.5 ml-2.5 flex size-6 shrink-0 items-center justify-center text-sm text-muted transition-colors hover:bg-hover data-popup-open:bg-hover"
+        className="-mt-0.5 ml-2 flex size-5 shrink-0 items-center justify-center text-base text-muted transition-colors hover:bg-hover data-popup-open:bg-hover"
         style={{ color: getNodeColor(appearance) }}
       >
         <Icon name={icon} />
@@ -125,6 +125,7 @@ export function AppearancePopover({
             })
           }
           className="grid grid-cols-8"
+          optionClassName="h-auto aspect-square p-0.5"
         />
         <ChoiceGroup
           label="Icon"
@@ -132,6 +133,7 @@ export function AppearancePopover({
           value={icon}
           onValueChange={(value) => onChange({ icon: value })}
           className="grid grid-cols-8"
+          optionClassName="h-auto aspect-square"
         />
       </PopoverContent>
     </Popover>

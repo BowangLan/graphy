@@ -27,10 +27,10 @@ export function RadioGroup<Value extends string>({
     <Base<Value>
       aria-labelledby={labelId}
       onValueChange={(value) => onValueChange?.(value)}
-      className={cn('flex flex-col gap-2', className)}
+      className={cn('flex flex-col gap-1.5', className)}
       {...props}
     >
-      <span id={labelId} className="text-sm font-medium">
+      <span id={labelId} className="text-base font-medium">
         {label}
       </span>
       {options.map((option) => (
@@ -40,10 +40,10 @@ export function RadioGroup<Value extends string>({
             disabled={option.disabled}
             className={cn(
               toggle,
-              'flex size-4 items-center justify-center data-checked:bg-background',
+              'flex size-3.5 items-center justify-center data-checked:bg-background',
             )}
           >
-            <Radio.Indicator className="size-2 bg-foreground" />
+            <Radio.Indicator className="size-1.5 bg-foreground" />
           </Radio.Root>
           {option.label}
         </label>

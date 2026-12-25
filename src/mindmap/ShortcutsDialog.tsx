@@ -63,17 +63,17 @@ export function ShortcutsDialog({ open, onOpenChange }: Props) {
         className="max-w-2xl"
         finalFocus={finalFocus}
       >
-        <div className="grid gap-x-12 gap-y-6 sm:grid-cols-2">
+        <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
           {GROUPS.map((group) => (
             <section key={group.title}>
-              <h3 className="mb-2 text-sm font-medium text-muted">
+              <h3 className="mb-1.5 text-sm font-medium text-muted">
                 {group.title}
               </h3>
               <dl>
                 {group.shortcuts.map(({ action, keys }) => (
                   <div
                     key={action}
-                    className="flex min-h-9 items-center justify-between gap-4 border-t border-border py-1.5"
+                    className="flex min-h-7 items-center justify-between gap-3 border-t border-border py-1"
                   >
                     <dt>{action}</dt>
                     <dd className="flex shrink-0 gap-1">

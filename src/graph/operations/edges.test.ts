@@ -41,7 +41,7 @@ test.each([
   ['right', 490],
 ])('connectAt uses the %s port when it is nearest', (portId, x) => {
   const { document } = makeTestGraph({ nodes }).run(
-    connectAt(from, 'b', { x, y: 23 }),
+    connectAt(from, 'b', { x, y: 18 }),
   )
   expect(document.edges[0].to).toEqual({ nodeId: 'b', portId })
 })

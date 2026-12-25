@@ -32,7 +32,7 @@ export function PopoverContent({
       <Base.Positioner sideOffset={sideOffset} className="z-50" {...position}>
         <Base.Popup
           finalFocus={finalFocus}
-          className={cn(popup, 'flex w-72 flex-col gap-4 p-4', className)}
+          className={cn(popup, 'flex w-64 flex-col gap-3 p-3', className)}
         >
           {title && <Base.Title className="font-medium">{title}</Base.Title>}
           {children}

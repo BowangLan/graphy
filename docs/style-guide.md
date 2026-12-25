@@ -1,6 +1,6 @@
 # Style guide
 
-Vercel-like: deep dark, subtle and muted, medium spacing, square corners. The content on the canvas should stand out more than the UI around it.
+Vercel-like: deep dark, subtle and muted, compact spacing, square corners. The content on the canvas should stand out more than the UI around it.
 
 Tokens are defined in [`src/index.css`](../src/index.css). Use them instead of raw hex values or Tailwind's default palette.
 
@@ -33,22 +33,24 @@ Dark only. There is no light theme.
 ## Type
 
 - Geist for everything.
-- `text-sm` for UI, `text-base` for reading, `text-2xl` for page titles.
+- Default font size is `13px` (`text-base` on `body`).
+- `text-xs` (11px) for keys, badges, and micro metadata; `text-sm` (12px) for secondary labels, descriptions, and compact options; `text-base` (13px) for UI and reading; `text-lg` (14px) for panel titles; `text-2xl` (18px) for page titles.
 - Weight 400 by default, 500 for labels, 600 for headings.
 - Create hierarchy with `text-muted` before reaching for size or weight.
 - Add `tabular-nums` to numbers that change.
 
 ## Spacing
 
-Medium density, on Tailwind's 4px scale.
+Compact density, on Tailwind's 4px scale (with 2px half-steps where helpful).
 
 | Where                         | Spacing                 |
 | ----------------------------- | ----------------------- |
-| Between related items         | 8px (`gap-2`)           |
-| Between groups                | 16px (`gap-4`)          |
-| Panel and card padding        | 16px (`p-4`)            |
-| Between sections, screen edge | 24px (`gap-6`, `p-6`)   |
-| Control height                | 40px (`h-10`)           |
+| Between related items         | 6px (`gap-1.5`)         |
+| Between groups                | 12px (`gap-3`)          |
+| Panel and card padding        | 12px (`p-3`)            |
+| Between sections, screen edge | 16px (`gap-4`, `p-4`)   |
+| Control height                | 32px (`h-8`)            |
+| Small control / option height | 28px (`h-7`)            |
 
 ## Interaction
 

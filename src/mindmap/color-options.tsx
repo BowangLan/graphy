@@ -6,6 +6,6 @@ export const COLOR_OPTIONS = NODE_COLORS.map((color) => ({
   value: color,
   label: color[0].toUpperCase() + color.slice(1),
   content: (
-    <span className="size-4" style={{ background: getColorValue(color) }} />
+    <span className="size-full" style={{ background: getColorValue(color) }} />
   ),
 }))

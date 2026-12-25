@@ -57,7 +57,7 @@ function Components() {
   const [font, setFont] = useState<(typeof FONTS)[number]['value'] | null>(null)
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-10 p-6 py-12">
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 p-4 py-8">
       <h1 className="text-2xl font-semibold">Components</h1>
 
       <Section title="Button">
@@ -77,7 +77,7 @@ function Components() {
       </Section>
 
       <Section title="Fields">
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" description="Shown to everyone.">
             <Input placeholder="Untitled" />
           </Field>
@@ -97,8 +97,8 @@ function Components() {
       </Section>
 
       <Section title="Toggles and slider">
-        <div className="grid gap-6 sm:grid-cols-2">
-          <div className="flex flex-col gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-3">
             <Checkbox label="Snap to grid" defaultChecked />
             <Checkbox label="Some selected" indeterminate />
             <Checkbox label="Unavailable" disabled />
@@ -195,10 +195,10 @@ function Components() {
             <Tab value="kbd">Kbd</Tab>
           </TabsList>
           <TabPanel value="card">
-            <Card className="text-sm text-muted">A bordered surface.</Card>
+            <Card className="text-muted">A bordered surface.</Card>
           </TabPanel>
           <TabPanel value="separator">
-            <div className="flex h-5 items-center gap-4 text-sm text-muted">
+            <div className="flex h-4 items-center gap-3 text-muted">
               Left <Separator orientation="vertical" /> Right
             </div>
           </TabPanel>
@@ -216,7 +216,7 @@ function Components() {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-3">
       <h2 className="text-sm font-medium text-muted">{title}</h2>
       {children}
     </section>
@@ -224,5 +224,5 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Row({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2">{children}</div>
+  return <div className="flex flex-wrap items-center gap-1.5">{children}</div>
 }

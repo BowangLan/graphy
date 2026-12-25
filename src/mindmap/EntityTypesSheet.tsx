@@ -29,7 +29,7 @@ const MODES: { value: ColorMode; label: string }[] = [
 const ICONS = ICON_NAMES.map((name) => ({
   value: name,
   label: ICON_LABELS[name],
-  content: <Icon name={name} size={16} />,
+  content: <Icon name={name} size={14} />,
 }))
 
 const EMPTY_ENTITY_TYPES: readonly EntityTypeConfig[] = []
@@ -85,10 +85,10 @@ export function EntityTypesSheet({ open, onOpenChange }: Props) {
         title="Entity types"
         description="Configure the icon and color for each entity type in this graph. Changes update all matching nodes."
       >
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
             {entityTypes.length === 0 ? (
-              <p className="text-sm text-muted">
+              <p className="text-base text-muted">
                 No entity types yet. Add one below to turn this canvas into a
                 typed graph.
               </p>
@@ -112,15 +112,15 @@ export function EntityTypesSheet({ open, onOpenChange }: Props) {
                         setExpandedType(isExpanded ? null : entity.type)
                       }
                       className={cn(
-                        'flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-hover',
+                        'flex w-full items-center gap-2 px-2.5 py-2 text-left transition-colors hover:bg-hover',
                         isExpanded && 'bg-hover',
                       )}
                     >
                       <span
-                        className="flex size-5 shrink-0 items-center justify-center text-muted"
+                        className="flex size-4 shrink-0 items-center justify-center text-muted"
                         style={{ color: accent }}
                       >
-                        <Icon name={entity.icon} size={15} />
+                        <Icon name={entity.icon} size={14} />
                       </span>
                       <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                         {entity.label}
@@ -131,11 +131,11 @@ export function EntityTypesSheet({ open, onOpenChange }: Props) {
                     </button>
 
                     {isExpanded && (
-                      <div className="flex flex-col gap-4 border-t border-border p-3">
-                        <div className="flex flex-col gap-1.5">
+                      <div className="flex flex-col gap-3 border-t border-border p-2.5">
+                        <div className="flex flex-col gap-1">
                           <label
                             htmlFor={`label-${entity.type}`}
-                            className="text-xs font-medium text-muted"
+                            className="text-sm font-medium text-muted"
                           >
                             Name
                           </label>
@@ -185,6 +185,7 @@ export function EntityTypesSheet({ open, onOpenChange }: Props) {
                             )
                           }
                           className="grid grid-cols-8"
+                          optionClassName="h-auto aspect-square p-0.5"
                         />
 
                         <ChoiceGroup
@@ -199,6 +200,7 @@ export function EntityTypesSheet({ open, onOpenChange }: Props) {
                             )
                           }
                           className="grid grid-cols-8"
+                          optionClassName="h-auto aspect-square"
                         />
 
                         <div className="flex justify-end pt-1">
@@ -223,11 +225,11 @@ export function EntityTypesSheet({ open, onOpenChange }: Props) {
 
           <Separator />
 
-          <div className="flex flex-col gap-4">
-            <h3 className="text-sm font-medium text-foreground">
+          <div className="flex flex-col gap-3">
+            <h3 className="text-base font-medium text-foreground">
               New entity type
             </h3>
-            <div className="flex gap-2">
+            <div className="flex gap-1.5">
               <Input
                 aria-label="New entity type name"
                 placeholder="e.g. Repository, Metric, Cluster…"
@@ -255,6 +257,7 @@ export function EntityTypesSheet({ open, onOpenChange }: Props) {
               value={newColor}
               onValueChange={setNewColor}
               className="grid grid-cols-8"
+              optionClassName="h-auto aspect-square p-0.5"
             />
             <ChoiceGroup
               label="Icon"
@@ -262,6 +265,7 @@ export function EntityTypesSheet({ open, onOpenChange }: Props) {
               value={newIcon}
               onValueChange={setNewIcon}
               className="grid grid-cols-8"
+              optionClassName="h-auto aspect-square"
             />
           </div>
         </div>

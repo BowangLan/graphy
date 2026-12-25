@@ -12,9 +12,9 @@ const variants = {
 }
 
 const sizes = {
-  default: 'h-10 px-4',
-  small: 'h-8 px-3',
-  icon: 'size-10',
+  default: 'h-8 px-3',
+  small: 'h-7 px-2 text-sm',
+  icon: 'size-8',
 }
 
 type Props = Omit<ComponentProps<typeof Base>, 'className'> & {
@@ -33,7 +33,7 @@ export function Button({
   return (
     <Base
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 border text-sm font-medium whitespace-nowrap transition-colors select-none data-disabled:pointer-events-none data-disabled:opacity-50',
+        'inline-flex shrink-0 items-center justify-center gap-1.5 border text-base font-medium whitespace-nowrap transition-colors select-none data-disabled:pointer-events-none data-disabled:opacity-50',
         variants[variant],
         sizes[size],
         className,

@@ -258,8 +258,8 @@ function MindMapCanvas({
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
           const metrics = ctx.measureText(edge.label)
-          const padX = 5
-          const height = 18
+          const padX = 4
+          const height = 16
           const width = metrics.width + padX * 2
           ctx.fillStyle = color('surface')
           ctx.fillRect(mid.x - width / 2, mid.y - height / 2, width, height)
@@ -529,14 +529,14 @@ function MindMapCanvas({
         }
       />
 
-      <div className="pointer-events-none fixed top-6 right-6 left-6 z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+      <div className="pointer-events-none fixed top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <Select
             aria-label="Graph preset"
             options={PRESET_OPTIONS}
             value={presetId}
             onValueChange={handlePresetChange}
-            className="w-48"
+            className="w-44"
           />
 
           <div className="flex flex-wrap items-center border border-border bg-surface">
@@ -554,7 +554,7 @@ function MindMapCanvas({
                   onClick={() => setActiveType(entity.type)}
                   title={`Double-click canvas to add ${entity.label}`}
                   className={cn(
-                    'flex h-10 items-center gap-1.5 border-r border-border px-3 text-xs font-medium text-muted transition-colors last:border-r-0 hover:bg-hover hover:text-foreground',
+                    'flex h-8 items-center gap-1.5 border-r border-border px-2.5 text-sm font-medium text-muted transition-colors last:border-r-0 hover:bg-hover hover:text-foreground',
                     isActive && 'bg-hover text-foreground',
                   )}
                 >
@@ -562,7 +562,7 @@ function MindMapCanvas({
                     className="flex shrink-0 items-center"
                     style={{ color: accent }}
                   >
-                    <Icon name={entity.icon} size={14} />
+                    <Icon name={entity.icon} size={13} />
                   </span>
                   <span>{entity.label}</span>
                 </button>
@@ -573,17 +573,17 @@ function MindMapCanvas({
               size="default"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setIsTypesOpen(true)}
-              className="border-l border-border px-3 text-xs"
+              className="border-l border-border px-2.5 text-sm"
             >
-              <Icon name="settings" size={14} />
+              <Icon name="settings" size={13} />
               Types
             </Button>
           </div>
         </div>
 
         {selectedEdge && (
-          <div className="pointer-events-auto flex items-center gap-2 border border-border bg-surface px-3 py-1.5">
-            <span className="text-xs text-muted">Relation</span>
+          <div className="pointer-events-auto flex items-center gap-1.5 border border-border bg-surface px-2 py-1">
+            <span className="text-sm text-muted">Relation</span>
             <Input
               aria-label="Relationship label"
               placeholder="e.g. DEPENDS_ON"
@@ -591,7 +591,7 @@ function MindMapCanvas({
               onChange={(event) =>
                 run(ops.setEdgeLabel(selectedEdge.id, event.target.value))
               }
-              className="h-7 w-40 px-2 text-xs"
+              className="h-6 w-36 px-1.5 text-sm"
             />
           </div>
         )}
@@ -601,7 +601,7 @@ function MindMapCanvas({
       <ShortcutsDialog open={isHelpOpen} onOpenChange={setIsHelpOpen} />
       <SettingsSheet open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />
       {map.nodes.length === 0 && (
-        <p className="pointer-events-none fixed inset-0 flex items-center justify-center text-sm text-muted">
+        <p className="pointer-events-none fixed inset-0 flex items-center justify-center text-base text-muted">
           Double-click to add a node
         </p>
       )}

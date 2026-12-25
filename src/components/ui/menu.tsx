@@ -33,7 +33,7 @@ export function MenuContent({
         <Base.Popup
           className={cn(
             popup,
-            'max-h-(--available-height) min-w-48 overflow-y-auto py-1',
+            'max-h-(--available-height) min-w-44 overflow-y-auto py-1',
             className,
           )}
         >

@@ -5,6 +5,20 @@
 @theme static {
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
 
+  /* Compact type scale centered on a 13px default. */
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.75rem;
+  --text-sm--line-height: 1rem;
+  --text-base: 0.8125rem;
+  --text-base--line-height: 1.125rem;
+  --text-lg: 0.875rem;
+  --text-lg--line-height: 1.25rem;
+  --text-xl: 1rem;
+  --text-xl--line-height: 1.5rem;
+  --text-2xl: 1.125rem;
+  --text-2xl--line-height: 1.5rem;
+
   --color-background: #000;
   --color-surface: #0a0a0a;
   --color-hover: #1a1a1a;
@@ -33,6 +47,10 @@
   html {
     color-scheme: dark;
     @apply bg-background text-foreground antialiased;
+  }
+
+  body {
+    @apply text-base;
   }
 
   :focus-visible {

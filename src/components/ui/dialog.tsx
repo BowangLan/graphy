@@ -30,7 +30,7 @@ export function DialogContent({ className, ...props }: DialogContentProps) {
     <DialogPanel
       className={cn(
         popup,
-        'top-1/2 left-1/2 max-h-[calc(100dvh-3rem)] w-[calc(100vw-3rem)] max-w-md -translate-1/2',
+        'top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-1/2',
         className,
       )}
       {...props}
@@ -57,9 +57,9 @@ export function DialogPanel({
         finalFocus={finalFocus}
         className={cn('fixed z-50 flex flex-col', className)}
       >
-        <header className="flex items-start justify-between gap-4 p-6 pb-4">
-          <div className="flex min-w-0 flex-col gap-2">
-            <Base.Title className="text-base font-semibold">{title}</Base.Title>
+        <header className="flex items-start justify-between gap-3 px-4 pt-4 pb-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <Base.Title className="text-lg font-semibold">{title}</Base.Title>
             {description && (
               <Base.Description className="text-sm text-muted">
                 {description}
@@ -72,7 +72,7 @@ export function DialogPanel({
                 variant="ghost"
                 size="icon"
                 aria-label="Close"
-                className="-mt-2 -mr-2"
+                className="-mt-1 -mr-1"
               />
             }
           >
@@ -80,12 +80,12 @@ export function DialogPanel({
           </Base.Close>
         </header>
         {children && (
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-6">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4">
             {children}
           </div>
         )}
         {footer && (
-          <footer className="flex justify-end gap-2 border-t border-border px-6 py-4">
+          <footer className="flex justify-end gap-1.5 border-t border-border px-4 py-3">
             {footer}
           </footer>
         )}

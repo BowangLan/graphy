@@ -107,7 +107,7 @@ export function NodeView({
     >
       <div
         className={cn(
-          'pointer-events-auto relative flex items-start border border-border-strong bg-surface transition-colors group-hover:border-muted',
+          'pointer-events-auto relative flex items-start border border-border-strong bg-surface py-2 transition-colors group-hover:border-muted',
           (isSelected || isDropTarget) &&
             'outline outline-offset-2 outline-foreground',
           isDropTarget && 'bg-hover',

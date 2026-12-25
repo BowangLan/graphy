@@ -593,13 +593,13 @@ export function InfiniteCanvas({
       {!supportsHtmlInCanvas && (
         <p
           role="status"
-          className="absolute top-6 left-1/2 -translate-x-1/2 border border-border bg-surface px-4 py-3 text-sm text-muted"
+          className="absolute top-4 left-1/2 -translate-x-1/2 border border-border bg-surface px-3 py-2 text-base text-muted"
         >
           This browser can’t show HTML in the canvas. Use Chrome 157 or later.
         </p>
       )}
 
-      <div className="absolute right-6 bottom-6 flex items-center divide-x divide-border border border-border bg-surface">
+      <div className="absolute right-4 bottom-4 flex items-center divide-x divide-border border border-border bg-surface">
         <ToolbarButton
           label="Zoom out"
           onClick={() => zoomFromCenter((z) => z / ZOOM_STEP)}
@@ -608,7 +608,7 @@ export function InfiniteCanvas({
         </ToolbarButton>
         <ToolbarButton
           label="Reset zoom to 100%"
-          className="w-16 font-normal tabular-nums"
+          className="w-13 text-sm font-normal tabular-nums"
           onClick={() => zoomFromCenter(() => 1)}
         >
           {Math.round(zoom * 100)}%

@@ -16,12 +16,7 @@ export function EntityNode({
 
   if (!isEditing) {
     return (
-      <div
-        className={cn(
-          'pr-3 pl-1 transition-[padding] duration-200 ease-out motion-reduce:transition-none',
-          isExpanded ? 'py-2.5' : 'py-3',
-        )}
-      >
+      <div className="pr-2.5 pl-1">
         <div
           aria-hidden={!isExpanded}
           className={cn(
@@ -32,7 +27,7 @@ export function EntityNode({
           )}
         >
           <div className="overflow-hidden">
-            <div className="text-[10px] font-medium tracking-wider text-muted uppercase">
+            <div className="text-[10px] leading-3 font-medium tracking-wider text-muted uppercase">
               {typeLabel}
             </div>
           </div>
@@ -40,7 +35,7 @@ export function EntityNode({
 
         <div
           className={cn(
-            'block w-full text-sm wrap-break-word whitespace-pre-wrap',
+            'block w-full text-base wrap-break-word whitespace-pre-wrap',
             isExpanded && 'font-medium',
           )}
         >
@@ -55,16 +50,16 @@ export function EntityNode({
             className={cn(
               'grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none',
               isExpanded
-                ? 'mt-2 grid-rows-[1fr] opacity-100'
+                ? 'mt-1.5 grid-rows-[1fr] opacity-100'
                 : 'mt-0 grid-rows-[0fr] opacity-0',
             )}
           >
             <div className="overflow-hidden">
-              <dl className="flex flex-col gap-1 border-t border-border pt-2">
+              <dl className="flex flex-col gap-0.5 border-t border-border pt-1.5">
                 {data.properties.map((prop, index) => (
                   <div
                     key={`${prop.key}-${index}`}
-                    className="flex items-baseline justify-between gap-2 text-xs"
+                    className="flex items-baseline justify-between gap-2 text-sm"
                   >
                     <dt className="shrink-0 text-muted">{prop.key}</dt>
                     <dd className="min-w-0 truncate text-right text-foreground">
@@ -133,8 +128,8 @@ function EntityEditor({
   }
 
   return (
-    <div className="flex flex-col gap-2 py-2.5 pr-3 pl-1">
-      <div className="text-[10px] font-medium tracking-wider text-muted uppercase">
+    <div className="flex flex-col gap-1.5 pr-2.5 pl-1">
+      <div className="text-[10px] leading-3 font-medium tracking-wider text-muted uppercase">
         {typeLabel}
       </div>
       <input
@@ -142,7 +137,7 @@ function EntityEditor({
         type="text"
         aria-label="Entity name"
         placeholder="Entity name…"
-        className="w-full bg-transparent text-sm font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted"
+        className="w-full bg-transparent text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted"
         value={label}
         onChange={(event) => onChange(event.target.value, properties)}
         onKeyDown={(event) => {
@@ -152,14 +147,14 @@ function EntityEditor({
           }
         }}
       />
-      <div className="flex flex-col gap-1.5 border-t border-border pt-2">
+      <div className="flex flex-col gap-1 border-t border-border pt-1.5">
         {properties.map((prop, index) => (
           <div key={index} className="flex items-center gap-1">
             <input
               type="text"
               aria-label="Property key"
               placeholder="key"
-              className="w-16 min-w-0 border border-border bg-background px-1.5 py-0.5 text-xs text-muted outline-none focus:border-border-strong focus:text-foreground"
+              className="w-16 min-w-0 border border-border bg-background px-1.5 py-0.5 text-sm text-muted outline-none focus:border-border-strong focus:text-foreground"
               value={prop.key}
               onChange={(event) =>
                 updateProperty(index, { key: event.target.value })
@@ -175,7 +170,7 @@ function EntityEditor({
               type="text"
               aria-label="Property value"
               placeholder="value"
-              className="min-w-0 flex-1 border border-border bg-background px-1.5 py-0.5 text-xs text-foreground outline-none focus:border-border-strong"
+              className="min-w-0 flex-1 border border-border bg-background px-1.5 py-0.5 text-sm text-foreground outline-none focus:border-border-strong"
               value={prop.value}
               onChange={(event) =>
                 updateProperty(index, { value: event.target.value })
@@ -193,16 +188,16 @@ function EntityEditor({
               onClick={() => removeProperty(index)}
               className="flex size-5 shrink-0 items-center justify-center text-muted transition-colors hover:bg-hover hover:text-foreground"
             >
-              <CloseIcon width={12} height={12} />
+              <CloseIcon width={10} height={10} />
             </button>
           </div>
         ))}
         <button
           type="button"
           onClick={addProperty}
-          className="flex items-center gap-1 self-start px-1 py-0.5 text-xs text-muted transition-colors hover:bg-hover hover:text-foreground"
+          className="flex items-center gap-1 self-start px-1 py-0.5 text-sm text-muted transition-colors hover:bg-hover hover:text-foreground"
         >
-          <PlusIcon width={12} height={12} />
+          <PlusIcon width={10} height={10} />
           Add property
         </button>
       </div>

@@ -42,7 +42,7 @@ export function Select<Value extends string>({
         aria-label={ariaLabel}
         className={cn(
           control,
-          'flex items-center justify-between gap-2 select-none',
+          'flex items-center justify-between gap-1.5 select-none',
           className,
         )}
       >

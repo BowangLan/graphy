@@ -18,8 +18,8 @@ export function Tooltip({ label, side = 'top', children }: Props) {
     <Base.Root>
       <Base.Trigger render={children} />
       <Base.Portal>
-        <Base.Positioner side={side} sideOffset={8} className="z-50">
-          <Base.Popup className={cn(popup, 'px-2 py-1 text-xs')}>
+        <Base.Positioner side={side} sideOffset={6} className="z-50">
+          <Base.Popup className={cn(popup, 'px-1.5 py-0.5 text-xs')}>
             {label}
           </Base.Popup>
         </Base.Positioner>

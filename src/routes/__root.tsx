@@ -4,7 +4,7 @@ import { TooltipProvider } from '../components/ui/tooltip'
 
 export const Route = createRootRoute({
   component: RootLayout,
-  notFoundComponent: () => <p className="p-6">Page not found.</p>,
+  notFoundComponent: () => <p className="p-4">Page not found.</p>,
 })
 
 function RootLayout() {

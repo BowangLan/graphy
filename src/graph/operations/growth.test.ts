@@ -2,11 +2,11 @@ import { expect, test } from 'vitest'
 import { makeTestGraph, testEdge, testNode } from '../testing'
 import { addChild, addConnectedNode, addNodeAt, addSibling } from './growth'
 
-// Text nodes are 200 × 46. Children go 80 out, and nodes keep a gap of 16.
+// Text nodes are 200 × 36. Children go 80 out, and nodes keep a gap of 16.
 
 test('addNodeAt centers an unconnected node and edits it', () => {
   const graph = makeTestGraph()
-  graph.run(addNodeAt({ x: 100, y: 23 }))
+  graph.run(addNodeAt({ x: 100, y: 18 }))
   expect(graph.node('new-1')).toMatchObject({ x: 0, y: 0 })
   expect(graph.state.document.edges).toEqual([])
   expect(graph.state.editing?.id).toBe('new-1')
@@ -29,7 +29,7 @@ test('addChild grows away from the parent of the node', () => {
 })
 
 test('addChild lines up with the rendered height of its parent', () => {
-  const graph = makeTestGraph({ nodes: [testNode('a')], heights: { a: 146 } })
+  const graph = makeTestGraph({ nodes: [testNode('a')], heights: { a: 136 } })
   graph.run(addChild('a'))
   expect(graph.node('new-1').y).toBe(50)
 })
@@ -45,7 +45,7 @@ test('addChild moves down past other nodes', () => {
 
 test('addConnectedNode puts the facing port at the point, even on a node', () => {
   const graph = makeTestGraph({ nodes: [testNode('a'), testNode('b', 300)] })
-  graph.run(addConnectedNode({ nodeId: 'a', portId: 'right' }, { x: 300, y: 23 }))
+  graph.run(addConnectedNode({ nodeId: 'a', portId: 'right' }, { x: 300, y: 18 }))
   expect(graph.node('new-1')).toMatchObject({ x: 300, y: 0 })
 })
 
@@ -55,7 +55,7 @@ test('addSibling goes below, under the same parent', () => {
     edges: [testEdge('a', 'b')],
   })
   graph.run(addSibling('b'))
-  expect(graph.node('new-1')).toMatchObject({ x: 280, y: 62 })
+  expect(graph.node('new-1')).toMatchObject({ x: 280, y: 52 })
   expect(graph.state.document.edges[1].from.nodeId).toBe('a')
 })
 
@@ -71,7 +71,7 @@ test('addSibling uses the oldest edge when there are several parents', () => {
 test('addSibling of a root adds another root below', () => {
   const graph = makeTestGraph({ nodes: [testNode('a')] })
   graph.run(addSibling('a'))
-  expect(graph.node('new-1')).toMatchObject({ x: 0, y: 62 })
+  expect(graph.node('new-1')).toMatchObject({ x: 0, y: 52 })
   expect(graph.state.document.edges).toEqual([])
 })
 

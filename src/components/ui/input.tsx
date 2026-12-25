@@ -26,7 +26,7 @@ export function Textarea({
     <Field.Control
       value={value}
       defaultValue={defaultValue}
-      className={cn(control, 'h-auto min-h-24 py-2', className)}
+      className={cn(control, 'h-auto min-h-20 py-1.5', className)}
       render={<textarea {...props} />}
     />
   )

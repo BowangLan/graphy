@@ -30,8 +30,8 @@ export function ChoiceGroup<Value extends string>({
 }: Props<Value>) {
   const labelId = useId()
   return (
-    <div className="flex flex-col gap-2">
-      <span id={labelId} className="text-sm font-medium">
+    <div className="flex flex-col gap-1.5">
+      <span id={labelId} className="text-base font-medium">
         {label}
       </span>
       <Base<Value | null>
@@ -49,7 +49,7 @@ export function ChoiceGroup<Value extends string>({
             aria-label={option.label}
             title={option.content ? option.label : undefined}
             className={cn(
-              'flex h-8 cursor-default items-center justify-center border border-transparent text-xs text-muted transition-colors select-none hover:bg-hover hover:text-foreground data-checked:border-foreground data-checked:text-foreground',
+              'flex h-7 cursor-default items-center justify-center border border-transparent text-sm text-muted transition-colors select-none hover:bg-hover hover:text-foreground data-checked:border-foreground data-checked:text-foreground',
               optionClassName,
             )}
           >

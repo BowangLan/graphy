@@ -33,7 +33,7 @@ const NEW_NODE_COLORS = [
   {
     value: 'none' as const,
     label: 'None',
-    content: <span className="size-4 border border-muted" />,
+    content: <span className="size-full border border-muted" />,
   },
   ...COLOR_OPTIONS,
 ]
@@ -62,7 +62,7 @@ export function SettingsSheet({ open, onOpenChange }: Props) {
           </Button>
         }
       >
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
           <ChoiceGroup
             label="Grid"
             options={GRIDS}
@@ -71,18 +71,18 @@ export function SettingsSheet({ open, onOpenChange }: Props) {
             className="grid grid-cols-3"
             optionClassName={bordered}
           />
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <Switch
               label="Snap to grid"
               aria-describedby={snapHintId}
               checked={settings.snapToGrid}
               onCheckedChange={(snapToGrid) => set({ snapToGrid })}
             />
-            <p id={snapHintId} className="text-muted">
+            <p id={snapHintId} className="text-sm text-muted">
               Line nodes up with the grid as you drag them.
             </p>
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <ChoiceGroup
               label="Scroll to"
               options={SCROLLS}
@@ -91,7 +91,7 @@ export function SettingsSheet({ open, onOpenChange }: Props) {
               className="grid grid-cols-2"
               optionClassName={bordered}
             />
-            <p className="text-muted">
+            <p className="text-sm text-muted">
               {settings.scroll === 'pan'
                 ? 'Hold Ctrl or Cmd to zoom instead.'
                 : 'Hold Shift to pan instead.'}
@@ -111,6 +111,7 @@ export function SettingsSheet({ open, onOpenChange }: Props) {
             value={settings.newNodeColor}
             onValueChange={(newNodeColor) => set({ newNodeColor })}
             className="grid grid-cols-9"
+            optionClassName="h-auto aspect-square p-0.5"
           />
         </div>
       </SheetContent>

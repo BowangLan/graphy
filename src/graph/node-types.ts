@@ -56,7 +56,7 @@ export const ALL_SIDE_PORTS: readonly Port[] = [
 
 const builtInNodeTypes: { [T in BuiltInNodeType]: NodeSpec<T> } = {
   text: {
-    size: { width: 200, height: 46 },
+    size: { width: 200, height: 36 },
     ports: LEFT_RIGHT_PORTS,
     icon: 'text',
     createData: () => ({ text: '' }),
@@ -64,7 +64,7 @@ const builtInNodeTypes: { [T in BuiltInNodeType]: NodeSpec<T> } = {
 }
 
 const ENTITY_NODE_SPEC: NodeSpec<EntityNodeType> = {
-  size: { width: 232, height: 46 },
+  size: { width: 232, height: 36 },
   ports: ALL_SIDE_PORTS,
   icon: 'database',
   createData: () => ({ label: '', properties: [] }),
