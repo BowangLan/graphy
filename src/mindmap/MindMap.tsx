@@ -217,8 +217,37 @@ function MindMapCanvas({
   const drawEdges = useCallback(
     (ctx: CanvasRenderingContext2D) => {
       const style = getComputedStyle(ctx.canvas)
-      const color = (name: string) => style.getPropertyValue(`--color-${name}`)
+      const color = (name: string) =>
+        style.getPropertyValue(`--color-${name}`).trim()
       const selectedNodeSet = new Set(getSelectedNodeIds(selection))
+      const nodeById = new Map(map.nodes.map((node) => [node.id, node]))
+      const defaultStroke = color('border-strong')
+      const foreground = color('foreground')
+
+      const getEndpointColor = (nodeId: string, fallback: string) => {
+        const node = nodeById.get(nodeId)
+        if (!node || node.appearance.colorMode === 'none') return fallback
+        return color(`node-${node.appearance.color}`) || fallback
+      }
+
+      const makeEdgeGradient = (
+        fromPoint: Point,
+        toPoint: Point,
+        fromColor: string,
+        toColor: string,
+      ) => {
+        if (fromColor === toColor) return fromColor
+        const gradient = ctx.createLinearGradient(
+          fromPoint.x,
+          fromPoint.y,
+          toPoint.x,
+          toPoint.y,
+        )
+        gradient.addColorStop(0, fromColor)
+        gradient.addColorStop(1, toColor)
+        return gradient
+      }
+
       ctx.lineWidth = EDGE_WIDTH
 
       for (const edge of map.edges) {
@@ -232,23 +261,52 @@ function MindMapCanvas({
           selectedNodeSet.has(edge.from.nodeId) ||
           selectedNodeSet.has(edge.to.nodeId)
 
+        const fromNode = nodeById.get(edge.from.nodeId)
+        const toNode = nodeById.get(edge.to.nodeId)
+        const hasNodeColor =
+          fromNode?.appearance.colorMode !== 'none' ||
+          toNode?.appearance.colorMode !== 'none'
+
+        const baseFallback = isSelected ? foreground : defaultStroke
+        const edgeStroke = hasNodeColor
+          ? makeEdgeGradient(
+              from.point,
+              to.point,
+              getEndpointColor(edge.from.nodeId, baseFallback),
+              getEndpointColor(edge.to.nodeId, baseFallback),
+            )
+          : baseFallback
+
         if (isConnected) {
-          // Solid base path + animated flowing dashes from source to target.
+          // Solid muted gradient base + bright flowing gradient dashes from source to target.
+          ctx.save()
           ctx.lineWidth = EDGE_WIDTH
-          ctx.strokeStyle = color('border-strong')
+          ctx.strokeStyle = edgeStroke
+          ctx.globalAlpha = hasNodeColor ? 0.35 : 1
           ctx.stroke(path)
+          ctx.restore()
 
           ctx.save()
           ctx.lineWidth = HIGHLIGHT_EDGE_WIDTH
-          ctx.strokeStyle = color('foreground')
+          ctx.strokeStyle = hasNodeColor
+            ? makeEdgeGradient(
+                from.point,
+                to.point,
+                getEndpointColor(edge.from.nodeId, foreground),
+                getEndpointColor(edge.to.nodeId, foreground),
+              )
+            : foreground
           ctx.setLineDash(FLOW_DASH)
           ctx.lineDashOffset = -flowOffsetRef.current
           ctx.stroke(path)
           ctx.restore()
         } else {
-          ctx.lineWidth = EDGE_WIDTH
-          ctx.strokeStyle = color(isSelected ? 'foreground' : 'border-strong')
+          ctx.save()
+          ctx.lineWidth = isSelected ? HIGHLIGHT_EDGE_WIDTH : EDGE_WIDTH
+          ctx.strokeStyle = edgeStroke
+          ctx.globalAlpha = !isSelected && hasNodeColor ? 0.5 : 1
           ctx.stroke(path)
+          ctx.restore()
         }
 
         if (edge.label) {
@@ -279,7 +337,13 @@ function MindMapCanvas({
           point: connection.pointer,
           direction: { x: -from.direction.x, y: -from.direction.y },
         }
-        ctx.strokeStyle = color('muted')
+        const muted = color('muted')
+        ctx.strokeStyle = makeEdgeGradient(
+          from.point,
+          to.point,
+          getEndpointColor(connection.from.nodeId, muted),
+          muted,
+        )
         ctx.stroke(edgeTypes[edgeType].getPath(from, to))
       }
     },
