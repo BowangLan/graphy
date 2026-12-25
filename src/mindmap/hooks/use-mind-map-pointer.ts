@@ -7,6 +7,7 @@ import type { HeightOf } from '../../graph/layout'
 import type { NodeType } from '../../graph/model'
 import * as ops from '../../graph/operations'
 import { getSelectedNodeIds } from '../../graph/state'
+import type { Hovered } from '../edges/highlight'
 import { findEdgeAt } from '../edges/hit-test'
 import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
@@ -18,6 +19,7 @@ type Options = {
   heightOf: HeightOf
   /** The type of node to add. */
   activeType: NodeType
+  onHoverChange: (hovered: Hovered) => void
 }
 
 /** Turns canvas clicks and drags into graph operations. */
@@ -25,10 +27,14 @@ export function useMindMapPointer({
   canvasRef,
   heightOf,
   activeType,
+  onHoverChange,
 }: Options): Required<CanvasPointerEvents> {
   const store = useMindMapStore()
   /** Nodes that stay selected while dragging a selection box. */
   const marqueeBaseRef = useRef<readonly string[]>([])
+
+  /** Compared on every pointer move, so only changes re-render. */
+  const hoveredRef = useRef<Hovered>(null)
 
   const { run } = store.getState()
   const getSelectedIds = () =>
@@ -47,6 +53,18 @@ export function useMindMapPointer({
       run(
         snapToGrid ? ops.moveNode(id, snap(x), snap(y)) : ops.moveNode(id, x, y),
       )
+    },
+    onHover: (nodeId, point) => {
+      const edge = nodeId || !point ? undefined : getEdgeAt(point)
+      const next: Hovered = nodeId
+        ? { kind: 'node', id: nodeId }
+        : edge
+          ? { kind: 'edge', id: edge.id }
+          : null
+      const { current } = hoveredRef
+      if (current?.kind === next?.kind && current?.id === next?.id) return
+      hoveredRef.current = next
+      onHoverChange(next)
     },
     onItemPress: (id, additive) => {
       if (additive) {

@@ -82,17 +82,6 @@ test('cloud fills a round area, from the middle out', () => {
   expect(nearby.length).toBeGreaterThan(8)
 })
 
-test.each(LAYOUT_TYPES)('%s ignores that a selected entity is expanded', (type) => {
-  const createDocument = GRAPH_PRESETS[0].createDocument
-  const { nodes } = createDocument()
-  const collapsed = makeTestGraph(createDocument()).run(arrange(type))
-  const expanded = makeTestGraph({
-    ...createDocument(),
-    heights: { [nodes[0].id]: 140 },
-  }).run(arrange(type))
-  expect(expanded.document.nodes).toEqual(collapsed.document.nodes)
-})
-
 test.each(LAYOUT_TYPES)('%s keeps the map centered, and only moves it', (type) => {
   const graph = mixedGraph()
   const before = graph.state

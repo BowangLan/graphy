@@ -161,7 +161,6 @@ export const NodeView = memo(function NodeView({
           <Content
             data={data}
             entityType={entityType}
-            isExpanded={isSelected || isEditing}
             isEditing={isEditing}
             onChange={changeData}
             onDone={stopEditing}

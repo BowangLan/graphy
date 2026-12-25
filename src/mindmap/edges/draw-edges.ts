@@ -8,9 +8,9 @@ import type {
   MindMapNode,
   Selection,
 } from '../../graph/model'
-import { getSelectedNodeIds } from '../../graph/state'
 import { edgeTypes } from './edge-types'
 import { FLOW_DASH } from './flow'
+import { createHighlightTest, type Hovered } from './highlight'
 
 const EDGE_WIDTH = 1.5
 const HIGHLIGHT_EDGE_WIDTH = 2
@@ -21,6 +21,7 @@ export type Connection = { from: EdgeEnd; pointer: Point }
 type Scene = {
   map: MindMapDocument
   selection: Selection
+  hovered: Hovered
   connection: Connection | null
   /** For the edge being dragged. */
   newEdgeType: EdgeType
@@ -33,12 +34,19 @@ type Scene = {
 type GetColor = (name: string) => string
 
 export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
-  const { map, selection, connection, newEdgeType, flowOffset, heightOf } =
-    scene
+  const {
+    map,
+    selection,
+    hovered,
+    connection,
+    newEdgeType,
+    flowOffset,
+    heightOf,
+  } = scene
   const style = getComputedStyle(ctx.canvas)
   const color: GetColor = (name) =>
     style.getPropertyValue(`--color-${name}`).trim()
-  const selectedNodeIds = new Set(getSelectedNodeIds(selection))
+  const isHighlightedEdge = createHighlightTest(selection, hovered)
   const nodeById = new Map(map.nodes.map((node) => [node.id, node]))
   const defaultStroke = color('border-strong')
   const foreground = color('foreground')
@@ -50,11 +58,9 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
     const spec = edgeTypes[edge.type]
     const path = spec.getPath(from, to)
     const isSelected = selection?.kind === 'edge' && selection.id === edge.id
-    const isConnected =
-      selectedNodeIds.has(edge.from.nodeId) ||
-      selectedNodeIds.has(edge.to.nodeId)
+    const isHighlighted = isHighlightedEdge(edge)
 
-    if (isConnected) {
+    if (isHighlighted) {
       const fromNode = nodeById.get(edge.from.nodeId)
       const toNode = nodeById.get(edge.to.nodeId)
       const strokeWith = (fallback: string) =>
@@ -83,7 +89,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
     if (edge.label) {
       drawLabel(ctx, edge.label, spec.getMidpoint(from, to), {
         fontFamily: style.fontFamily,
-        isHighlighted: isSelected || isConnected,
+        isHighlighted: isSelected || isHighlighted,
         color,
       })
     }

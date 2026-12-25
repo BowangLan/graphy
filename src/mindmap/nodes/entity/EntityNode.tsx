@@ -1,12 +1,11 @@
 import { memo } from 'react'
 import type { NodeContentProps } from '../node-views'
 import { EntityEditor } from './EntityEditor'
-import { EntitySummary } from './EntitySummary'
 
+/** Shows only the name until it's edited, which shows its type and properties. */
 export const EntityNode = memo(function EntityNode({
   data,
   entityType,
-  isExpanded,
   isEditing,
   onChange,
   onDone,
@@ -21,6 +20,8 @@ export const EntityNode = memo(function EntityNode({
       onDone={onDone}
     />
   ) : (
-    <EntitySummary typeLabel={typeLabel} data={data} isExpanded={isExpanded} />
+    <div className="pr-2.5 pl-1 text-base wrap-break-word whitespace-pre-wrap">
+      {data.label || <span className="text-muted">Untitled</span>}
+    </div>
   )
 })

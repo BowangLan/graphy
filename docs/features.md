@@ -10,7 +10,8 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 
 - A new map starts with one selected node, "Central idea".
 - Double-click empty canvas to add an unconnected node.
-- Click a node to select it.
+- Click a node to select it. Its size stays the same, and it's drawn on top of the others.
+- An entity node shows only its name. Edit it to see its type, and see and change its properties.
 - Drag a node to move it. Its children stay where they are unless they're selected too.
 - Delete a node to remove it and its edges. Its children stay, and its parent is selected.
 - Nodes have a fixed width. Text wraps and the node grows taller.
@@ -56,6 +57,7 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 - Drag from a port to empty canvas to create a connected node there.
 - Click the right port to add a child, or the left one to add a parent.
 - Press Escape while dragging to cancel.
+- Hover or select a node to highlight its edges, with dashes flowing from output to input. Hover an edge to highlight only that one.
 - Click an edge to select it, then press Delete to remove it.
 - Two nodes can share only one edge, and a node can't connect to itself.
 - A node can have several parents. Where one parent matters, such as adding a sibling, the oldest edge wins.
@@ -77,7 +79,6 @@ Click **Layout** in the top toolbar to arrange every node:
 - Cloud: packed into a filled circle. Types form rings from the middle out, in the order of the types.
 - Columns by Type: one column per entity type, side by side in the order of the types. Text nodes go last.
 - The map stays centered where it was, and the view moves and zooms out if needed to show all of it.
-- A selected node expands over its neighbors, so layouts don't leave room for it. Selected nodes are always on top.
 - Only positions change.
 - Nodes glide to their new places with their edges attached. You can drag a node or move the canvas before they arrive.
 - A dragged node stays under the pointer. With snapping on, it glides from one grid point to the next.

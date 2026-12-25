@@ -11,6 +11,11 @@ const DRAG_THRESHOLD = 3
 /** `additive` means Shift, Ctrl or Cmd is held, to extend a selection. */
 export type CanvasPointerEvents = {
   onItemMove: (id: string, x: number, y: number) => void
+  /**
+   * The mouse or pen moved without dragging, over an item or the background.
+   * `point` is null when it leaves the canvas.
+   */
+  onHover?: (itemId: string | null, point: Point | null) => void
   onItemPress?: (id: string, additive: boolean) => void
   /** A press released without dragging. */
   onItemClick?: (id: string, additive: boolean) => void
@@ -32,6 +37,10 @@ type Options = CanvasPointerEvents & {
   updateCursor: () => void
 }
 
+const getItemId = (target: EventTarget) =>
+  (target as Element).closest<HTMLElement>('[data-item-id]')?.dataset.itemId ??
+  null
+
 /** Handlers for the canvas element: panning, pinching, dragging and clicks. */
 export function useCanvasPointer({
   cameraRef,
@@ -42,6 +51,7 @@ export function useCanvasPointer({
   requestDraw,
   updateCursor,
   onItemMove,
+  onHover,
   onItemPress,
   onItemClick,
   onBackgroundClick,
@@ -65,8 +75,7 @@ export function useCanvasPointer({
     canvas.setPointerCapture(event.pointerId)
     gesture.pointers.set(event.pointerId, point)
 
-    const id = (event.target as Element).closest<HTMLElement>('[data-item-id]')
-      ?.dataset.itemId
+    const id = getItemId(event.target)
     const item = items.find((candidate) => candidate.id === id)
     const isFirst = gesture.pointers.size === 1
     gesture.pressedId = forcePan || !isFirst ? undefined : (item?.id ?? null)
@@ -98,6 +107,13 @@ export function useCanvasPointer({
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const { pointers, drag } = gestureRef.current
+    if (!drag && event.pointerType !== 'touch') {
+      const point = toCanvasPoint(event.currentTarget, event)
+      onHover?.(
+        getItemId(event.target),
+        screenToWorld(cameraRef.current, point),
+      )
+    }
     const previous = pointers.get(event.pointerId)
     if (!previous || !drag) return
     const point = toCanvasPoint(event.currentTarget, event)
@@ -170,6 +186,7 @@ export function useCanvasPointer({
   return {
     onPointerDown,
     onPointerMove,
+    onPointerLeave: () => onHover?.(null, null),
     onPointerUp,
     onLostPointerCapture,
     onDoubleClick: handleDoubleClick,

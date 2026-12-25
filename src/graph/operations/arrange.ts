@@ -1,12 +1,10 @@
 import { Effect } from 'effect'
 import type { Point } from '../../geometry'
 import { boundsOf, center } from '../geometry'
-import { getNodeRect, type HeightOf } from '../layout'
+import { getNodeRect } from '../layout'
 import { layouts, type LayoutType } from '../layouts'
-import { isEntityNode, type MindMapDocument, type MindMapNode } from '../model'
-import { getNodeSpec } from '../node-types'
+import type { MindMapDocument, MindMapNode } from '../model'
 import { GraphEnvironment, updateNodes, type Operation } from '../operation'
-import { getSelectedNodeIds, type GraphState } from '../state'
 
 /** Smaller moves are rounding errors from arranging the same map again. */
 const MIN_MOVE = 0.01
@@ -24,23 +22,6 @@ function groupByType({ nodes, entityTypes = [] }: MindMapDocument) {
   return [...groups.values()].filter((group) => group.length > 0)
 }
 
-/**
- * Selected entities are expanded for now, so this uses their usual height.
- * Otherwise they'd leave a hole in the layout once they collapse.
- */
-function getRestingRect(
-  node: MindMapNode,
-  { selection }: GraphState,
-  heightOf: HeightOf,
-) {
-  const isExpanded =
-    isEntityNode(node) && getSelectedNodeIds(selection).includes(node.id)
-  return getNodeRect(
-    node,
-    isExpanded ? () => getNodeSpec(node.type).size.height : heightOf,
-  )
-}
-
 /** Arranges every node, keeping the map centered where it was. */
 export const arrange = (type: LayoutType): Operation =>
   Effect.fnUntraced(function* (state) {
@@ -50,7 +31,7 @@ export const arrange = (type: LayoutType): Operation =>
 
     const groups = groupByType(document)
     const rects = groups.map((group) =>
-      group.map((node) => getRestingRect(node, state, heightOf)),
+      group.map((node) => getNodeRect(node, heightOf)),
     )
     const points = layouts[type](rects)
     const placed = rects.flatMap((group, i) =>

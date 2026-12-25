@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
 import { InfiniteCanvas } from '../canvas/InfiniteCanvas'
 import type { GetPosition } from '../canvas/motion'
 import type { CanvasHandle } from '../canvas/types'
@@ -7,11 +7,11 @@ import type { MindMapNode, NodeType } from '../graph/model'
 import * as ops from '../graph/operations'
 import { getSelectedNodeIds } from '../graph/state'
 import { drawEdges } from './edges/draw-edges'
+import type { Hovered } from './edges/highlight'
 import { useConnectionDrag } from './hooks/use-connection-drag'
 import { useEdgeFlow } from './hooks/use-edge-flow'
 import { useMindMapKeyboard } from './hooks/use-mind-map-keyboard'
 import { useMindMapPointer } from './hooks/use-mind-map-pointer'
-import { useSelectionRepaint } from './hooks/use-selection-repaint'
 import { NODE_GUTTER } from './nodes/gutter'
 import { NodeView } from './nodes/NodeView'
 import { useSettings } from './state/settings'
@@ -48,7 +48,8 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const selection = useGraph((graph) => graph.selection)
   const grid = useSettings((settings) => settings.grid)
   const scroll = useSettings((settings) => settings.scroll)
-  // Selected nodes expand, which can cover the ones below.
+  const [hovered, setHovered] = useState<Hovered>(null)
+  // A node grows while it's edited, which can cover the ones below.
   const raisedIds = useMemo(
     () => new Set(getSelectedNodeIds(selection)),
     [selection],
@@ -73,9 +74,13 @@ export const MindMapCanvas = memo(function MindMapCanvas({
 
   const { connectionRef, dropTargetId, startConnection, cancelConnection } =
     useConnectionDrag({ canvasRef, heightOf, activeType, revealSelection })
-  const flowOffsetRef = useEdgeFlow(canvasRef)
-  useSelectionRepaint(canvasRef, selection)
-  const pointerEvents = useMindMapPointer({ canvasRef, heightOf, activeType })
+  const flowOffsetRef = useEdgeFlow(canvasRef, hovered)
+  const pointerEvents = useMindMapPointer({
+    canvasRef,
+    heightOf,
+    activeType,
+    onHoverChange: setHovered,
+  })
   const keyboardEvents = useMindMapKeyboard({
     cancelConnection,
     revealSelection,
@@ -93,12 +98,13 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       drawEdges(ctx, {
         map: { ...map, nodes: placeNodes(map.nodes, getPosition) },
         selection,
+        hovered,
         connection: connectionRef.current,
         newEdgeType: edgeType,
         flowOffset: flowOffsetRef.current,
         heightOf,
       }),
-    [map, selection, connectionRef, edgeType, flowOffsetRef, heightOf],
+    [map, selection, hovered, connectionRef, edgeType, flowOffsetRef, heightOf],
   )
 
   const renderNode = useCallback(
