@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { cn } from '../components/ui/cn'
 import { CloseIcon, PlusIcon } from '../components/ui/icons'
 import type { EntityProperty } from '../graph/model'
 import type { NodeContentProps } from './node-views'
@@ -6,6 +7,7 @@ import type { NodeContentProps } from './node-views'
 export function EntityNode({
   data,
   entityType,
+  isExpanded,
   isEditing,
   onChange,
   onDone,
@@ -14,27 +16,65 @@ export function EntityNode({
 
   if (!isEditing) {
     return (
-      <div className="py-2.5 pr-3 pl-1">
-        <div className="text-[10px] font-medium tracking-wider text-muted uppercase">
-          {typeLabel}
+      <div
+        className={cn(
+          'pr-3 pl-1 transition-[padding] duration-200 ease-out motion-reduce:transition-none',
+          isExpanded ? 'py-2.5' : 'py-3',
+        )}
+      >
+        <div
+          aria-hidden={!isExpanded}
+          className={cn(
+            'grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none',
+            isExpanded
+              ? 'mb-0.5 grid-rows-[1fr] opacity-100'
+              : 'mb-0 grid-rows-[0fr] opacity-0',
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="text-[10px] font-medium tracking-wider text-muted uppercase">
+              {typeLabel}
+            </div>
+          </div>
         </div>
-        <div className="mt-0.5 text-sm font-medium wrap-break-word whitespace-pre-wrap">
-          {data.label || <span className="font-normal text-muted">Untitled</span>}
+
+        <div
+          className={cn(
+            'block w-full text-sm wrap-break-word whitespace-pre-wrap',
+            isExpanded && 'font-medium',
+          )}
+        >
+          {data.label || (
+            <span className="font-normal text-muted">Untitled</span>
+          )}
         </div>
+
         {data.properties.length > 0 && (
-          <dl className="mt-2 flex flex-col gap-1 border-t border-border pt-2">
-            {data.properties.map((prop, index) => (
-              <div
-                key={`${prop.key}-${index}`}
-                className="flex items-baseline justify-between gap-2 text-xs"
-              >
-                <dt className="shrink-0 text-muted">{prop.key}</dt>
-                <dd className="min-w-0 truncate text-right text-foreground">
-                  {prop.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <div
+            aria-hidden={!isExpanded}
+            className={cn(
+              'grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none',
+              isExpanded
+                ? 'mt-2 grid-rows-[1fr] opacity-100'
+                : 'mt-0 grid-rows-[0fr] opacity-0',
+            )}
+          >
+            <div className="overflow-hidden">
+              <dl className="flex flex-col gap-1 border-t border-border pt-2">
+                {data.properties.map((prop, index) => (
+                  <div
+                    key={`${prop.key}-${index}`}
+                    className="flex items-baseline justify-between gap-2 text-xs"
+                  >
+                    <dt className="shrink-0 text-muted">{prop.key}</dt>
+                    <dd className="min-w-0 truncate text-right text-foreground">
+                      {prop.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
         )}
       </div>
     )

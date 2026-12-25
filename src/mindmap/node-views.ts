@@ -13,6 +13,8 @@ import { TextNode } from './TextNode'
 export type NodeContentProps<T extends NodeType> = {
   data: NodeDataFor<T>
   entityType?: EntityTypeConfig
+  /** True when the node is selected or being edited. */
+  isExpanded: boolean
   isEditing: boolean
   /** Called on every change. Escape restores the data from before the edit. */
   onChange: (data: NodeDataFor<T>) => void

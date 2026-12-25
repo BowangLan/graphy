@@ -54,6 +54,7 @@ export function NodeView({
     return ids.length === 1 && ids[0] === id
   })
   const isEditing = useGraph(({ editing }) => editing?.id === id)
+  const isExpanded = isSelected || isEditing
   const run = useRun()
   const { size, ports } = getNodeSpec(node.type, entityTypes)
   const view = getNodeView(node.type)
@@ -136,6 +137,7 @@ export function NodeView({
           <Content
             data={node.data}
             entityType={entityType}
+            isExpanded={isExpanded}
             isEditing={isEditing}
             onChange={(data) => run(ops.setData(id, data))}
             onDone={() => run(ops.stopEditing(id))}

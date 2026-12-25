@@ -51,6 +51,13 @@ import {
 } from './store'
 
 const EDGE_WIDTH = 1.5
+const HIGHLIGHT_EDGE_WIDTH = 2
+/** Dash pattern [dash, gap] and speed (world px/s) for flowing connected edges. */
+const FLOW_DASH: [number, number] = [6, 8]
+const FLOW_CYCLE = FLOW_DASH[0] + FLOW_DASH[1]
+const FLOW_SPEED = 28
+/** Matches the 200ms node expand/collapse CSS transition with a small buffer. */
+const NODE_TRANSITION_MS = 240
 /** Screen pixels, so edges are as easy to hit at any zoom. */
 const EDGE_HIT_WIDTH = 12
 const CLICK_DISTANCE = 4
@@ -131,6 +138,7 @@ function MindMapCanvas({
   /** The loose end of an edge being dragged out of a port. */
   const connectionRef = useRef<{ from: EdgeEnd; pointer: Point } | null>(null)
   const cancelConnectionRef = useRef<(() => void) | null>(null)
+  const flowOffsetRef = useRef(0)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
@@ -148,7 +156,49 @@ function MindMapCanvas({
       ? activeType
       : (entityTypes[0]?.type ?? DEFAULT_NODE_TYPE)
 
+  const hasConnectedEdges =
+    selectedIds.length > 0 &&
+    map.edges.some(
+      (edge) =>
+        selectedIds.includes(edge.from.nodeId) ||
+        selectedIds.includes(edge.to.nodeId),
+    )
+
   useEffect(() => () => cancelConnectionRef.current?.(), [])
+
+  // Repaint the canvas across node expand/collapse transitions so HTML-in-Canvas
+  // and connected edge anchors animate smoothly.
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let frameId = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      canvasRef.current?.requestDraw()
+      if (now - start < NODE_TRANSITION_MS) {
+        frameId = requestAnimationFrame(tick)
+      }
+    }
+    frameId = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frameId)
+  }, [selection, canvasRef])
+
+  // Animate dashes along edges connected to the selected node(s).
+  useEffect(() => {
+    if (!hasConnectedEdges) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let frameId = 0
+    let lastTime = performance.now()
+    const tick = (now: number) => {
+      const dt = Math.min(now - lastTime, 100)
+      lastTime = now
+      flowOffsetRef.current =
+        (flowOffsetRef.current + (dt / 1000) * FLOW_SPEED) % FLOW_CYCLE
+      canvasRef.current?.requestDraw()
+      frameId = requestAnimationFrame(tick)
+    }
+    frameId = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frameId)
+  }, [hasConnectedEdges, canvasRef])
 
   // New edges take the setting from getDefaults. This updates existing ones.
   useEffect(() => {
@@ -168,6 +218,7 @@ function MindMapCanvas({
     (ctx: CanvasRenderingContext2D) => {
       const style = getComputedStyle(ctx.canvas)
       const color = (name: string) => style.getPropertyValue(`--color-${name}`)
+      const selectedNodeSet = new Set(getSelectedNodeIds(selection))
       ctx.lineWidth = EDGE_WIDTH
 
       for (const edge of map.edges) {
@@ -177,10 +228,31 @@ function MindMapCanvas({
         const spec = edgeTypes[edge.type]
         const path = spec.getPath(from, to)
         const isSelected = selection?.kind === 'edge' && selection.id === edge.id
-        ctx.strokeStyle = color(isSelected ? 'foreground' : 'border-strong')
-        ctx.stroke(path)
+        const isConnected =
+          selectedNodeSet.has(edge.from.nodeId) ||
+          selectedNodeSet.has(edge.to.nodeId)
+
+        if (isConnected) {
+          // Solid base path + animated flowing dashes from source to target.
+          ctx.lineWidth = EDGE_WIDTH
+          ctx.strokeStyle = color('border-strong')
+          ctx.stroke(path)
+
+          ctx.save()
+          ctx.lineWidth = HIGHLIGHT_EDGE_WIDTH
+          ctx.strokeStyle = color('foreground')
+          ctx.setLineDash(FLOW_DASH)
+          ctx.lineDashOffset = -flowOffsetRef.current
+          ctx.stroke(path)
+          ctx.restore()
+        } else {
+          ctx.lineWidth = EDGE_WIDTH
+          ctx.strokeStyle = color(isSelected ? 'foreground' : 'border-strong')
+          ctx.stroke(path)
+        }
 
         if (edge.label) {
+          const isHighlighted = isSelected || isConnected
           const mid = spec.getMidpoint(from, to)
           ctx.font = `500 10px ${style.fontFamily}`
           ctx.textAlign = 'center'
@@ -191,10 +263,10 @@ function MindMapCanvas({
           const width = metrics.width + padX * 2
           ctx.fillStyle = color('surface')
           ctx.fillRect(mid.x - width / 2, mid.y - height / 2, width, height)
-          ctx.strokeStyle = color(isSelected ? 'foreground' : 'border')
+          ctx.strokeStyle = color(isHighlighted ? 'foreground' : 'border')
           ctx.lineWidth = 1
           ctx.strokeRect(mid.x - width / 2, mid.y - height / 2, width, height)
-          ctx.fillStyle = color(isSelected ? 'foreground' : 'muted')
+          ctx.fillStyle = color(isHighlighted ? 'foreground' : 'muted')
           ctx.fillText(edge.label, mid.x, mid.y + 0.5)
           ctx.lineWidth = EDGE_WIDTH
         }

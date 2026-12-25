@@ -64,7 +64,7 @@ const builtInNodeTypes: { [T in BuiltInNodeType]: NodeSpec<T> } = {
 }
 
 const ENTITY_NODE_SPEC: NodeSpec<EntityNodeType> = {
-  size: { width: 232, height: 64 },
+  size: { width: 232, height: 46 },
   ports: ALL_SIDE_PORTS,
   icon: 'database',
   createData: () => ({ label: '', properties: [] }),
