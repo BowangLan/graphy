@@ -201,6 +201,9 @@ describe('graph presets', () => {
         }
       }
 
+      const edgeIds = new Set(doc.edges.map((edge) => edge.id))
+      expect(edgeIds.size).toBe(doc.edges.length)
+
       for (const edge of doc.edges) {
         const fromNode = nodeById.get(edge.from.nodeId)
         const toNode = nodeById.get(edge.to.nodeId)
@@ -210,6 +213,23 @@ describe('graph presets', () => {
         const toPorts = getNodeSpec(toNode!.type).ports.map((p) => p.id)
         expect(fromPorts).toContain(edge.from.portId)
         expect(toPorts).toContain(edge.to.portId)
+      }
+    }
+  })
+
+  it('every data preset has 3-10 entity types and at least 10 nodes per entity type', () => {
+    const dataPresets = GRAPH_PRESETS.filter((preset) => preset.id !== 'blank')
+    expect(dataPresets.length).toBeGreaterThanOrEqual(3)
+
+    for (const preset of dataPresets) {
+      const doc = preset.createDocument()
+      const entityTypes = doc.entityTypes ?? []
+      expect(entityTypes.length).toBeGreaterThanOrEqual(3)
+      expect(entityTypes.length).toBeLessThanOrEqual(10)
+
+      for (const entityType of entityTypes) {
+        const count = doc.nodes.filter((n) => n.type === entityType.type).length
+        expect(count).toBeGreaterThanOrEqual(10)
       }
     }
   })

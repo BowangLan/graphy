@@ -8,6 +8,17 @@ import type {
 import { createNode } from '../node-types'
 import { createEdge } from '../operations/edges'
 
+const COL_STEP = 420
+const ROW_STEP = 170
+const NODE_HALF_WIDTH = 116
+
+export type EntityNodeDraft = {
+  id: string
+  type: EntityNodeType
+  label: string
+  properties: EntityProperty[]
+}
+
 export function entityNode(
   id: string,
   type: EntityNodeType,
@@ -21,6 +32,27 @@ export function entityNode(
     ...createNode(id, type, { x, y }, null, entityTypes),
     data: { label, properties },
   }
+}
+
+export function columnNodes(
+  col: number,
+  totalCols: number,
+  drafts: readonly EntityNodeDraft[],
+  entityTypes: readonly EntityTypeConfig[],
+): MindMapNode[] {
+  const x = (col - (totalCols - 1) / 2) * COL_STEP - NODE_HALF_WIDTH
+  const startY = -((drafts.length - 1) / 2) * ROW_STEP
+  return drafts.map((draft, row) =>
+    entityNode(
+      draft.id,
+      draft.type,
+      x,
+      startY + row * ROW_STEP,
+      draft.label,
+      draft.properties,
+      entityTypes,
+    ),
+  )
 }
 
 export function relation(
