@@ -62,3 +62,10 @@ export const PlusIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="M3 8h10M8 3v10" />
   </Icon>
 )
+
+export const SearchIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <circle cx="7" cy="7" r="4.25" />
+    <path d="m10.25 10.25 3.5 3.5" />
+  </Icon>
+)

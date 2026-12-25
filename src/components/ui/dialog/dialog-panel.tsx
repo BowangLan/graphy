@@ -8,6 +8,8 @@ import { fade } from '../styles'
 export type DialogPanelProps = {
   title: ReactNode
   description?: ReactNode
+  /** Hides the visible header while keeping an accessible screen-reader title. */
+  hideHeader?: boolean
   /** Actions, aligned to the end. */
   footer?: ReactNode
   /** Darkens the page behind. Turn off to keep live changes there visible. */
@@ -15,6 +17,7 @@ export type DialogPanelProps = {
   /** Where focus goes on close. Defaults to the trigger. */
   finalFocus?: ComponentProps<typeof Base.Popup>['finalFocus']
   className?: string
+  bodyClassName?: string
   children?: ReactNode
 }
 
@@ -22,10 +25,12 @@ export type DialogPanelProps = {
 export function DialogPanel({
   title,
   description,
+  hideHeader = false,
   footer,
   dimmed = true,
   finalFocus,
   className,
+  bodyClassName,
   children,
 }: DialogPanelProps) {
   return (
@@ -37,30 +42,39 @@ export function DialogPanel({
         finalFocus={finalFocus}
         className={cn('fixed z-50 flex flex-col', className)}
       >
-        <header className="flex items-start justify-between gap-3 px-4 pt-4 pb-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <Base.Title className="text-lg font-semibold">{title}</Base.Title>
-            {description && (
-              <Base.Description className="text-sm text-muted">
-                {description}
-              </Base.Description>
-            )}
-          </div>
-          <Base.Close
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Close"
-                className="-mt-1 -mr-1"
-              />
-            }
-          >
-            <CloseIcon />
-          </Base.Close>
-        </header>
+        {hideHeader ? (
+          <Base.Title className="sr-only">{title}</Base.Title>
+        ) : (
+          <header className="flex items-start justify-between gap-3 px-4 pt-4 pb-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <Base.Title className="text-lg font-semibold">{title}</Base.Title>
+              {description && (
+                <Base.Description className="text-sm text-muted">
+                  {description}
+                </Base.Description>
+              )}
+            </div>
+            <Base.Close
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close"
+                  className="-mt-1 -mr-1"
+                />
+              }
+            >
+              <CloseIcon />
+            </Base.Close>
+          </header>
+        )}
         {children && (
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4">
+          <div
+            className={cn(
+              'min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4',
+              bodyClassName,
+            )}
+          >
             {children}
           </div>
         )}

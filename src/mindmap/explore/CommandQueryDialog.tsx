@@ -12,11 +12,10 @@ import { ChoiceGroup } from '../../components/ui/choice-group'
 import { cn } from '../../components/ui/cn'
 import { Dialog, DialogContent } from '../../components/ui/dialog'
 import { Field } from '../../components/ui/field'
-import { CloseIcon } from '../../components/ui/icons'
+import { CloseIcon, PlusIcon, SearchIcon } from '../../components/ui/icons'
 import { Input } from '../../components/ui/input'
 import { Kbd } from '../../components/ui/kbd'
 import { Select, type SelectOption } from '../../components/ui/select'
-import { Tab, TabPanel, Tabs, TabsList } from '../../components/ui/tabs'
 import {
   type EntityNode,
   type EntityNodeType,
@@ -36,7 +35,7 @@ import {
 import { Icon } from '../../icons/Icon'
 import { getNodeColor } from '../appearance/colors'
 import { useReturnFocus } from '../hooks/use-return-focus'
-import { useExploreStore, type CommandTab } from '../state/explore'
+import { useExploreStore } from '../state/explore'
 import {
   useEntityTypes,
   useGraph,
@@ -366,79 +365,138 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
       }}
     >
       <DialogContent
-        title="Command Bar"
+        title="Command Palette"
+        hideHeader
         finalFocus={finalFocus}
-        className="max-w-xl"
+        className="h-[440px] max-w-xl"
+        bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
       >
-        <Tabs
-          value={commandTab}
-          onValueChange={(next) => openCommand(next as CommandTab)}
-        >
-          <TabsList>
-            <Tab value="search">Search</Tab>
-            <Tab value="capture">Quick Capture</Tab>
-          </TabsList>
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-surface px-3">
+          {commandTab === 'search' ? (
+            <>
+              <SearchIcon className="shrink-0 text-muted" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                aria-label="Search Or Query Graph"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value)
+                  setHighlightedIndex(0)
+                }}
+                onKeyDown={handleSearchKeyDown}
+                placeholder='Search or filter: stage=Negotiation, type:Deal, rel:WRITES, in=0'
+                className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted"
+              />
+              {query.length > 0 && (
+                <button
+                  type="button"
+                  aria-label="Clear Query"
+                  onClick={() => {
+                    setQuery('')
+                    setHighlightedIndex(0)
+                    searchInputRef.current?.focus()
+                  }}
+                  className="flex size-5 shrink-0 items-center justify-center text-muted transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  <CloseIcon width={12} height={12} />
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium text-foreground">
+              <PlusIcon className="shrink-0 text-muted" />
+              <span>Quick Capture</span>
+            </div>
+          )}
 
-          <TabPanel value="search" className="flex flex-col gap-2.5">
-            <Input
-              ref={searchInputRef}
-              aria-label="Search Or Query Graph"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setHighlightedIndex(0)
-              }}
-              onKeyDown={handleSearchKeyDown}
-              placeholder='Search or filter: stage=Negotiation, tier="Tier 0", type:Deal, rel:WRITES, in=0'
-            />
+          <div
+            role="tablist"
+            aria-label="Command Mode"
+            className="flex shrink-0 items-center border border-border bg-background"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={commandTab === 'search'}
+              onClick={() => openCommand('search')}
+              className={cn(
+                'h-6 px-2 text-xs font-medium transition-colors',
+                commandTab === 'search'
+                  ? 'bg-hover text-foreground'
+                  : 'text-muted hover:text-foreground',
+              )}
+            >
+              Search
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={commandTab === 'capture'}
+              onClick={() => openCommand('capture')}
+              className={cn(
+                'h-6 border-l border-border px-2 text-xs font-medium transition-colors',
+                commandTab === 'capture'
+                  ? 'bg-hover text-foreground'
+                  : 'text-muted hover:text-foreground',
+              )}
+            >
+              New
+            </button>
+          </div>
+        </div>
 
-            {evaluation.tokens.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {evaluation.tokens.map((token, idx) => (
-                  <span
-                    key={`${token.kind}-${idx}`}
-                    className="inline-flex h-7 items-center gap-1 border border-border bg-hover px-2 text-xs text-foreground"
-                  >
-                    <span>{formatQueryToken(token)}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remove Filter ${formatQueryToken(token)}`}
-                      onClick={() =>
-                        setQuery(removeQueryTokenAt(evaluation.tokens, idx))
-                      }
-                      className="text-muted transition-colors hover:text-foreground"
+        {commandTab === 'search' ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex h-8 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-background/60 px-3">
+              {evaluation.tokens.length > 0 ? (
+                <>
+                  {evaluation.tokens.map((token, idx) => (
+                    <span
+                      key={`${token.kind}-${idx}`}
+                      className="inline-flex h-5 shrink-0 items-center gap-1 border border-border bg-hover px-1.5 text-xs text-foreground"
                     >
-                      <CloseIcon width={10} height={10} />
-                    </button>
+                      <span>{formatQueryToken(token)}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove Filter ${formatQueryToken(token)}`}
+                        onClick={() =>
+                          setQuery(removeQueryTokenAt(evaluation.tokens, idx))
+                        }
+                        className="text-muted transition-colors hover:text-foreground"
+                      >
+                        <CloseIcon width={10} height={10} />
+                      </button>
+                    </span>
+                  ))}
+                  <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
+                    {evaluation.matchedIds.size} matched
                   </span>
-                ))}
-                <span className="ml-auto text-xs text-muted tabular-nums">
-                  {evaluation.matchedIds.size} matched
-                </span>
-              </div>
-            ) : (
-              quickExamples.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-xs text-muted">Try:</span>
+                </>
+              ) : (
+                <>
+                  <span className="shrink-0 text-xs text-muted">Try:</span>
                   {quickExamples.map((example) => (
                     <button
                       key={example}
                       type="button"
                       onClick={() => setQuery(example)}
-                      className="h-6 border border-border bg-background px-1.5 text-xs text-muted transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground"
+                      className="h-5 shrink-0 border border-border bg-surface px-1.5 text-xs text-muted transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground"
                     >
                       {example}
                     </button>
                   ))}
-                </div>
-              )
-            )}
+                </>
+              )}
+            </div>
 
-            <div className="flex max-h-72 flex-col gap-2 overflow-y-auto border border-border bg-background p-1.5">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-background p-1.5">
               {groupedResults.length === 0 ? (
-                <p className="px-2 py-4 text-center text-sm text-muted">
-                  No nodes match this query.
-                </p>
+                <div className="flex flex-1 items-center justify-center">
+                  <p className="text-sm text-muted">
+                    No nodes match this query.
+                  </p>
+                </div>
               ) : (
                 groupedResults.map((group) => {
                   const typeConfig = getEntityTypeConfig(
@@ -525,8 +583,8 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-muted">
-              <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-t border-border bg-surface px-3 text-xs text-muted">
+              <div className="flex items-center gap-2.5">
                 <span className="flex items-center gap-1">
                   <Kbd>↵</Kbd> Reveal
                 </span>
@@ -537,22 +595,29 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
                   <Kbd>⌘↵</Kbd> Gravity Lens
                 </span>
               </div>
-              {query.trim().length > 0 && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="small"
-                  disabled={evaluation.matchedIds.size === 0}
-                  onClick={launchGravityLens}
-                >
-                  Gravity Lens
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="primary"
+                size="small"
+                disabled={
+                  query.trim().length === 0 || evaluation.matchedIds.size === 0
+                }
+                onClick={launchGravityLens}
+                className={cn(
+                  'h-6 px-2 text-xs',
+                  query.trim().length === 0 && 'pointer-events-none opacity-0',
+                )}
+              >
+                Gravity Lens
+              </Button>
             </div>
-          </TabPanel>
-
-          <TabPanel value="capture">
-            <form onSubmit={handleCaptureSubmit} className="flex flex-col gap-3">
+          </div>
+        ) : (
+          <form
+            onSubmit={handleCaptureSubmit}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Entity Type">
                   <Select
@@ -652,26 +717,22 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
                   </div>
                 )}
               </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-1.5 pt-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={closeCommand}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={!effectiveCaptureType || !captureName.trim()}
-                >
-                  Create Entity
-                </Button>
-              </div>
-            </form>
-          </TabPanel>
-        </Tabs>
+            <div className="flex h-11 shrink-0 items-center justify-end gap-1.5 border-t border-border bg-surface px-3.5">
+              <Button type="button" variant="ghost" onClick={closeCommand}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!effectiveCaptureType || !captureName.trim()}
+              >
+                Create Entity
+              </Button>
+            </div>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   )

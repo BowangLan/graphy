@@ -328,67 +328,102 @@ function drawSheetHeaders(
         : undefined
 
     if (!header.isUnfolded) {
-      // Quiet compact header bar above a collapsed entity column.
-      drawCrispRect(ctx, header.rect, {
-        fill: tokens.surface,
-        stroke: tokens.border,
-        lineWidth: 1,
-      })
+      // Open-canvas column header: unboxed label + quiet icon action.
+      const centerY = header.rect.y + header.rect.height / 2
 
-      if (accent) {
-        ctx.save()
-        ctx.fillStyle = accent
-        ctx.fillRect(header.rect.x, header.rect.y, 3, header.rect.height)
-        ctx.restore()
-      }
-
-      // Clickable "Unfold Sheet" button on the right.
-      const btnLabel = 'Unfold Sheet'
+      // Quiet ghost icon button on the right (framed + tooltip on hover).
       ctx.save()
-      ctx.font = `500 11px ${tokens.fontFamily}`
-      const btnW = Math.ceil(ctx.measureText(btnLabel).width) + 14
-      const btnH = 24
+      const btnSize = 22
       const btnRect: Rect = {
-        x: header.rect.x + header.rect.width - btnW - 8,
-        y: header.rect.y + Math.round((header.rect.height - btnH) / 2),
-        width: btnW,
-        height: btnH,
+        x: header.rect.x + header.rect.width - btnSize,
+        y: Math.round(centerY - btnSize / 2),
+        width: btnSize,
+        height: btnSize,
       }
       const hovered = isHovered(btnRect, hoveredWorldPoint)
-      drawCrispRect(ctx, btnRect, {
-        fill: hovered ? tokens.hover : tokens.surface,
-        stroke: hovered ? tokens.foreground : tokens.borderStrong,
-        lineWidth: 1,
-      })
-      ctx.fillStyle = hovered ? tokens.foreground : tokens.muted
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(
-        btnLabel,
-        btnRect.x + btnRect.width / 2,
-        btnRect.y + btnRect.height / 2 + 0.5,
-      )
+      if (hovered) {
+        drawCrispRect(ctx, btnRect, {
+          fill: tokens.hover,
+          stroke: tokens.borderStrong,
+          lineWidth: 1,
+        })
+      }
+
+      // Crisp 12×10 sheet/table icon centered in the 22×22 button.
+      const iconW = 12
+      const iconH = 10
+      const ix = Math.round(btnRect.x + (btnSize - iconW) / 2) + 0.5
+      const iy = Math.round(btnRect.y + (btnSize - iconH) / 2) + 0.5
+      ctx.strokeStyle = hovered ? tokens.foreground : tokens.muted
+      ctx.lineWidth = 1.2
+      ctx.strokeRect(ix, iy, iconW - 1, iconH - 1)
+      ctx.beginPath()
+      // Header row divider
+      ctx.moveTo(ix, iy + 3)
+      ctx.lineTo(ix + iconW - 1, iy + 3)
+      // Column divider
+      ctx.moveTo(ix + 4, iy + 3)
+      ctx.lineTo(ix + 4, iy + iconH - 1)
+      ctx.stroke()
+
+      if (hovered) {
+        const tipText = 'Unfold Sheet'
+        ctx.font = `500 10px ${tokens.fontFamily}`
+        const tipW = Math.ceil(ctx.measureText(tipText).width) + 10
+        const tipH = 18
+        const tipRect: Rect = {
+          x: btnRect.x + btnSize - tipW,
+          y: btnRect.y - tipH - 4,
+          width: tipW,
+          height: tipH,
+        }
+        drawCrispRect(ctx, tipRect, {
+          fill: tokens.surface,
+          stroke: tokens.borderStrong,
+          lineWidth: 1,
+        })
+        ctx.fillStyle = tokens.foreground
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(
+          tipText,
+          tipRect.x + tipRect.width / 2,
+          tipRect.y + tipRect.height / 2 + 0.5,
+        )
+      }
+
       hits?.addWorld({
         kind: 'sheet-toggle',
         entityType: header.entityType,
         rect: btnRect,
       })
 
-      // Left title: TYPE · COUNT
-      const titleX = header.rect.x + (accent ? 12 : 10)
-      const maxTitleW = Math.max(0, btnRect.x - titleX - 8)
-      const titleText = truncateText(
+      // Left title: 6×6 square accent dot + uppercase muted type + tabular count.
+      let cursorX = header.rect.x
+      if (accent) {
+        ctx.fillStyle = accent
+        ctx.fillRect(cursorX, Math.round(centerY - 3), 6, 6)
+        cursorX += 12
+      }
+      const countText = String(header.count)
+      ctx.font = `500 11px ${tokens.fontFamily}`
+      const countW = Math.ceil(ctx.measureText(countText).width)
+      const maxLabelW = Math.max(0, btnRect.x - cursorX - countW - 14)
+      ctx.font = `600 11px ${tokens.fontFamily}`
+      const labelText = truncateText(
         ctx,
-        `${header.label.toUpperCase()} · ${header.count}`,
-        maxTitleW,
+        header.label.toUpperCase(),
+        maxLabelW,
       )
-      ctx.fillStyle = tokens.foreground
+      ctx.fillStyle = tokens.muted
       ctx.textAlign = 'left'
-      ctx.fillText(
-        titleText,
-        titleX,
-        header.rect.y + header.rect.height / 2 + 0.5,
-      )
+      ctx.textBaseline = 'middle'
+      ctx.fillText(labelText, cursorX, centerY + 0.5)
+
+      const labelW = Math.ceil(ctx.measureText(labelText).width)
+      ctx.font = `400 11px ${tokens.fontFamily}`
+      ctx.fillStyle = tokens.borderStrong
+      ctx.fillText(countText, cursorX + labelW + 6, centerY + 0.5)
       ctx.restore()
       continue
     }
@@ -435,14 +470,19 @@ function drawSheetHeaders(
 
     // Top Action Bar: TYPE · COUNT + [+ Rollup] [Group] [Align] [Filter] [Collapse]
     drawCrispRect(ctx, topBarRect, {
-      fill: tokens.surface,
-      stroke: tokens.borderStrong,
+      fill: tokens.background,
+      stroke: tokens.border,
       lineWidth: 1,
     })
     if (accent) {
       ctx.save()
       ctx.fillStyle = accent
-      ctx.fillRect(topBarRect.x, topBarRect.y, 3, topBarRect.height)
+      ctx.fillRect(
+        topBarRect.x + 10,
+        Math.round(topBarRect.y + topBarRect.height / 2 - 3),
+        6,
+        6,
+      )
       ctx.restore()
     }
 
@@ -535,7 +575,7 @@ function drawSheetHeaders(
       rightCursor = btnRect.x - 4
     }
 
-    const titleX = topBarRect.x + (accent ? 12 : 10)
+    const titleX = topBarRect.x + (accent ? 22 : 10)
     const maxTitleW = Math.max(0, rightCursor - titleX - 8)
     ctx.fillStyle = tokens.foreground
     ctx.textAlign = 'left'
