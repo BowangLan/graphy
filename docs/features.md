@@ -130,7 +130,7 @@ Click the settings button in the bottom-right toolbar, or press Ctrl/Cmd+, when 
 | Grid             | Dots, lines or none              | Dots    |
 | Snap to grid     | On or off                        | Off     |
 | Scroll to        | Pan or zoom                      | Pan     |
-| Connection lines | Curved, straight or elbow        | Curved  |
+| Edge shape       | Curved, organic, arc, straight, smooth step or elbow | Curved  |
 | New node color   | None, or one of the eight colors | None    |
 
 - Changes apply right away and are saved in this browser. They aren't part of a map.

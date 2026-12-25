@@ -22,7 +22,10 @@ const SCROLLS: Options<'scroll'> = [
 
 const EDGES: Options<'edgeType'> = [
   { value: 'curve', label: 'Curved' },
+  { value: 'organic', label: 'Organic' },
+  { value: 'arc', label: 'Arc' },
   { value: 'straight', label: 'Straight' },
+  { value: 'smooth-step', label: 'Smooth Step' },
   { value: 'elbow', label: 'Elbow' },
 ]
 
@@ -81,7 +84,7 @@ export function SettingsForm() {
         </p>
       </div>
       <ChoiceGroup
-        label="Connection Lines"
+        label="Edge Shape"
         options={EDGES}
         value={settings.edgeType}
         onValueChange={(edgeType) => set({ edgeType })}

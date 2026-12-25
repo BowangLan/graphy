@@ -31,7 +31,7 @@ export function getRoute(from: Anchor, to: Anchor): Point[] {
 }
 
 /** The height at which to cross without running behind either node. */
-function getCrossing(from: Anchor, to: Anchor) {
+export function getCrossing(from: Anchor, to: Anchor) {
   const a = getSpan(from)
   const b = getSpan(to)
   const offset = (gap: number) =>
