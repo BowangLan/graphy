@@ -13,6 +13,7 @@ import {
   buildTimelineArc,
   resolveEdgeAnchors,
   resolveEndAnchor,
+  resolveNodeRect,
   type RowAnchorY,
   type WidthOf,
 } from './anchors'
@@ -23,6 +24,7 @@ import {
   computeLaneOffsets,
   edgeIntersectsAperture,
   getApertureLabelPoint,
+  rectIntersectsAperture,
   resolveLabelCollisions,
   type Aperture,
   type LabelBox,
@@ -60,7 +62,7 @@ export type Scene = {
   edgeLabelMode?: 'auto' | 'always' | 'off'
   /** Monochrome stroke weight, dash pattern, and arrowhead style per relationship verb. */
   semanticEdgeStyles?: boolean
-  /** Current viewport zoom, used for crisp screen-space aperture frame and label LOD. */
+  /** Current viewport zoom, used for label LOD. */
   zoom?: number
   /** Hold-`X` X-Ray Aperture square in world coordinates. */
   aperture?: Aperture | null
@@ -100,6 +102,8 @@ type PreparedEdge = {
   isAperture: boolean
   isDimmed: boolean
 }
+
+type EdgeGeometry = { path: Path2D; midpoint: Point; from: Anchor; to: Anchor }
 
 type PendingLabel = LabelBox & {
   text: string
@@ -147,7 +151,9 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
   const color: GetColor = (name, fallback = '') =>
     style.getPropertyValue(`--color-${name}`).trim() || fallback
 
-  const isHighlightedEdge = createHighlightTest(selection, hovered, {
+  // The aperture follows the pointer, so what it shows can't also depend on
+  // which node the pointer happens to be over.
+  const isHighlightedEdge = createHighlightTest(selection, aperture ? null : hovered, {
     forcedEdgeIds: forcedHighlightedEdgeIds,
     activeNodeIds,
   })
@@ -158,11 +164,19 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
   const surface = color('surface', '#0a0a0a')
   const muted = color('muted', '#a1a1a1')
 
+  const apertureNodeIds = new Set<string>()
+  if (aperture) {
+    for (const node of map.nodes) {
+      const rect = resolveNodeRect(node, heightOf, widthOf)
+      if (rectIntersectsAperture(rect, aperture)) apertureNodeIds.add(node.id)
+    }
+  }
+
   const backgroundEdges: PreparedEdge[] = []
   const apertureEdges: PreparedEdge[] = []
   const selectedEdges: PreparedEdge[] = []
   const highlightedEdges: PreparedEdge[] = []
-  const activeForLanes: MindMapEdge[] = []
+  const visibleEdges: MindMapEdge[] = []
 
   for (const edge of map.edges) {
     if (
@@ -180,6 +194,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
       compareBottomPortNodeIds,
     })
     if (!anchors) continue
+    visibleEdges.push(edge)
 
     const isTimelineArc =
       Boolean(timelineArcNodeIds?.has(edge.from.nodeId)) &&
@@ -191,16 +206,19 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
 
     const isSelected = selection?.kind === 'edge' && selection.id === edge.id
     const isHighlighted = isHighlightedEdge(edge)
+    // Lifts the edges crossing the aperture, and all those of the nodes in it.
     const isAperture =
-      Boolean(aperture) &&
+      aperture !== null &&
       !isHighlighted &&
       !isSelected &&
-      edgeIntersectsAperture(
-        anchors.from.point,
-        baseMidpoint,
-        anchors.to.point,
-        aperture!,
-      )
+      (apertureNodeIds.has(edge.from.nodeId) ||
+        apertureNodeIds.has(edge.to.nodeId) ||
+        edgeIntersectsAperture(
+          anchors.from.point,
+          baseMidpoint,
+          anchors.to.point,
+          aperture,
+        ))
     const isDimmed =
       Boolean(dimmedNodeIds?.has(edge.from.nodeId)) ||
       Boolean(dimmedNodeIds?.has(edge.to.nodeId))
@@ -219,22 +237,20 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
 
     if (isHighlighted) {
       highlightedEdges.push(prepared)
-      activeForLanes.push(edge)
     } else if (isSelected) {
       selectedEdges.push(prepared)
-      activeForLanes.push(edge)
     } else if (isAperture) {
       apertureEdges.push(prepared)
-      activeForLanes.push(edge)
     } else {
       backgroundEdges.push(prepared)
-      if (isTimelineArc) activeForLanes.push(edge)
     }
   }
 
-  const laneOffsets = computeLaneOffsets(activeForLanes, nodeById)
+  // Every visible edge counts, not just the ones that stand out, so edges never
+  // move when they're highlighted.
+  const laneOffsets = computeLaneOffsets(visibleEdges, nodeById)
 
-  const resolveGeometry = (item: PreparedEdge) => {
+  const resolveGeometry = (item: PreparedEdge): EdgeGeometry => {
     const laneOffset = laneOffsets.get(item.edge.id) ?? 0
     if (item.isTimelineArc) {
       return buildTimelineArc(item.from, item.to, laneOffset)
@@ -246,6 +262,35 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
       from: item.from,
       to: item.to,
     }
+  }
+
+  const resolveColors = ({ edge }: PreparedEdge) => ({
+    from: getNodeStroke(nodeById.get(edge.from.nodeId), color),
+    to: getNodeStroke(nodeById.get(edge.to.nodeId), color),
+  })
+
+  /**
+   * A solid edge in its nodes' colors. While the aperture is open, every edge
+   * that stands out is drawn this way, whether it's lifted or selected.
+   */
+  const drawSolidEdge = (item: PreparedEdge, geom: EdgeGeometry) => {
+    const colors = resolveColors(item)
+    const sem = semanticEdgeStyles
+      ? getSemanticEdgeStyle(item.edge.label)
+      : null
+    ctx.save()
+    ctx.lineWidth = sem ? Math.max(sem.width, 1.5) : HIGHLIGHT_EDGE_WIDTH
+    ctx.strokeStyle = createEdgeStroke(
+      ctx,
+      geom.from.point,
+      geom.to.point,
+      colors.from ?? foreground,
+      colors.to ?? foreground,
+    )
+    if (sem && sem.dash.length > 0) ctx.setLineDash([...sem.dash])
+    ctx.stroke(geom.path)
+    drawArrowhead(ctx, geom.to, colors.to ?? foreground, sem?.arrow ?? 'filled')
+    ctx.restore()
   }
 
   const pendingLabels: PendingLabel[] = []
@@ -348,7 +393,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
     }
   }
 
-  // Pass 2A: Aperture-lifted edges (full foreground contrast + arrowheads + up to 12 nearest labels).
+  // Pass 2A: Aperture-lifted edges (node colors + arrowheads + up to 12 nearest labels).
   const apertureLabelCandidates: {
     id: string
     text: string
@@ -358,24 +403,14 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
 
   for (const item of apertureEdges) {
     const geom = resolveGeometry(item)
-    const sem = semanticEdgeStyles
-      ? getSemanticEdgeStyle(item.edge.label)
-      : null
-    ctx.save()
-    ctx.lineWidth = sem ? sem.width : EDGE_WIDTH
-    ctx.strokeStyle = foreground
-    if (sem && sem.dash.length > 0) ctx.setLineDash([...sem.dash])
-    ctx.stroke(geom.path)
-    drawArrowhead(ctx, geom.to, foreground, sem?.arrow ?? 'filled')
-    ctx.restore()
+    drawSolidEdge(item, geom)
 
     if (item.edge.label && resolvedLabelMode !== 'off' && aperture) {
-      const labelPoint = getApertureLabelPoint(
-        geom.from.point,
-        geom.midpoint,
-        geom.to.point,
-        aperture,
-      )
+      const ends = [geom.from.point, geom.midpoint, geom.to.point] as const
+      // An edge that only touches a node in the aperture may run outside it.
+      const labelPoint = edgeIntersectsAperture(...ends, aperture)
+        ? getApertureLabelPoint(...ends, aperture)
+        : geom.midpoint
       const dx = labelPoint.x - aperture.center.x
       const dy = labelPoint.y - aperture.center.y
       apertureLabelCandidates.push({
@@ -400,16 +435,20 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
   // Pass 2B: Selected edges (not otherwise highlighted).
   for (const item of selectedEdges) {
     const geom = resolveGeometry(item)
-    const sem = semanticEdgeStyles
-      ? getSemanticEdgeStyle(item.edge.label)
-      : null
-    ctx.save()
-    ctx.lineWidth = sem ? sem.width : EDGE_WIDTH
-    ctx.strokeStyle = foreground
-    if (sem && sem.dash.length > 0) ctx.setLineDash([...sem.dash])
-    ctx.stroke(geom.path)
-    drawArrowhead(ctx, geom.to, foreground, sem?.arrow ?? 'filled')
-    ctx.restore()
+    if (aperture) {
+      drawSolidEdge(item, geom)
+    } else {
+      const sem = semanticEdgeStyles
+        ? getSemanticEdgeStyle(item.edge.label)
+        : null
+      ctx.save()
+      ctx.lineWidth = sem ? sem.width : EDGE_WIDTH
+      ctx.strokeStyle = foreground
+      if (sem && sem.dash.length > 0) ctx.setLineDash([...sem.dash])
+      ctx.stroke(geom.path)
+      drawArrowhead(ctx, geom.to, foreground, sem?.arrow ?? 'filled')
+      ctx.restore()
+    }
 
     if (item.edge.label && resolvedLabelMode !== 'off') {
       queueLabel(item.edge.label, geom.midpoint, true, item.edge.id)
@@ -419,36 +458,22 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
   // Pass 2C: Highlighted edges (hovered, selected nodes, Provenance Beams, Path Ribbons).
   for (const item of highlightedEdges) {
     const geom = resolveGeometry(item)
-    const fromNode = nodeById.get(item.edge.from.nodeId)
-    const toNode = nodeById.get(item.edge.to.nodeId)
-    const fromColor = getNodeStroke(fromNode, color)
-    const toColor = getNodeStroke(toNode, color)
-    const strokeWith = (fallback: string) =>
-      createEdgeStroke(
-        ctx,
-        geom.from.point,
-        geom.to.point,
-        fromColor ?? fallback,
-        toColor ?? fallback,
-      )
-    const isColored =
-      fromNode?.appearance.colorMode !== 'none' ||
-      toNode?.appearance.colorMode !== 'none'
-    const sem = semanticEdgeStyles
-      ? getSemanticEdgeStyle(item.edge.label)
-      : null
-    const arrowColor = toColor ?? foreground
-    const arrowStyle = sem?.arrow ?? 'filled'
-
-    if (reducedMotion) {
-      ctx.save()
-      ctx.lineWidth = sem ? Math.max(sem.width, 1.5) : HIGHLIGHT_EDGE_WIDTH
-      ctx.strokeStyle = strokeWith(foreground)
-      if (sem && sem.dash.length > 0) ctx.setLineDash([...sem.dash])
-      ctx.stroke(geom.path)
-      drawArrowhead(ctx, geom.to, arrowColor, arrowStyle)
-      ctx.restore()
+    if (reducedMotion || aperture) {
+      drawSolidEdge(item, geom)
     } else {
+      const colors = resolveColors(item)
+      const strokeWith = (fallback: string) =>
+        createEdgeStroke(
+          ctx,
+          geom.from.point,
+          geom.to.point,
+          colors.from ?? fallback,
+          colors.to ?? fallback,
+        )
+      const isColored = Boolean(colors.from ?? colors.to)
+      const sem = semanticEdgeStyles
+        ? getSemanticEdgeStyle(item.edge.label)
+        : null
       drawFlowingEdge(ctx, geom.path, {
         base: strokeWith(defaultStroke),
         baseAlpha: isColored ? 0.35 : 1,
@@ -459,7 +484,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
         offset: flowOffset,
       })
       ctx.save()
-      drawArrowhead(ctx, geom.to, arrowColor, arrowStyle)
+      drawArrowhead(ctx, geom.to, colors.to ?? foreground, sem?.arrow ?? 'filled')
       ctx.restore()
     }
 
@@ -497,11 +522,6 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
     ctx.strokeStyle = muted
     ctx.stroke(edgeTypes[newEdgeType].getPath(from, to))
     ctx.restore()
-  }
-
-  // Pass 5: Hold-`X` X-Ray Aperture frame (0px radius monochrome + corner L-ticks).
-  if (aperture) {
-    drawApertureFrame(ctx, aperture, zoom, defaultStroke, foreground)
   }
 }
 
@@ -700,13 +720,20 @@ function drawDegreeCap(
   ctx.fillText(text, x + width / 2, anchorY + 0.5)
 }
 
-function drawApertureFrame(
+/**
+ * The Hold-`X` X-Ray Aperture frame (0px radius monochrome + corner L-ticks).
+ * Drawn apart from the edges, so that it can go above the nodes.
+ */
+export function drawApertureFrame(
   ctx: CanvasRenderingContext2D,
   aperture: Aperture,
   zoom: number,
-  borderStrong: string,
-  foreground: string,
 ) {
+  const style = getComputedStyle(ctx.canvas)
+  const borderStrong =
+    style.getPropertyValue('--color-border-strong').trim() || '#454545'
+  const foreground =
+    style.getPropertyValue('--color-foreground').trim() || '#ededed'
   const invZoom = 1 / Math.max(zoom, 0.1)
   const x = aperture.center.x - aperture.halfSize
   const y = aperture.center.y - aperture.halfSize

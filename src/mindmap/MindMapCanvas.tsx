@@ -18,7 +18,7 @@ import type { EntityNode, MindMapNode, NodeType } from '../graph/model'
 import { createNode, getNodeSpec } from '../graph/node-types'
 import * as ops from '../graph/operations'
 import { getSelectedNodeIds } from '../graph/state'
-import { drawEdges } from './edges/draw-edges'
+import { drawApertureFrame, drawEdges } from './edges/draw-edges'
 import type { Hovered } from './edges/highlight'
 import { MatrixConnectPopover, RollupPopover } from './explore'
 import { useConnectionDrag } from './hooks/use-connection-drag'
@@ -288,8 +288,13 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       const placedNodes = placeNodes(explore.visibleRealNodes, getPosition)
       const placedDoc = { ...map, nodes: placedNodes }
       drawWorldOverlay(ctx, explore.buildWorldChromeScene(placedDoc), getPosition)
+
+      const aperture = explore.apertureRef.current
+      if (aperture) {
+        drawApertureFrame(ctx, aperture, canvasRef.current?.getZoom() ?? 1)
+      }
     },
-    [explore, map],
+    [explore, map, canvasRef],
   )
 
   const drawScreenOverlay = useCallback(

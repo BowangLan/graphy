@@ -1,4 +1,4 @@
-import type { Point } from '../../geometry'
+import type { Point, Rect } from '../../geometry'
 import type { MindMapEdge, MindMapNode } from '../../graph/model'
 
 /** Lane separation in world pixels for converging active edges. */
@@ -20,9 +20,10 @@ export type LabelBox = {
 }
 
 /**
- * Computes symmetric corridor lane offsets (±8px increments) for a set of
- * active/highlighted edges sharing a source or target node so converging paths
- * separate cleanly.
+ * Computes symmetric corridor lane offsets (±8px increments) for edges sharing
+ * a source or target node so converging paths separate cleanly. Pass every
+ * visible edge: offsets depend on the whole set, so passing only the
+ * highlighted ones would move edges as the highlight changes.
  */
 export function computeLaneOffsets(
   edges: readonly MindMapEdge[],
@@ -160,6 +161,19 @@ function segmentIntersectsSquare(
     clip(dx, maxX - a.x) &&
     clip(-dy, a.y - minY) &&
     clip(dy, maxY - a.y)
+  )
+}
+
+/** Whether any part of a node's rect is inside the X-Ray Aperture square. */
+export function rectIntersectsAperture(
+  rect: Rect,
+  { center, halfSize }: Aperture,
+): boolean {
+  return (
+    rect.x <= center.x + halfSize &&
+    rect.x + rect.width >= center.x - halfSize &&
+    rect.y <= center.y + halfSize &&
+    rect.y + rect.height >= center.y - halfSize
   )
 }
 

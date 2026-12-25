@@ -58,7 +58,8 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 - Drag from a port to empty canvas to create a connected node there.
 - Click the right port to add a child, or the left one to add a parent.
 - Press Escape while dragging to cancel.
-- Hover or select a node to highlight its edges, with dashes flowing from output to input. Hover an edge to highlight only that one.
+- Hover or select a node to highlight its edges, with dashes flowing from output to input. Hover an edge to highlight only that one. Highlighting never moves an edge.
+- Hold X for the X-Ray Aperture, a box around the pointer that lifts every edge passing through it and every edge of the nodes it touches. While it's open, hovering doesn't highlight anything, and lifted and selected edges look the same: solid lines in their nodes' colors, or the foreground color where a node has none. Its frame is drawn above the nodes.
 - Click an edge to select it, then press Delete to remove it.
 - Two nodes can share only one edge, and a node can't connect to itself.
 - A node can have several parents. Where one parent matters, such as adding a sibling, the oldest edge wins.
