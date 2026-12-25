@@ -51,6 +51,7 @@ export type MotionStepResult = {
  */
 export function createCanvasMotion() {
   let places = new Map<string, Point>()
+  let activeOverrides: ReadonlyMap<string, Point> | null = null
   const itemSprings = new Map<string, ItemSpring>()
   let cameraSpring: CameraSpring | null = null
   let lastTime: number | null = null
@@ -89,11 +90,39 @@ export function createCanvasMotion() {
 
   const isMoving = () => itemSprings.size > 0 || cameraSpring !== null
 
+  const retargetItem = (
+    id: string,
+    from: Point,
+    to: Point,
+    config: SpringConfig | null,
+  ) => {
+    if (from.x === to.x && from.y === to.y) return
+
+    if (!config) {
+      itemSprings.delete(id)
+      return
+    }
+
+    const existing = itemSprings.get(id)
+    if (existing) {
+      existing.target = { x: to.x, y: to.y }
+      existing.config = config
+    } else {
+      itemSprings.set(id, {
+        x: { value: from.x, velocity: 0 },
+        y: { value: from.y, velocity: 0 },
+        target: { x: to.x, y: to.y },
+        config,
+      })
+    }
+  }
+
   return {
     /**
      * Syncs item targets. Items whose coordinates changed retarget their
      * spring (preserving velocity), or snap immediately when `config` is null.
-     * Newly added items appear in place without animating.
+     * Newly added items appear in place without animating. Active ephemeral
+     * overrides take precedence over real item coordinates.
      */
     syncItems(
       items: readonly CanvasItem[],
@@ -107,31 +136,55 @@ export function createCanvasMotion() {
         const { id, x, y } = item
         next.set(id, { x, y })
         const previous = places.get(id)
-        if (!previous || (previous.x === x && previous.y === y)) continue
+        if (!previous) continue
 
-        if (!config) {
-          itemSprings.delete(id)
-          continue
-        }
+        const override = activeOverrides?.get(id)
+        if (override) continue
 
-        const existing = itemSprings.get(id)
-        if (existing) {
-          existing.target = { x, y }
-          existing.config = config
-        } else {
-          itemSprings.set(id, {
-            x: { value: previous.x, velocity: 0 },
-            y: { value: previous.y, velocity: 0 },
-            target: { x, y },
-            config,
-          })
-        }
+        retargetItem(id, previous, { x, y }, config)
       }
 
       for (const id of itemSprings.keys()) {
         if (!next.has(id)) itemSprings.delete(id)
       }
       places = next
+
+      if (isMoving() && lastTime === null) lastTime = now
+      if (!isMoving()) lastTime = null
+    },
+
+    /**
+     * Applies or clears ephemeral position overrides (e.g. summoning nodes into
+     * temporary slots). Retargets any item whose effective target changed while
+     * preserving velocity, and springs back to real coordinates when cleared.
+     */
+    setOverrides(
+      overrides: ReadonlyMap<string, Point> | null,
+      config: SpringConfig | null,
+      now: number,
+    ) {
+      if (isMoving()) advanceTo(now)
+
+      const nextOverrides =
+        overrides && overrides.size > 0 ? new Map(overrides) : null
+
+      const affectedIds = new Set<string>()
+      if (activeOverrides) {
+        for (const id of activeOverrides.keys()) affectedIds.add(id)
+      }
+      if (nextOverrides) {
+        for (const id of nextOverrides.keys()) affectedIds.add(id)
+      }
+
+      for (const id of affectedIds) {
+        const realPlace = places.get(id)
+        if (!realPlace) continue
+        const prevTarget = activeOverrides?.get(id) ?? realPlace
+        const nextTarget = nextOverrides?.get(id) ?? realPlace
+        retargetItem(id, prevTarget, nextTarget, config)
+      }
+
+      activeOverrides = nextOverrides
 
       if (isMoving() && lastTime === null) lastTime = now
       if (!isMoving()) lastTime = null
@@ -197,10 +250,11 @@ export function createCanvasMotion() {
       return { camera, isMoving: moving }
     },
 
-    /** Current simulated position of an item, or the item itself if at rest. */
+    /** Current simulated position of an item, or its active override / item if at rest. */
     getPosition(item: CanvasItem): Point {
       const spring = itemSprings.get(item.id)
-      return spring ? { x: spring.x.value, y: spring.y.value } : item
+      if (spring) return { x: spring.x.value, y: spring.y.value }
+      return activeOverrides?.get(item.id) ?? item
     },
 
     isMoving,

@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, type RefObject } from 'react'
+import { useEventCallback } from '../../hooks/use-event-callback'
 import { zoomTo, type Camera } from '../camera'
 import {
   prefersReducedMotion,
@@ -15,6 +16,7 @@ type Options = {
   motion: CanvasMotion
   scheduleMotion: () => void
   onZoomChange: (zoom: number) => void
+  onCameraChange?: (camera: Camera) => void
   requestDraw: () => void
 }
 
@@ -25,8 +27,13 @@ export function useCamera({
   motion,
   scheduleMotion,
   onZoomChange,
+  onCameraChange,
   requestDraw,
 }: Options) {
+  const notifyCameraChange = useEventCallback((camera: Camera) => {
+    onCameraChange?.(camera)
+  })
+
   /** Stops any camera spring and applies immediately, so direct input wins. */
   const setCamera = useCallback(
     (camera: Camera) => {
@@ -34,9 +41,10 @@ export function useCamera({
       const zoomChanged = cameraRef.current.zoom !== camera.zoom
       cameraRef.current = camera
       if (zoomChanged) onZoomChange(camera.zoom)
+      notifyCameraChange(camera)
       requestDraw()
     },
-    [cameraRef, motion, onZoomChange, requestDraw],
+    [cameraRef, motion, onZoomChange, notifyCameraChange, requestDraw],
   )
 
   /** Springs the camera to a target, in lockstep with any moving items. */
@@ -85,12 +93,14 @@ export function useCamera({
   // Start with the world origin in the middle of the screen.
   useLayoutEffect(() => {
     const canvas = canvasRef.current!
-    cameraRef.current = {
+    const initial: Camera = {
       x: Math.round(canvas.clientWidth / 2),
       y: Math.round(canvas.clientHeight / 2),
       zoom: 1,
     }
-  }, [canvasRef, cameraRef])
+    cameraRef.current = initial
+    notifyCameraChange(initial)
+  }, [canvasRef, cameraRef, notifyCameraChange])
 
   return { setCamera, glideTo, zoomIn, zoomOut, resetZoom }
 }

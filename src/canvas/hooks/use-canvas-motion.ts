@@ -5,6 +5,8 @@ import {
   useRef,
   type RefObject,
 } from 'react'
+import type { Point } from '../../geometry'
+import { useEventCallback } from '../../hooks/use-event-callback'
 import type { Camera } from '../camera'
 import type { Gesture } from '../gesture'
 import {
@@ -17,11 +19,13 @@ import type { CanvasItem } from '../types'
 type Options = {
   motion: CanvasMotion
   items: readonly CanvasItem[]
+  positionOverrides?: ReadonlyMap<string, Point> | null
   cameraRef: RefObject<Camera>
   gestureRef: RefObject<Gesture>
   /** Dragged items move in steps, so spring between them. */
   isDragStepped: boolean
   onZoomChange: (zoom: number) => void
+  onCameraChange?: (camera: Camera) => void
   requestDraw: () => void
 }
 
@@ -32,13 +36,18 @@ type Options = {
 export function useCanvasMotion({
   motion,
   items,
+  positionOverrides,
   cameraRef,
   gestureRef,
   isDragStepped,
   onZoomChange,
+  onCameraChange,
   requestDraw,
 }: Options) {
   const frameRef = useRef(0)
+  const notifyCameraChange = useEventCallback((camera: Camera) => {
+    onCameraChange?.(camera)
+  })
 
   const scheduleFrame = useCallback(() => {
     if (frameRef.current || !motion.isMoving()) return
@@ -50,13 +59,14 @@ export function useCanvasMotion({
         const zoomChanged = cameraRef.current.zoom !== camera.zoom
         cameraRef.current = camera
         if (zoomChanged) onZoomChange(camera.zoom)
+        notifyCameraChange(camera)
       }
       requestDraw()
       if (isMoving) frameRef.current = requestAnimationFrame(tick)
     }
 
     frameRef.current = requestAnimationFrame(tick)
-  }, [motion, cameraRef, onZoomChange, requestDraw])
+  }, [motion, cameraRef, onZoomChange, notifyCameraChange, requestDraw])
 
   useLayoutEffect(() => {
     const { drag } = gestureRef.current
@@ -72,6 +82,13 @@ export function useCanvasMotion({
     motion.syncItems(items, config, performance.now())
     if (motion.isMoving()) scheduleFrame()
   }, [motion, items, gestureRef, isDragStepped, scheduleFrame])
+
+  useLayoutEffect(() => {
+    const config = prefersReducedMotion() ? null : SPRING_PRESETS.layout
+    motion.setOverrides(positionOverrides ?? null, config, performance.now())
+    if (motion.isMoving()) scheduleFrame()
+    else requestDraw()
+  }, [motion, positionOverrides, scheduleFrame, requestDraw])
 
   useEffect(
     () => () => {

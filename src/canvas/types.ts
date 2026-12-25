@@ -1,4 +1,4 @@
-import type { Point, Rect } from '../geometry'
+import type { Point, Rect, Size } from '../geometry'
 import type { Camera } from './camera'
 
 export type CanvasItem = {
@@ -10,8 +10,12 @@ export type CanvasItem = {
 
 export type CanvasHandle = {
   toWorld: (event: { clientX: number; clientY: number }) => Point
+  toScreen: (point: Point) => Point
+  getViewportSize: () => Size
   getZoom: () => number
   getCamera: () => Camera
+  /** Jumps the camera immediately, stopping any active camera spring. */
+  setCamera: (camera: Camera) => void
   /** Glides the camera to a saved position and zoom. */
   glideTo: (camera: Camera) => void
   /**

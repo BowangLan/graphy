@@ -27,7 +27,30 @@ export type CanvasPointerEvents = {
   onDoubleClick?: (itemId: string | null, point: Point) => void
 }
 
-type Options = CanvasPointerEvents & {
+/**
+ * Optional drag-lifecycle and screen-space pointer callbacks. Kept separate
+ * from `CanvasPointerEvents` so existing `Required<CanvasPointerEvents>`
+ * callers remain backwards-compatible without changes.
+ */
+export type CanvasPointerExtensions = {
+  /** Fired once when an item drag crosses DRAG_THRESHOLD. */
+  onItemDragStart?: (id: string) => void
+  /** Fired once when an item drag ends with its final world and screen coordinates. */
+  onItemDragEnd?: (id: string, worldPoint: Point, screenPoint: Point) => void
+  /**
+   * Fired on hover, move, and leave with world and screen coordinates (both
+   * null on leave).
+   */
+  onScreenPointerMove?: (world: Point | null, screen: Point | null) => void
+  /**
+   * Optional intercept on background click before `onBackgroundClick`.
+   * Return `true` if handled.
+   */
+  onScreenClick?: (screen: Point, world: Point, additive: boolean) => boolean
+}
+
+type Options = CanvasPointerEvents &
+  CanvasPointerExtensions & {
   cameraRef: RefObject<Camera>
   gestureRef: RefObject<Gesture>
   items: readonly CanvasItem[]
@@ -51,9 +74,13 @@ export function useCanvasPointer({
   requestDraw,
   updateCursor,
   onItemMove,
+  onItemDragStart,
+  onItemDragEnd,
   onHover,
+  onScreenPointerMove,
   onItemPress,
   onItemClick,
+  onScreenClick,
   onBackgroundClick,
   onMarqueeStart,
   onMarqueeChange,
@@ -107,23 +134,33 @@ export function useCanvasPointer({
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const { pointers, drag } = gestureRef.current
-    if (!drag && event.pointerType !== 'touch') {
-      const point = toCanvasPoint(event.currentTarget, event)
-      onHover?.(
-        getItemId(event.target),
-        screenToWorld(cameraRef.current, point),
-      )
-    }
     const previous = pointers.get(event.pointerId)
-    if (!previous || !drag) return
+    const isPointerHover = !drag && event.pointerType !== 'touch'
+    const shouldReportScreen =
+      Boolean(onScreenPointerMove) &&
+      (event.pointerType !== 'touch' || Boolean(drag))
+    const needsPoint =
+      shouldReportScreen ||
+      (isPointerHover && Boolean(onHover)) ||
+      Boolean(previous && drag)
+    if (!needsPoint) return
+
     const point = toCanvasPoint(event.currentTarget, event)
     const camera = cameraRef.current
+    if (shouldReportScreen || (isPointerHover && onHover)) {
+      const world = screenToWorld(camera, point)
+      if (shouldReportScreen) onScreenPointerMove?.(world, point)
+      if (isPointerHover) onHover?.(getItemId(event.target), world)
+    }
+
+    if (!previous || !drag) return
 
     if (!drag.moved) {
       if (distance(point, drag.start) < DRAG_THRESHOLD) return
       drag.moved = true
       updateCursor()
-      if (drag.mode === 'marquee') onMarqueeStart?.(isAdditive(event))
+      if (drag.mode === 'item') onItemDragStart?.(drag.id)
+      else if (drag.mode === 'marquee') onMarqueeStart?.(isAdditive(event))
     }
 
     if (drag.mode === 'item') {
@@ -153,18 +190,36 @@ export function useCanvasPointer({
   }
 
   const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
-    const { pointers, drag } = gestureRef.current
-    if (!pointers.has(event.pointerId) || !drag || drag.moved) return
+    const gesture = gestureRef.current
+    const { pointers, drag } = gesture
+    if (!pointers.has(event.pointerId) || !drag) return
+    if (drag.moved) {
+      if (drag.mode === 'item') {
+        const screenPoint = toCanvasPoint(event.currentTarget, event)
+        const worldPoint = screenToWorld(cameraRef.current, screenPoint)
+        gesture.drag = null
+        updateCursor()
+        onItemDragEnd?.(drag.id, worldPoint, screenPoint)
+      }
+      return
+    }
     if (drag.mode === 'item') {
       onItemClick?.(drag.id, isAdditive(event))
     } else if (drag.mode === 'marquee') {
-      onBackgroundClick?.(drag.origin, isAdditive(event))
+      const screenPoint = toCanvasPoint(event.currentTarget, event)
+      const worldPoint = screenToWorld(cameraRef.current, screenPoint)
+      const additive = isAdditive(event)
+      if (!onScreenClick?.(screenPoint, worldPoint, additive)) {
+        onBackgroundClick?.(drag.origin, additive)
+      }
     }
   }
 
   // Also fires after pointerup and pointercancel.
   const onLostPointerCapture = (event: PointerEvent<HTMLCanvasElement>) => {
     const gesture = gestureRef.current
+    const lastPoint = gesture.pointers.get(event.pointerId)
+    const endedDrag = gesture.drag
     gesture.pointers.delete(event.pointerId)
     const [remaining] = gesture.pointers.values()
     gesture.drag = remaining
@@ -172,6 +227,13 @@ export function useCanvasPointer({
       : null
     updateCursor()
     requestDraw()
+    if (endedDrag?.mode === 'item' && endedDrag.moved && lastPoint) {
+      onItemDragEnd?.(
+        endedDrag.id,
+        screenToWorld(cameraRef.current, lastPoint),
+        lastPoint,
+      )
+    }
   }
 
   const handleDoubleClick = (event: MouseEvent<HTMLCanvasElement>) => {
@@ -186,7 +248,10 @@ export function useCanvasPointer({
   return {
     onPointerDown,
     onPointerMove,
-    onPointerLeave: () => onHover?.(null, null),
+    onPointerLeave: () => {
+      onHover?.(null, null)
+      onScreenPointerMove?.(null, null)
+    },
     onPointerUp,
     onLostPointerCapture,
     onDoubleClick: handleDoubleClick,

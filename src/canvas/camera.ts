@@ -16,6 +16,13 @@ export function screenToWorld(camera: Camera, point: Point): Point {
   }
 }
 
+export function worldToScreen(camera: Camera, point: Point): Point {
+  return {
+    x: point.x * camera.zoom + camera.x,
+    y: point.y * camera.zoom + camera.y,
+  }
+}
+
 export function panBy(camera: Camera, dx: number, dy: number): Camera {
   return { ...camera, x: camera.x + dx, y: camera.y + dy }
 }

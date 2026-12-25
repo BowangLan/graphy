@@ -128,3 +128,94 @@ test('camera and items spring in lockstep and stop cleanly when cancelled', () =
   expect(lastCamera).toEqual(targetCamera)
   expect(motion.isMoving()).toBe(false)
 })
+
+test('setOverrides springs an item to its override and back to its real place on clear', () => {
+  const motion = createCanvasMotion()
+  const item = at(1200, 300)
+  motion.syncItems([item], SPRING_PRESETS.layout, 0)
+
+  const slot = { x: 220, y: 100 }
+  motion.setOverrides(new Map([['a', slot]]), SPRING_PRESETS.layout, 1000)
+
+  expect(motion.isMoving()).toBe(true)
+  expect(motion.getPosition(item)).toEqual({ x: 1200, y: 300 })
+
+  motion.step(1060)
+  const midway = motion.getPosition(item)
+  expect(midway.x).toBeLessThan(1200)
+  expect(midway.x).toBeGreaterThan(220)
+  expect(midway.y).toBeLessThan(300)
+  expect(midway.y).toBeGreaterThan(100)
+
+  const { now: settledAt } = stepUntilRest(motion, 1060)
+  expect(motion.isMoving()).toBe(false)
+  expect(motion.getPosition(item)).toEqual(slot)
+
+  // Real coordinate updates while overridden are stored without disturbing the override.
+  const updatedReal = at(1400, 450)
+  motion.syncItems([updatedReal], SPRING_PRESETS.layout, settledAt + 16)
+  expect(motion.isMoving()).toBe(false)
+  expect(motion.getPosition(updatedReal)).toEqual(slot)
+
+  // Clearing overrides springs smoothly back to the latest real coordinate.
+  motion.setOverrides(null, SPRING_PRESETS.layout, settledAt + 32)
+  expect(motion.isMoving()).toBe(true)
+  expect(motion.getPosition(updatedReal)).toEqual(slot)
+
+  motion.step(settledAt + 92)
+  const returning = motion.getPosition(updatedReal)
+  expect(returning.x).toBeGreaterThan(220)
+  expect(returning.x).toBeLessThan(1400)
+  expect(returning.y).toBeGreaterThan(100)
+  expect(returning.y).toBeLessThan(450)
+
+  stepUntilRest(motion, settledAt + 92)
+  expect(motion.isMoving()).toBe(false)
+  expect(motion.getPosition(updatedReal)).toBe(updatedReal)
+})
+
+test('setOverrides preserves velocity when retargeting or clearing mid-flight', () => {
+  const motion = createCanvasMotion()
+  const item = at(1200, 300)
+  motion.syncItems([item], SPRING_PRESETS.layout, 0)
+
+  // Summon toward x = 220 so item gains strong negative x velocity.
+  motion.setOverrides(
+    new Map([['a', { x: 220, y: 100 }]]),
+    SPRING_PRESETS.layout,
+    0,
+  )
+  motion.step(64)
+  motion.step(128)
+  const mid = motion.getPosition(item)
+  expect(mid.x).toBeLessThan(1200)
+  expect(mid.x).toBeGreaterThan(220)
+
+  // Clear overrides mid-flight: position stays continuous at the moment of retargeting.
+  motion.setOverrides(null, SPRING_PRESETS.layout, 128)
+  expect(motion.getPosition(item).x).toBeCloseTo(mid.x)
+  expect(motion.getPosition(item).y).toBeCloseTo(mid.y)
+
+  // Negative momentum carries it briefly further toward 220 before reversing back to 1200.
+  motion.step(134)
+  expect(motion.getPosition(item).x).toBeLessThan(mid.x)
+
+  stepUntilRest(motion, 134)
+  expect(motion.getPosition(item)).toBe(item)
+  expect(motion.isMoving()).toBe(false)
+})
+
+test('setOverrides with null config snaps immediately', () => {
+  const motion = createCanvasMotion()
+  const item = at(1200, 300)
+  motion.syncItems([item], SPRING_PRESETS.layout, 0)
+
+  const slot = { x: 220, y: 100 }
+  motion.setOverrides(new Map([['a', slot]]), null, 100)
+  expect(motion.isMoving()).toBe(false)
+  expect(motion.getPosition(item)).toEqual(slot)
+
+  motion.setOverrides(null, null, 200)
+  expect(motion.isMoving()).toBe(false)
+  expect(motion.getPosition(item)).toBe(item)
+})

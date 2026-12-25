@@ -6,7 +6,14 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { fitTo, panToReveal, screenToWorld, type Camera } from './camera'
+import type { Point, Size } from '../geometry'
+import {
+  fitTo,
+  panToReveal,
+  screenToWorld,
+  worldToScreen,
+  type Camera,
+} from './camera'
 import { CanvasItemView } from './CanvasItemView'
 import { toCanvasPoint } from './dom'
 import { createGesture, type Gesture } from './gesture'
@@ -17,6 +24,7 @@ import { useCanvasMotion } from './hooks/use-canvas-motion'
 import {
   useCanvasPointer,
   type CanvasPointerEvents,
+  type CanvasPointerExtensions,
 } from './hooks/use-canvas-pointer'
 import { useCanvasRenderer } from './hooks/use-canvas-renderer'
 import { useCanvasWheel } from './hooks/use-canvas-wheel'
@@ -33,7 +41,8 @@ import { ZoomControls } from './ZoomControls'
 
 const NO_IDS: ReadonlySet<string> = new Set()
 
-type Props<Item extends CanvasItem> = CanvasPointerEvents & {
+type Props<Item extends CanvasItem> = CanvasPointerEvents &
+  CanvasPointerExtensions & {
   ref?: Ref<CanvasHandle>
   /**
    * An item re-renders only when its object or `renderItem` changes. One whose
@@ -47,6 +56,10 @@ type Props<Item extends CanvasItem> = CanvasPointerEvents & {
   renderItem: (item: Item) => ReactNode
   /** Items on top of the others. Keep the set stable between renders. */
   raisedIds?: ReadonlySet<string>
+  /** Items drawn at reduced opacity without re-rendering item DOM. */
+  dimmedIds?: ReadonlySet<string>
+  /** Ephemeral world-coordinate overrides that spring in and back out cleanly. */
+  positionOverrides?: ReadonlyMap<string, Point> | null
   /** Transparent space `renderItem` leaves around each item. */
   itemGutter?: number
   /** `onItemMove` moves items in steps, so ease between them. */
@@ -61,12 +74,26 @@ type Props<Item extends CanvasItem> = CanvasPointerEvents & {
   onKeyDown?: (event: KeyboardEvent) => void
   /** Space pressed and released without dragging, which would pan. */
   onSpaceTap?: () => void
+  /** Lightweight camera-change notification (does not trigger React re-renders). */
+  onCameraChange?: (camera: Camera) => void
   /**
    * Draws between the grid and the items, in world coordinates. Use
    * `getPosition` for where an item is drawn, as it may be on its way.
    */
   drawUnderlay?: (
     ctx: CanvasRenderingContext2D,
+    getPosition: GetPosition,
+  ) => void
+  /** Draws after all items and before the marquee, in world coordinates. */
+  drawOverlay?: (
+    ctx: CanvasRenderingContext2D,
+    getPosition: GetPosition,
+  ) => void
+  /** Draws in CSS pixel space after resetting from the world transform. */
+  drawScreenOverlay?: (
+    ctx: CanvasRenderingContext2D,
+    camera: Camera,
+    viewport: Size,
     getPosition: GetPosition,
   ) => void
   /** ToolbarButtons to show after the zoom controls. */
@@ -78,13 +105,18 @@ export function InfiniteCanvas<Item extends CanvasItem>({
   items,
   renderItem,
   raisedIds = NO_IDS,
+  dimmedIds,
+  positionOverrides,
   itemGutter = 0,
   isDragStepped = false,
   grid = 'dots',
   scroll = 'pan',
   onKeyDown,
   onSpaceTap,
+  onCameraChange,
   drawUnderlay,
+  drawOverlay,
+  drawScreenOverlay,
   toolbar,
   ...pointerEvents
 }: Props<Item>) {
@@ -128,18 +160,23 @@ export function InfiniteCanvas<Item extends CanvasItem>({
     gestureRef,
     items,
     raisedIds,
+    dimmedIds,
     itemGutter,
     grid,
     drawUnderlay,
+    drawOverlay,
+    drawScreenOverlay,
     getPosition,
   })
   const scheduleMotion = useCanvasMotion({
     motion,
     items,
+    positionOverrides,
     cameraRef,
     gestureRef,
     isDragStepped,
     onZoomChange: setZoom,
+    onCameraChange,
     requestDraw,
   })
   const { setCamera, glideTo, zoomIn, zoomOut, resetZoom } = useCamera({
@@ -148,6 +185,7 @@ export function InfiniteCanvas<Item extends CanvasItem>({
     motion,
     scheduleMotion,
     onZoomChange: setZoom,
+    onCameraChange,
     requestDraw,
   })
   useCanvasWheel({ canvasRef, cameraRef, setCamera, scroll })
@@ -182,8 +220,16 @@ export function InfiniteCanvas<Item extends CanvasItem>({
           cameraRef.current,
           toCanvasPoint(canvasRef.current!, event),
         ),
+      toScreen: (point) => worldToScreen(cameraRef.current, point),
+      getViewportSize: () => {
+        const canvas = canvasRef.current
+        return canvas
+          ? { width: canvas.clientWidth, height: canvas.clientHeight }
+          : { width: 0, height: 0 }
+      },
       getZoom: () => cameraRef.current.zoom,
       getCamera: () => cameraRef.current,
+      setCamera,
       glideTo,
       getItemSize: (id) => {
         const element = elementsRef.current.get(id)

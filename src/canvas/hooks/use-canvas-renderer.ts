@@ -5,6 +5,7 @@ import {
   useRef,
   type RefObject,
 } from 'react'
+import type { Size } from '../../geometry'
 import type { Camera } from '../camera'
 import { getMarquee, type Gesture } from '../gesture'
 import { drawGrid, type GridStyle } from '../grid'
@@ -17,10 +18,22 @@ type Scene = {
   items: readonly CanvasItem[]
   /** Drawn after the others. */
   raisedIds: ReadonlySet<string>
+  /** Drawn at reduced opacity without re-rendering item DOM. */
+  dimmedIds?: ReadonlySet<string>
   itemGutter: number
   grid: GridStyle
   drawUnderlay?: (
     ctx: CanvasRenderingContext2D,
+    getPosition: GetPosition,
+  ) => void
+  drawOverlay?: (
+    ctx: CanvasRenderingContext2D,
+    getPosition: GetPosition,
+  ) => void
+  drawScreenOverlay?: (
+    ctx: CanvasRenderingContext2D,
+    camera: Camera,
+    viewport: Size,
     getPosition: GetPosition,
   ) => void
 }
@@ -42,17 +55,23 @@ export function useCanvasRenderer({
   gestureRef,
   items,
   raisedIds,
+  dimmedIds,
   itemGutter,
   grid,
   drawUnderlay,
+  drawOverlay,
+  drawScreenOverlay,
   getPosition,
 }: Options) {
   const sceneRef = useRef<Scene>({
     items,
     raisedIds,
+    dimmedIds,
     itemGutter,
     grid,
     drawUnderlay,
+    drawOverlay,
+    drawScreenOverlay,
   })
   const sizeRef = useRef({ width: 0, height: 0 })
   const frameRef = useRef(0)
@@ -83,6 +102,7 @@ export function useCanvasRenderer({
       style.getPropertyValue('--color-grid'),
     )
 
+    ctx.save()
     ctx.translate(camera.x, camera.y)
     ctx.scale(camera.zoom, camera.zoom)
     ctx.save()
@@ -90,7 +110,7 @@ export function useCanvasRenderer({
     ctx.restore()
 
     if (supportsHtmlInCanvas) {
-      const { items, raisedIds } = scene
+      const { items, raisedIds, dimmedIds } = scene
       const inDrawOrder = raisedIds.size
         ? [
             ...items.filter(({ id }) => !raisedIds.has(id)),
@@ -103,20 +123,49 @@ export function useCanvasRenderer({
         const { x, y } = getPosition(item)
         // The browser also applies this transform to hit testing, so events
         // land on the element where it's drawn.
-        ctx.drawElementImage(
-          element,
-          x - scene.itemGutter,
-          y - scene.itemGutter,
-          element.offsetWidth,
-          element.offsetHeight,
-        )
+        if (dimmedIds?.has(item.id)) {
+          ctx.save()
+          ctx.globalAlpha = 0.18
+          ctx.drawElementImage(
+            element,
+            x - scene.itemGutter,
+            y - scene.itemGutter,
+            element.offsetWidth,
+            element.offsetHeight,
+          )
+          ctx.restore()
+        } else {
+          ctx.drawElementImage(
+            element,
+            x - scene.itemGutter,
+            y - scene.itemGutter,
+            element.offsetWidth,
+            element.offsetHeight,
+          )
+        }
       }
     }
+
+    ctx.save()
+    scene.drawOverlay?.(ctx, getPosition)
+    ctx.restore()
 
     const marquee = getMarquee(gestureRef.current, camera)
     if (marquee) {
       const color = style.getPropertyValue('--color-foreground')
       drawMarquee(ctx, marquee, camera.zoom, color)
+    }
+    ctx.restore()
+
+    if (scene.drawScreenOverlay) {
+      ctx.save()
+      scene.drawScreenOverlay(
+        ctx,
+        camera,
+        { width: canvas.clientWidth, height: canvas.clientHeight },
+        getPosition,
+      )
+      ctx.restore()
     }
   }, [canvasRef, elementsRef, cameraRef, gestureRef, getPosition])
 
@@ -130,9 +179,28 @@ export function useCanvasRenderer({
   }, [canvasRef, draw])
 
   useLayoutEffect(() => {
-    sceneRef.current = { items, raisedIds, itemGutter, grid, drawUnderlay }
+    sceneRef.current = {
+      items,
+      raisedIds,
+      dimmedIds,
+      itemGutter,
+      grid,
+      drawUnderlay,
+      drawOverlay,
+      drawScreenOverlay,
+    }
     requestDraw()
-  }, [items, raisedIds, itemGutter, grid, drawUnderlay, requestDraw])
+  }, [
+    items,
+    raisedIds,
+    dimmedIds,
+    itemGutter,
+    grid,
+    drawUnderlay,
+    drawOverlay,
+    drawScreenOverlay,
+    requestDraw,
+  ])
 
   useEffect(() => {
     const canvas = canvasRef.current
