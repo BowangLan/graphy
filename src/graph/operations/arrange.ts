@@ -3,24 +3,9 @@ import type { Point } from '../../geometry'
 import { boundsOf, center } from '../geometry'
 import { getNodeRect } from '../layout'
 import { layouts, type LayoutType } from '../layouts'
-import type { MindMapDocument, MindMapNode } from '../model'
-import { GraphEnvironment, updateNodes, type Operation } from '../operation'
-
-/** Smaller moves are rounding errors from arranging the same map again. */
-const MIN_MOVE = 0.01
-
-/** Groups in the order the map lists its types, then any others, like text. */
-function groupByType({ nodes, entityTypes = [] }: MindMapDocument) {
-  const groups = new Map<string, MindMapNode[]>(
-    entityTypes.map(({ type }) => [type, []]),
-  )
-  for (const node of nodes) {
-    const group = groups.get(node.type)
-    if (group) group.push(node)
-    else groups.set(node.type, [node])
-  }
-  return [...groups.values()].filter((group) => group.length > 0)
-}
+import { groupByEntityType } from '../layouts/shared'
+import { GraphEnvironment, type Operation } from '../operation'
+import { applyNodePositions } from './positions'
 
 /** Arranges every node, keeping the map centered where it was. */
 export const arrange = (type: LayoutType): Operation =>
@@ -29,7 +14,7 @@ export const arrange = (type: LayoutType): Operation =>
     if (!document.nodes.length) return state
     const { heightOf } = yield* GraphEnvironment
 
-    const groups = groupByType(document)
+    const groups = groupByEntityType(document.nodes, document.entityTypes)
     const rects = groups.map((group) =>
       group.map((node) => getNodeRect(node, heightOf)),
     )
@@ -40,17 +25,12 @@ export const arrange = (type: LayoutType): Operation =>
     const from = center(boundsOf(placed))
     const to = center(boundsOf(rects.flat()))
 
-    const moves = new Map<string, Point>()
+    const targets = new Map<string, Point>()
     groups.flat().forEach((node, index) => {
-      const x = placed[index].x + to.x - from.x
-      const y = placed[index].y + to.y - from.y
-      if (Math.hypot(x - node.x, y - node.y) >= MIN_MOVE) {
-        moves.set(node.id, { x, y })
-      }
+      targets.set(node.id, {
+        x: placed[index].x + to.x - from.x,
+        y: placed[index].y + to.y - from.y,
+      })
     })
-    if (!moves.size) return state
-    return updateNodes(state, new Set(moves.keys()), (node) => ({
-      ...node,
-      ...moves.get(node.id),
-    }))
+    return applyNodePositions(state, targets)
   })

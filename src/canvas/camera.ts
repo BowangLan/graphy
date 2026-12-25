@@ -63,16 +63,6 @@ export function fitTo(rect: Rect, viewport: Size): Camera {
   }
 }
 
-/** Every world point moves in a straight line on screen between the two. */
-export function mixCameras(from: Camera, to: Camera, amount: number): Camera {
-  const mix = (a: number, b: number) => a + (b - a) * amount
-  return {
-    x: mix(from.x, to.x),
-    y: mix(from.y, to.y),
-    zoom: mix(from.zoom, to.zoom),
-  }
-}
-
 /** How far to pan along one axis so a span fits inside the view. */
 function revealOffset(start: number, length: number, viewport: number) {
   const end = start + length

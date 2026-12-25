@@ -11,6 +11,7 @@ import type { Hovered } from './edges/highlight'
 import { useConnectionDrag } from './hooks/use-connection-drag'
 import { useEdgeFlow } from './hooks/use-edge-flow'
 import { useFocusLayout } from './hooks/use-focus-layout'
+import type { FocusSnapshot } from './hooks/use-layout-shift'
 import { useMindMapKeyboard } from './hooks/use-mind-map-keyboard'
 import { useMindMapPointer } from './hooks/use-mind-map-pointer'
 import { NODE_GUTTER } from './nodes/gutter'
@@ -22,6 +23,7 @@ import { CanvasActions } from './toolbar/CanvasActions'
 type Props = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
+  focusSnapshotRef: RefObject<FocusSnapshot | null>
   /** The type of node to add. */
   activeType: NodeType
   onOpenHelp: () => void
@@ -39,6 +41,7 @@ const placeNodes = (nodes: readonly MindMapNode[], getPosition: GetPosition) =>
 export const MindMapCanvas = memo(function MindMapCanvas({
   canvasRef,
   heightOf,
+  focusSnapshotRef,
   activeType,
   onOpenHelp,
   onOpenSettings,
@@ -60,6 +63,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const { visibleNodes, visibleNodeIds } = useFocusLayout({
     canvasRef,
     heightOf,
+    focusSnapshotRef,
   })
 
   /** Pans to the selected node. Call it after an operation that selects one. */

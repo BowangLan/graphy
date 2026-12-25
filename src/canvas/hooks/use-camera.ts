@@ -1,13 +1,10 @@
+import { useCallback, useLayoutEffect, type RefObject } from 'react'
+import { zoomTo, type Camera } from '../camera'
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react'
-import { mixCameras, zoomTo, type Camera } from '../camera'
-import { easeOut, MOVE_MS, prefersReducedMotion } from '../motion'
+  prefersReducedMotion,
+  SPRING_PRESETS,
+  type CanvasMotion,
+} from '../motion'
 
 const ZOOM_STEP = 1.25
 
@@ -15,54 +12,50 @@ type Options = {
   canvasRef: RefObject<HTMLCanvasElement | null>
   /** The camera lives in a ref so panning doesn't re-render React. */
   cameraRef: RefObject<Camera>
+  motion: CanvasMotion
+  scheduleMotion: () => void
+  onZoomChange: (zoom: number) => void
   requestDraw: () => void
 }
 
 /** Moves the camera. None of the functions change identity. */
-export function useCamera({ canvasRef, cameraRef, requestDraw }: Options) {
-  const [zoom, setZoom] = useState(1)
-
-  const frameRef = useRef(0)
-
-  const applyCamera = useCallback(
-    (camera: Camera) => {
-      cameraRef.current = camera
-      setZoom(camera.zoom)
-      requestDraw()
-    },
-    [cameraRef, requestDraw],
-  )
-
-  /** Also stops `glideTo`, so any input takes over from it. */
+export function useCamera({
+  canvasRef,
+  cameraRef,
+  motion,
+  scheduleMotion,
+  onZoomChange,
+  requestDraw,
+}: Options) {
+  /** Stops any camera spring and applies immediately, so direct input wins. */
   const setCamera = useCallback(
     (camera: Camera) => {
-      cancelAnimationFrame(frameRef.current)
-      applyCamera(camera)
+      motion.stopCamera()
+      const zoomChanged = cameraRef.current.zoom !== camera.zoom
+      cameraRef.current = camera
+      if (zoomChanged) onZoomChange(camera.zoom)
+      requestDraw()
     },
-    [applyCamera],
+    [cameraRef, motion, onZoomChange, requestDraw],
   )
 
-  /** Eases to a camera, in step with items that start moving now. */
+  /** Springs the camera to a target, in lockstep with any moving items. */
   const glideTo = useCallback(
     (camera: Camera) => {
       if (prefersReducedMotion()) {
         setCamera(camera)
         return
       }
-      cancelAnimationFrame(frameRef.current)
-      const from = cameraRef.current
-      const start = performance.now()
-      const tick = () => {
-        const progress = Math.min(1, (performance.now() - start) / MOVE_MS)
-        applyCamera(mixCameras(from, camera, easeOut(progress)))
-        if (progress < 1) frameRef.current = requestAnimationFrame(tick)
-      }
-      frameRef.current = requestAnimationFrame(tick)
+      motion.setCameraTarget(
+        cameraRef.current,
+        camera,
+        SPRING_PRESETS.camera,
+        performance.now(),
+      )
+      scheduleMotion()
     },
-    [cameraRef, applyCamera, setCamera],
+    [cameraRef, motion, scheduleMotion, setCamera],
   )
-
-  useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
 
   const zoomFromCenter = useCallback(
     (getZoom: (zoom: number) => number) => {
@@ -99,5 +92,5 @@ export function useCamera({ canvasRef, cameraRef, requestDraw }: Options) {
     }
   }, [canvasRef, cameraRef])
 
-  return { zoom, setCamera, glideTo, zoomIn, zoomOut, resetZoom }
+  return { setCamera, glideTo, zoomIn, zoomOut, resetZoom }
 }

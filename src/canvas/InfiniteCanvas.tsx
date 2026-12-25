@@ -13,15 +13,15 @@ import { createGesture, type Gesture } from './gesture'
 import type { GridStyle } from './grid'
 import { useCamera } from './hooks/use-camera'
 import { useCanvasKeyboard } from './hooks/use-canvas-keyboard'
+import { useCanvasMotion } from './hooks/use-canvas-motion'
 import {
   useCanvasPointer,
   type CanvasPointerEvents,
 } from './hooks/use-canvas-pointer'
 import { useCanvasRenderer } from './hooks/use-canvas-renderer'
 import { useCanvasWheel } from './hooks/use-canvas-wheel'
-import { useItemMotion } from './hooks/use-item-motion'
 import { supportsHtmlInCanvas } from './html-in-canvas'
-import { createItemMotion, type GetPosition } from './motion'
+import { createCanvasMotion, type GetPosition } from './motion'
 import type {
   CanvasHandle,
   CanvasItem,
@@ -94,9 +94,10 @@ export function InfiniteCanvas<Item extends CanvasItem>({
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
   const gestureRef = useRef<Gesture>(createGesture())
 
-  const [motion] = useState(createItemMotion)
+  const [zoom, setZoom] = useState(1)
+  const [motion] = useState(createCanvasMotion)
   const getPosition = useCallback<GetPosition>(
-    (item) => motion.getPosition(item, performance.now()),
+    (item) => motion.getPosition(item),
     [motion],
   )
 
@@ -132,10 +133,21 @@ export function InfiniteCanvas<Item extends CanvasItem>({
     drawUnderlay,
     getPosition,
   })
-  useItemMotion({ motion, items, gestureRef, isDragStepped, requestDraw })
-  const { zoom, setCamera, glideTo, zoomIn, zoomOut, resetZoom } = useCamera({
+  const scheduleMotion = useCanvasMotion({
+    motion,
+    items,
+    cameraRef,
+    gestureRef,
+    isDragStepped,
+    onZoomChange: setZoom,
+    requestDraw,
+  })
+  const { setCamera, glideTo, zoomIn, zoomOut, resetZoom } = useCamera({
     canvasRef,
     cameraRef,
+    motion,
+    scheduleMotion,
+    onZoomChange: setZoom,
     requestDraw,
   })
   useCanvasWheel({ canvasRef, cameraRef, setCamera, scroll })
@@ -185,7 +197,7 @@ export function InfiniteCanvas<Item extends CanvasItem>({
           width: canvas.clientWidth,
           height: canvas.clientHeight,
         })
-        if (camera !== cameraRef.current) setCamera(camera)
+        if (camera !== cameraRef.current) glideTo(camera)
       },
       fit: (rect, { instant = false } = {}) => {
         const canvas = canvasRef.current!

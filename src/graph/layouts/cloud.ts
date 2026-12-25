@@ -1,5 +1,6 @@
 import type { Point, Rect, Size } from '../../geometry'
 import { centerOn } from '../geometry'
+import { isRectTooClose } from './shared'
 import type { Layout } from './types'
 
 const GAP: Size = { width: 40, height: 28 }
@@ -23,7 +24,7 @@ export const cloudLayout: Layout = (groups) => {
         y: Math.sin(angle) * radius,
       })
       const rect = { ...corner, width: size.width, height: size.height }
-      if (!placed.some((other) => isTooClose(rect, other))) {
+      if (!placed.some((other) => isRectTooClose(rect, other, GAP))) {
         placed.push(rect)
         return corner
       }
@@ -33,9 +34,3 @@ export const cloudLayout: Layout = (groups) => {
 
   return groups.map((group) => group.map(placeNext))
 }
-
-const isTooClose = (a: Rect, b: Rect) =>
-  a.x < b.x + b.width + GAP.width &&
-  b.x < a.x + a.width + GAP.width &&
-  a.y < b.y + b.height + GAP.height &&
-  b.y < a.y + a.height + GAP.height

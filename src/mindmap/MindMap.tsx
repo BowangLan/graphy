@@ -27,7 +27,9 @@ export function MindMap({ initialDocument, initialPresetId }: Props) {
   // oxlint-disable-next-line react/refs
   const [store] = useState(() => {
     const created = createMindMapStore(initialDocument, heightOf, getDefaults)
-    created.getState().run(ops.arrange(DEFAULT_LAYOUT))
+    created
+      .getState()
+      .run(ops.shiftLayout({ kind: 'arrange', layout: DEFAULT_LAYOUT }))
     return created
   })
   return (

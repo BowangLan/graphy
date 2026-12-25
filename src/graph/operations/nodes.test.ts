@@ -34,6 +34,12 @@ test('moveNode moves only an unselected node', () => {
   expect(graph.node('c')).toMatchObject({ x: 0, y: 50 })
 })
 
+test('moveNode is a no-op when the position is unchanged', () => {
+  const graph = threeNodes()
+  const before = graph.state
+  expect(graph.run(moveNode('b', 300, 0))).toBe(before)
+})
+
 test('setData changes one node, even in a group', () => {
   const graph = threeNodes()
   graph.run(selectNodes(['a', 'b']), setData('a', { text: 'new' }))

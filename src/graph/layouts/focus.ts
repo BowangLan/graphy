@@ -1,6 +1,7 @@
 import type { Point, Rect, Size } from '../../geometry'
 import { boundsOf, center, centerOn, intersects } from '../geometry'
-import type { EntityTypeConfig, MindMapDocument, MindMapNode } from '../model'
+import type { MindMapDocument, MindMapNode } from '../model'
+import { groupByEntityType, isRectTooClose } from './shared'
 
 /** Leaves room for edges and their labels, matching columns layout. */
 const SIDE_GAP = 160
@@ -67,22 +68,6 @@ export function classifyNeighbors(
   }
 
   return { incoming, outgoing, both, others, focusIds }
-}
-
-/** Groups in the order the map lists its entity types, then any others. */
-function groupByEntityType(
-  nodes: readonly MindMapNode[],
-  entityTypes: readonly EntityTypeConfig[] = [],
-) {
-  const groups = new Map<string, MindMapNode[]>(
-    entityTypes.map(({ type }) => [type, []]),
-  )
-  for (const node of nodes) {
-    const group = groups.get(node.type)
-    if (group) group.push(node)
-    else groups.set(node.type, [node])
-  }
-  return [...groups.values()].filter((group) => group.length > 0)
 }
 
 /**
@@ -272,7 +257,7 @@ function scatterAround(
       const rect: Rect = { ...corner, ...size }
       if (
         !intersects(rect, keepOut) &&
-        !placed.some((other) => isTooClose(rect, other))
+        !placed.some((other) => isRectTooClose(rect, other, SCATTER_GAP))
       ) {
         placed.push(rect)
         positions.set(node.id, corner)
@@ -282,9 +267,3 @@ function scatterAround(
     }
   })
 }
-
-const isTooClose = (a: Rect, b: Rect) =>
-  a.x < b.x + b.width + SCATTER_GAP.width &&
-  b.x < a.x + a.width + SCATTER_GAP.width &&
-  a.y < b.y + b.height + SCATTER_GAP.height &&
-  b.y < a.y + a.height + SCATTER_GAP.height

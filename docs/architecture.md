@@ -49,7 +49,7 @@ The document changes on every pointer move while dragging, so components are spl
 - The canvas re-renders an item only when its object changes, so operations must keep the same object for nodes they don't touch. Keep `renderItem` stable too.
 - `NodeView` takes a node's `type`, `data` and `appearance` rather than the node, so moving a node doesn't re-render it.
 - Pass memoized components functions that keep their identity: `useCallback`, or [`useEventCallback`](../src/hooks/use-event-callback.ts) for a handler that needs the latest props. Handlers read current state from the store when they run.
-- Operations put nodes in their final place at once. The canvas eases what it draws from the old place to the new one ([`motion.ts`](../src/canvas/motion.ts)), so anything that moves a node is animated without more work. Drawing code gets current positions from `getPosition`.
+- Operations put nodes in their final place at once (layout shifts go through `shiftLayout` in [`layout-shift.ts`](../src/graph/operations/layout-shift.ts)). A single centralized spring-physics engine ([`motion.ts`](../src/canvas/motion.ts) and [`spring.ts`](../src/canvas/spring.ts)) animates both nodes and the camera together in lockstep, so anything that moves a node or frames the view is animated with velocity continuity. Drawing code gets current positions from `getPosition`.
 - Values that change every frame, such as the camera or the dash animation, live in refs.
 
 ## Canvas

@@ -10,10 +10,8 @@ import {
 } from '../../components/ui/menu'
 import type { HeightOf } from '../../graph/layout'
 import { LAYOUT_TYPES, type LayoutType } from '../../graph/layouts'
-import * as ops from '../../graph/operations'
+import { useLayoutShift, type FocusSnapshot } from '../hooks/use-layout-shift'
 import { useReturnFocus } from '../hooks/use-return-focus'
-import { useShowAll } from '../hooks/use-show-all'
-import { useRun } from '../state/store'
 
 const LAYOUT_LABELS: Record<LayoutType, string> = {
   cloud: 'Cloud',
@@ -23,22 +21,18 @@ const LAYOUT_LABELS: Record<LayoutType, string> = {
 type Props = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
+  focusSnapshotRef: RefObject<FocusSnapshot | null>
 }
 
 /** Arranges every node, and shows the result. */
 export const LayoutMenu = memo(function LayoutMenu({
   canvasRef,
   heightOf,
+  focusSnapshotRef,
 }: Props) {
-  const run = useRun()
-  const showAll = useShowAll(canvasRef, heightOf)
+  const { arrange } = useLayoutShift({ canvasRef, heightOf, focusSnapshotRef })
   const [isOpen, setIsOpen] = useState(false)
   const finalFocus = useReturnFocus(isOpen)
-
-  const arrange = (type: LayoutType) => {
-    run(ops.arrange(type))
-    showAll()
-  }
 
   return (
     <Menu open={isOpen} onOpenChange={setIsOpen}>

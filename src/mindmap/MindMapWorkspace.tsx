@@ -1,19 +1,23 @@
-import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import type { CanvasHandle } from '../canvas/types'
 import type { HeightOf } from '../graph/layout'
-import { DEFAULT_LAYOUT } from '../graph/layouts'
 import type { NodeType } from '../graph/model'
 import { DEFAULT_NODE_TYPE } from '../graph/node-types'
-import * as ops from '../graph/operations'
 import { GRAPH_PRESETS } from '../graph/presets'
 import { EmptyHint } from './EmptyHint'
 import { EntityTypesSheet } from './entity-types/EntityTypesSheet'
-import { useShowAll } from './hooks/use-show-all'
+import { useLayoutShift, type FocusSnapshot } from './hooks/use-layout-shift'
 import { MindMapCanvas } from './MindMapCanvas'
 import { SettingsSheet } from './settings/SettingsSheet'
 import { ShortcutsDialog } from './shortcuts/ShortcutsDialog'
 import { useSettings } from './state/settings'
-import { useEntityTypes, useRun } from './state/store'
+import { useEntityTypes } from './state/store'
 import { EdgeLabelField } from './toolbar/EdgeLabelField'
 import { LayoutMenu } from './toolbar/LayoutMenu'
 import { NodeTypeBar } from './toolbar/NodeTypeBar'
@@ -34,9 +38,13 @@ export function MindMapWorkspace({
   heightOf,
   initialPresetId,
 }: Props) {
-  const run = useRun()
   const entityTypes = useEntityTypes()
-  const showAll = useShowAll(canvasRef, heightOf)
+  const focusSnapshotRef = useRef<FocusSnapshot | null>(null)
+  const { loadDocument, showAll } = useLayoutShift({
+    canvasRef,
+    heightOf,
+    focusSnapshotRef,
+  })
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isTypesOpen, setIsTypesOpen] = useState(false)
@@ -67,12 +75,9 @@ export function MindMapWorkspace({
       const document = preset.createDocument()
       setPresetId(nextPresetId)
       setChosenType(document.entityTypes?.[0]?.type ?? DEFAULT_NODE_TYPE)
-      run(ops.loadDocument(document))
-      run(ops.arrange(DEFAULT_LAYOUT))
-      run(ops.setEdgeType(useSettings.getState().edgeType))
-      showAll({ instant: true })
+      loadDocument(document, useSettings.getState().edgeType)
     },
-    [run, showAll],
+    [loadDocument],
   )
 
   return (
@@ -80,6 +85,7 @@ export function MindMapWorkspace({
       <MindMapCanvas
         canvasRef={canvasRef}
         heightOf={heightOf}
+        focusSnapshotRef={focusSnapshotRef}
         activeType={activeType}
         onOpenHelp={openHelp}
         onOpenSettings={openSettings}
@@ -93,7 +99,11 @@ export function MindMapWorkspace({
             onActiveTypeChange={setChosenType}
             onOpenTypes={openTypes}
           />
-          <LayoutMenu canvasRef={canvasRef} heightOf={heightOf} />
+          <LayoutMenu
+            canvasRef={canvasRef}
+            heightOf={heightOf}
+            focusSnapshotRef={focusSnapshotRef}
+          />
         </div>
         <EdgeLabelField />
       </div>

@@ -33,6 +33,7 @@ export const moveNode = (
     const dragged = yield* findNode(state.document, id)
     const dx = x - dragged.x
     const dy = y - dragged.y
+    if (dx === 0 && dy === 0) return state
     return updateNodes(state, getAffectedIds(state, id), (node) => ({
       ...node,
       x: node.x + dx,

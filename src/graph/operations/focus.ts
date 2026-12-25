@@ -8,10 +8,8 @@ import {
   GraphEnvironment,
   type NodeNotFound,
   type Operation,
-  updateNodes,
 } from '../operation'
-
-const MIN_MOVE = 0.01
+import { applyNodePositions, setNodePositions } from './positions'
 
 /**
  * Relayouts the map around `focusId`, keeping that node centered where it is:
@@ -40,41 +38,14 @@ export const focusNode = (
       options,
     )
 
-    const moves = new Map<string, Point>()
-    for (const node of document.nodes) {
-      const local = localPositions.get(node.id)
-      if (!local) continue
-      const x = local.x + anchor.x
-      const y = local.y + anchor.y
-      if (Math.hypot(x - node.x, y - node.y) >= MIN_MOVE) {
-        moves.set(node.id, { x, y })
-      }
+    const targets = new Map<string, Point>()
+    for (const [id, local] of localPositions) {
+      targets.set(id, { x: local.x + anchor.x, y: local.y + anchor.y })
     }
-
-    if (!moves.size) return state
-    return updateNodes(state, new Set(moves.keys()), (node) => ({
-      ...node,
-      ...moves.get(node.id),
-    }))
+    return applyNodePositions(state, targets)
   })
 
 /** Restores nodes to previously saved positions, skipping unchanged or missing ones. */
-export const restorePositions =
-  (positions: ReadonlyMap<string, Point>): Operation =>
-  (state) => {
-    const moves = new Map<string, Point>()
-    for (const node of state.document.nodes) {
-      const saved = positions.get(node.id)
-      if (!saved) continue
-      if (Math.hypot(saved.x - node.x, saved.y - node.y) >= MIN_MOVE) {
-        moves.set(node.id, saved)
-      }
-    }
-    if (!moves.size) return Effect.succeed(state)
-    return Effect.succeed(
-      updateNodes(state, new Set(moves.keys()), (node) => ({
-        ...node,
-        ...moves.get(node.id),
-      })),
-    )
-  }
+export const restorePositions = (
+  positions: ReadonlyMap<string, Point>,
+): Operation => setNodePositions(positions)
