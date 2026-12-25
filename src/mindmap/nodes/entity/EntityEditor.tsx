@@ -25,17 +25,17 @@ export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
   const changeProperty = useEventCallback(
     (index: number, change: Partial<EntityProperty>) =>
       onChange({
-        label,
+        ...data,
         properties: properties.map((property, i) =>
           i === index ? { ...property, ...change } : property,
         ),
       }),
   )
   const removeProperty = useEventCallback((index: number) =>
-    onChange({ label, properties: properties.filter((_, i) => i !== index) }),
+    onChange({ ...data, properties: properties.filter((_, i) => i !== index) }),
   )
   const addProperty = () =>
-    onChange({ label, properties: [...properties, { key: '', value: '' }] })
+    onChange({ ...data, properties: [...properties, { key: '', value: '' }] })
 
   return (
     <div className="flex flex-col gap-1.5 pr-2.5 pl-1">
@@ -47,7 +47,7 @@ export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
         placeholder="Entity name…"
         className="w-full bg-transparent text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted"
         value={label}
-        onChange={(event) => onChange({ label: event.target.value, properties })}
+        onChange={(event) => onChange({ ...data, label: event.target.value })}
         onKeyDown={onEnter(onDone)}
       />
       <div className="flex flex-col gap-1 border-t border-border pt-1.5">

@@ -8,12 +8,18 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { cn } from '../../components/ui/cn'
-import type { NodeAppearance, NodeData, NodeType } from '../../graph/model'
+import {
+  isEntityNodeType,
+  type NodeAppearance,
+  type NodeData,
+  type NodeType,
+} from '../../graph/model'
 import { getEntityTypeConfig, getNodeSpec } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
 import { getSelectedNodeIds } from '../../graph/state'
 import { AppearancePopover } from '../appearance/AppearancePopover'
 import { getNodeColor } from '../appearance/colors'
+import { useExploreStore } from '../state/explore'
 import { useSettings } from '../state/settings'
 import {
   useEntityTypes,
@@ -21,15 +27,25 @@ import {
   useMindMapStore,
   useRun,
 } from '../state/store'
+import type {
+  CompareDiffKey,
+  RowAnchorsChangeHandler,
+  SheetRowColumn,
+} from './entity/types'
 import { NODE_GUTTER } from './gutter'
 import { getNodeView, type NodeContentProps } from './node-views'
 import { NodePort, type PortPointerHandler } from './NodePort'
+
+const UNFOLDED_CARD_WIDTH = 340
+const DEFAULT_SHEET_ROW_WIDTH = 560
+const COMPARE_CARD_WIDTH = 248
+const PIVOT_TILE_WIDTH = 148
 
 /**
  * Takes the parts of a node rather than the node itself, which is a new object
  * each time it moves. That way dragging a node doesn't re-render it.
  */
-type Props = {
+export type NodeViewProps = {
   id: string
   type: NodeType
   data: NodeData
@@ -38,6 +54,15 @@ type Props = {
   isDropTarget: boolean
   onAddChild: (nodeId: string) => void
   onPortPointerDown: PortPointerHandler
+  /** Renders as a Telescope Pull proxy card with dashed frame and Jump / Dismiss actions. */
+  isProxy?: boolean
+  onDismissProxy?: (realId: string) => void
+  onJumpToNode?: (nodeId: string) => void
+  onNeighborClick?: (neighborId: string) => void
+  onRowAnchorsChange?: RowAnchorsChangeHandler
+  sheetColumns?: readonly SheetRowColumn[]
+  compareKeys?: readonly CompareDiffKey[]
+  customWidth?: number
 }
 
 /** The frame, icon, ports and editing behavior shared by every node type. */
@@ -49,7 +74,15 @@ export const NodeView = memo(function NodeView({
   isDropTarget,
   onAddChild,
   onPortPointerDown,
-}: Props) {
+  isProxy,
+  onDismissProxy,
+  onJumpToNode,
+  onNeighborClick,
+  onRowAnchorsChange,
+  sheetColumns,
+  compareKeys,
+  customWidth,
+}: NodeViewProps) {
   const store = useMindMapStore()
   const run = useRun()
   const entityTypes = useEntityTypes()
@@ -66,14 +99,54 @@ export const NodeView = memo(function NodeView({
     (settings) =>
       settings.focusBehavior === 'relayout' && settings.focusExpandNode,
   )
+
+  // Narrow explore store slices so unrelated mode updates never re-render this node.
+  const isUnfolded = useExploreStore((state) => state.unfoldedNodeId === id)
+  const isSheetRow = useExploreStore(
+    (state) =>
+      state.activeMode?.kind === 'sheet' &&
+      state.activeMode.entityType === type,
+  )
+  const isCompareCard = useExploreStore(
+    (state) =>
+      state.activeMode?.kind === 'compare' &&
+      state.activeMode.nodeIds.includes(id),
+  )
+  const isPivotHeaderTile = useExploreStore(
+    (state) =>
+      state.activeMode?.kind === 'pivot' &&
+      state.activeMode.mode === 'relation-matrix' &&
+      state.activeMode.colType === type,
+  )
+
   const ref = useRef<HTMLDivElement>(null)
 
+  const isEntity = isEntityNodeType(type)
   const entityType = getEntityTypeConfig(entityTypes, type)
   const { size, ports } = getNodeSpec(type, entityTypes)
   const view = getNodeView(type)
   // `type` and `data` always match, but TypeScript can't track that here.
   const Content = view.Content as ComponentType<NodeContentProps<NodeType>>
   const color = getNodeColor(appearance)
+
+  const isFullBleedCard =
+    isEntity && !isEditing && (isUnfolded || isSheetRow || isCompareCard)
+
+  const resolvedWidth = (() => {
+    if (customWidth !== undefined) return customWidth
+    if (isEntity && !isEditing) {
+      if (isUnfolded) return UNFOLDED_CARD_WIDTH
+      if (isSheetRow) {
+        if (sheetColumns && sheetColumns.length > 0) {
+          return sheetColumns.reduce((sum, col) => sum + col.width, 0)
+        }
+        return DEFAULT_SHEET_ROW_WIDTH
+      }
+      if (isCompareCard) return COMPARE_CARD_WIDTH
+      if (isPivotHeaderTile) return PIVOT_TILE_WIDTH
+    }
+    return size.width
+  })()
 
   // Focus follows a single selection, unless the user is in a control elsewhere.
   useLayoutEffect(() => {
@@ -103,6 +176,22 @@ export const NodeView = memo(function NodeView({
     if (!getSelectedNodeIds(selection).includes(id)) run(ops.selectNodes([id]))
   }, [store, run, id])
 
+  const handleJump = useCallback(() => {
+    if (onJumpToNode) {
+      onJumpToNode(id)
+      return
+    }
+    run(ops.selectNodes([id]))
+  }, [onJumpToNode, run, id])
+
+  const handleDismiss = useCallback(() => {
+    if (onDismissProxy) {
+      onDismissProxy(id)
+      return
+    }
+    useExploreStore.getState().dismissProxy(id)
+  }, [onDismissProxy, id])
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (!isEditing || event.nativeEvent.isComposing) return
     if (event.key === 'Escape') {
@@ -124,6 +213,18 @@ export const NodeView = memo(function NodeView({
     }
   }
 
+  const appearanceControl = (
+    <AppearancePopover
+      nodeType={type}
+      entityTypes={entityTypes}
+      appearance={appearance}
+      onChange={changeAppearance}
+      onTypeChange={changeType}
+      onOpen={selectIfNeeded}
+      nodeRef={ref}
+    />
+  )
+
   return (
     <div
       ref={ref}
@@ -132,19 +233,24 @@ export const NodeView = memo(function NodeView({
       aria-label={view.getLabel(data as never, entityType)}
       tabIndex={-1}
       className="group relative outline-none"
-      style={{ width: size.width + NODE_GUTTER * 2, padding: NODE_GUTTER }}
+      style={{ width: resolvedWidth + NODE_GUTTER * 2, padding: NODE_GUTTER }}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
     >
       <div
+        data-node-frame=""
         className={cn(
-          'pointer-events-auto relative flex items-start border border-border-strong bg-surface py-2 transition-colors group-hover:border-muted',
+          'pointer-events-auto relative border bg-surface transition-colors',
+          isProxy
+            ? 'border-dashed border-border-strong'
+            : 'border-border-strong group-hover:border-muted',
           (isSelected || isDropTarget) &&
             'outline outline-offset-2 outline-foreground',
           isDropTarget && 'bg-hover',
         )}
         style={{
-          borderColor: appearance.colorMode === 'all' ? color : undefined,
+          borderColor:
+            !isProxy && appearance.colorMode === 'all' ? color : undefined,
         }}
       >
         {appearance.colorMode === 'left' && (
@@ -153,25 +259,79 @@ export const NodeView = memo(function NodeView({
             style={{ background: color }}
           />
         )}
-        <AppearancePopover
-          nodeType={type}
-          entityTypes={entityTypes}
-          appearance={appearance}
-          onChange={changeAppearance}
-          onTypeChange={changeType}
-          onOpen={selectIfNeeded}
-          nodeRef={ref}
-        />
-        <div className="min-w-0 flex-1">
+
+        {isProxy && (
+          <div
+            data-canvas-interactive=""
+            className="flex items-center justify-between gap-2 border-b border-dashed border-border px-2 py-0.5 text-xs text-muted"
+          >
+            <span className="font-medium tracking-wider uppercase">Proxy</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Jump"
+                onClick={handleJump}
+                className="px-1.5 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-foreground"
+              >
+                Jump
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={handleDismiss}
+                className="px-1.5 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-foreground"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isFullBleedCard ? (
           <Content
+            id={id}
+            type={type}
             data={data}
             entityType={entityType}
             isEditing={isEditing}
             isExpanded={isActive && expandOnFocus}
+            isUnfolded={isUnfolded}
+            isSheetRow={isSheetRow}
+            isCompareCard={isCompareCard}
+            isPivotHeaderTile={isPivotHeaderTile}
+            iconControl={appearanceControl}
+            sheetColumns={isSheetRow ? sheetColumns : undefined}
+            compareKeys={isCompareCard ? compareKeys : undefined}
+            onNeighborClick={onNeighborClick}
+            onJumpToNode={onJumpToNode}
+            onRowAnchorsChange={onRowAnchorsChange}
             onChange={changeData}
             onDone={stopEditing}
           />
-        </div>
+        ) : (
+          <div className="flex items-start py-2">
+            {appearanceControl}
+            <div className="min-w-0 flex-1">
+              <Content
+                id={id}
+                type={type}
+                data={data}
+                entityType={entityType}
+                isEditing={isEditing}
+                isExpanded={isActive && expandOnFocus}
+                isUnfolded={isUnfolded}
+                isSheetRow={isSheetRow}
+                isCompareCard={isCompareCard}
+                isPivotHeaderTile={isPivotHeaderTile}
+                onNeighborClick={onNeighborClick}
+                onJumpToNode={onJumpToNode}
+                onRowAnchorsChange={onRowAnchorsChange}
+                onChange={changeData}
+                onDone={stopEditing}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {ports.map((port) => (
