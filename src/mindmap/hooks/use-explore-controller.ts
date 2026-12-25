@@ -87,6 +87,7 @@ import {
 } from '../state/explore'
 import { useSettings } from '../state/settings'
 import { useGraph, useMindMapStore } from '../state/store'
+import { useCollapsedCardHeights } from './use-collapsed-card-heights'
 import { useLayoutShift, type FocusSnapshot } from './use-layout-shift'
 
 export const PROXY_ID_PREFIX = 'proxy:'
@@ -596,8 +597,17 @@ export function useExploreController({
       : null
 
   // Exclude x/y so applying a layout never triggers another layout.
-  const dataKey = useMemo(() => computeDocumentDataKey(map), [map])
+  const contentKey = useMemo(() => computeDocumentDataKey(map), [map])
   const modeKey = useMemo(() => serializeModeKey(activeMode), [activeMode])
+  const cardHeights = useCollapsedCardHeights(
+    heightOf,
+    contentKey,
+    activeMode ?? homeSpec,
+    !hasFocusLayout && !unfoldedNodeId &&
+      graphSpec.kind === 'graph' && (previewLayout ?? graphSpec.layout) !== 'cloud',
+    effectiveHiddenTypes,
+  )
+  const dataKey = contentKey + '|' + cardHeights
   const ribbonFilterKey = useMemo(() => {
     if (activeMode?.kind !== 'ribbon') return ''
     if (
@@ -1276,18 +1286,23 @@ export function useExploreController({
       return [type, column?.view, column?.groupBy === undefined ? defaultGroupBy : column.groupBy]
     }),
     [...effectiveHiddenTypes],
+    cardHeights,
     previewLayout,
   ])
   const lastHomeFrame = useRef<string | null>(null)
   useLayoutEffect(() => {
     if (modeComputation.homePositions) {
       run(ops.shiftLayout({ kind: 'positions', positions: modeComputation.homePositions }))
-      if (modeComputation.frameBounds && lastHomeFrame.current !== homeFrameKey) {
+      if (
+        modeComputation.frameBounds &&
+        lastHomeFrame.current !== homeFrameKey &&
+        !store.getState().graph.editing
+      ) {
         canvasRef.current?.fit(modeComputation.frameBounds)
       }
     }
     lastHomeFrame.current = homeFrameKey
-  }, [modeComputation, homeFrameKey, run, canvasRef])
+  }, [modeComputation, homeFrameKey, run, canvasRef, store])
 
   // Magnetic Summon & Handshake (`positionOverrides` + `summonFootprints`).
   const { positionOverrides, summonFootprints } = useMemo(() => {

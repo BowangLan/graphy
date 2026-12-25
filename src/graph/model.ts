@@ -84,6 +84,8 @@ export type NodeAppearance = {
 /** Schema definition for a dynamic entity type in a graph document. */
 export type EntityTypeConfig = {
   defaultGroupBy?: string | null
+  /** Property keys shown below the name on collapsed cards, in display order. */
+  collapsedAttributes?: readonly string[]
   type: EntityNodeType
   label: string
   icon: IconName

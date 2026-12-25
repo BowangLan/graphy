@@ -44,7 +44,7 @@ export function EntityTypePopover({
         sideOffset={8}
         title="Edit Entity Type"
         finalFocus={anchorPoint ? finalFocus : undefined}
-        className="max-h-[85vh] w-72 overflow-y-auto"
+        className="max-h-[min(85vh,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto"
       >
         <EntityTypeEditor entity={entity} onRemoved={() => onOpenChange(false)} />
       </PopoverContent>

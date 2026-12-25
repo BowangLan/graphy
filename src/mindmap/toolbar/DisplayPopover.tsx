@@ -22,6 +22,7 @@ import {
   getDotPropertyOptions,
   getEntityTypeLabel,
 } from '../explore/explore-helpers'
+import { graphColumnSummary } from '../entity-types/graph-column-summary'
 import { GraphColumnControls } from '../entity-types/GraphColumnControls'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import {
@@ -327,8 +328,6 @@ export const DisplayPopover = memo(function DisplayPopover() {
               <span className="font-medium">Entity Types</span>
               {entityTypes.map((entity) => {
                 const column = spec.columns?.[entity.type]
-                const group = column?.groupBy === undefined ? entity.defaultGroupBy : column.groupBy
-                const view = column?.view ?? 'list'
                 return (
                   <div key={entity.type} className="flex items-center justify-between gap-2">
                     <Switch
@@ -344,8 +343,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
                         className="max-w-36"
                       >
                         <span className="truncate">
-                          {{ list: 'List', table: 'Table', grid: 'Grid' }[view]}
-                          {group && ` · ${group}`}
+                          {graphColumnSummary(entity, column)}
                         </span>
                       </PopoverTrigger>
                       <PopoverContent side="left" align="start" title={entity.label}>
