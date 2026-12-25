@@ -147,8 +147,34 @@ export type ViewDisplayState = {
   semanticEdgeStyles: boolean
 }
 
+export type GraphColumn = {
+  view?: 'list' | 'table' | 'grid'
+  /** Undefined inherits the entity default. Null explicitly disables grouping. */
+  groupBy?: string | null | undefined
+  sort?: { key: string; dir: 'asc' | 'desc' }
+}
+
+export type GraphViewConfig = {
+  kind: 'graph'
+  layout?: LayoutType
+  columns?: Partial<Record<EntityNodeType, GraphColumn>>
+}
+
+export function updateGraphColumn(
+  spec: ViewConfig,
+  type: EntityNodeType,
+  patch: GraphColumn,
+): ViewConfig {
+  if (spec.kind !== 'graph') return spec
+  return {
+    ...spec,
+    layout: 'columns',
+    columns: { ...spec.columns, [type]: { ...spec.columns?.[type], ...patch } },
+  }
+}
+
 export type ViewConfig =
-  | { kind: 'graph' }
+  | GraphViewConfig
   | { kind: 'sheet'; config: Omit<SheetExploreMode, 'kind'> }
   | { kind: 'board'; entityType: EntityNodeType; propertyKey: string }
   | { kind: 'timeline'; entityType: EntityNodeType; propertyKey: string }
@@ -260,7 +286,7 @@ export type ExploreActions = {
   duplicateView: (viewId: string) => string | null
   setViewPinned: (viewId: string, pinned: boolean) => void
   deleteView: (viewId: string) => void
-  openOrSelectSheetView: (entityType: EntityNodeType, label?: string) => string
+  openOrSelectSheetView: (entityType: EntityNodeType, label?: string, groupBy?: string | null) => string
 
   setInspection: (
     mode: InspectionMode | ((prev: InspectionMode) => InspectionMode),
@@ -398,7 +424,7 @@ export function createGraphView(): SavedView {
 function cloneViewConfig(spec: ViewConfig): ViewConfig {
   switch (spec.kind) {
     case 'graph':
-      return { kind: 'graph' }
+      return { ...spec }
     case 'sheet':
       return {
         kind: 'sheet',
@@ -837,7 +863,7 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
       return { views: nextViews }
     }),
 
-  openOrSelectSheetView: (entityType, label) => {
+  openOrSelectSheetView: (entityType, label, groupBy) => {
     const existing = get().views.find(
       (view) =>
         view.spec.kind === 'sheet' && view.spec.config.entityType === entityType,
@@ -866,7 +892,7 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
       pinned: true,
       spec: {
         kind: 'sheet',
-        config: createDefaultSheetConfig(entityType),
+        config: createDefaultSheetConfig(entityType, { groupBy: groupBy ?? null }),
       },
     })
   },
@@ -949,6 +975,9 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
         else next.add(type)
         return {
           ...view,
+          spec: view.spec.kind === 'graph'
+            ? { ...view.spec, layout: view.spec.layout ?? 'columns' }
+            : view.spec,
           filter: { ...view.filter, hiddenTypes: next },
         }
       }),

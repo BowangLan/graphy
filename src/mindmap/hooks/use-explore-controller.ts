@@ -75,9 +75,12 @@ import type {
   SummonFootprint,
   WorldChromeScene,
 } from '../overlays/draw-world-chrome'
+import { computeGraphColumns, SHEET_ROW_HEIGHT } from '../explore/graph-columns'
 import { createHitRegistry } from '../overlays/hit-registry'
 import {
   GRAPH_VIEW_ID,
+  getActiveView,
+  updateGraphColumn,
   resolveCurtainMode,
   useExploreStore,
   type ExploreMode,
@@ -90,7 +93,6 @@ export const PROXY_ID_PREFIX = 'proxy:'
 
 const UNFOLDED_CARD_WIDTH = 340
 const UNFOLDED_CARD_MIN_HEIGHT = 320
-const SHEET_ROW_HEIGHT = 38
 const COMPARE_CARD_WIDTH = 248
 const PIVOT_COL_TILE_WIDTH = 148
 const SUMMON_FAR_DISTANCE = 420
@@ -330,7 +332,7 @@ function buildTracePaths(
 
 /** Builds a position-independent signature of document structure & properties. */
 function computeDocumentDataKey(doc: MindMapDocument): string {
-  let acc = `${doc.nodes.length}:${doc.edges.length}|`
+  let acc = `${JSON.stringify(doc.entityTypes)}:${doc.nodes.length}:${doc.edges.length}|`
   for (const node of doc.nodes) {
     if (isEntityNode(node)) {
       acc += `${node.id}:${node.type}:${node.data.label}:`
@@ -575,8 +577,25 @@ export function useExploreController({
     [canvasRef],
   )
 
-  // Stable structural/property key excluding node x/y so dragging or shifting
-  // positions never re-triggers spatial layout computation in an infinite loop.
+  const graphSpec = useExploreStore((s) => getActiveView(s).spec)
+  const previewLayout = useExploreStore((s) => s.arrangePreview?.layout)
+  const hasFocusLayout =
+    getFocusedNodeId(selection, focusBehavior === 'relayout') !== null
+  // Leave manually arranged maps alone until a column preference is set.
+  const homeSpec =
+    graphSpec.kind === 'graph' &&
+    !activeMode &&
+    !unfoldedNodeId &&
+    !hasFocusLayout &&
+    (previewLayout ?? graphSpec.layout) !== 'cloud' &&
+    (graphSpec.columns ||
+      effectiveHiddenTypes.size > 0 ||
+      graphSpec.layout === 'columns' ||
+      map.entityTypes?.some((t) => t.defaultGroupBy !== undefined))
+      ? graphSpec
+      : null
+
+  // Exclude x/y so applying a layout never triggers another layout.
   const dataKey = useMemo(() => computeDocumentDataKey(map), [map])
   const modeKey = useMemo(() => serializeModeKey(activeMode), [activeMode])
   const ribbonFilterKey = useMemo(() => {
@@ -599,6 +618,17 @@ export function useExploreController({
     effectiveHiddenEdgeLabels,
     revealOverrideNodeIds,
   ])
+
+  const connectedToVisibleEdge = useMemo(() => {
+    if (!effectiveHideUnconnected || !effectiveHiddenEdgeLabels.size) return null
+    const ids = new Set<string>()
+    for (const edge of map.edges) {
+      if (effectiveHiddenEdgeLabels.has(edge.label ?? '')) continue
+      ids.add(edge.from.nodeId)
+      ids.add(edge.to.nodeId)
+    }
+    return ids
+  }, [effectiveHideUnconnected, effectiveHiddenEdgeLabels, map.edges])
 
   // Helper to measure a node's size for spatial layouts without reading refs during render.
   const createLayoutSizeOf = useCallback(
@@ -638,7 +668,8 @@ export function useExploreController({
     let frameBounds: Rect | null = null
     let sheetHeaders: SheetColumnHeader[] | undefined
     let sheetWidthByNodeId = new Map<string, number>()
-    let sheetColumns: SheetRowColumn[] | undefined
+    const sheetColumns = new Map<NodeType, SheetRowColumn[]>()
+    let home: ReturnType<typeof computeGraphColumns> | undefined
     let sheetFilteredOutIds: Set<string> | null = null
     let sheetHiddenIds: Set<string> | null = null
     let axisGeometry: AxisGeometry | null = null
@@ -654,7 +685,21 @@ export function useExploreController({
     let ribbonActiveEdgeIds: Set<string> | null = null
     let corralGeometry: CorralGeometry | null = null
 
-    if (activeMode?.kind === 'sheet') {
+    if (homeSpec) {
+      const nodes = doc.nodes.filter(
+        (node) =>
+          revealOverrideNodeIds.has(node.id) ||
+          (!effectiveHiddenTypes.has(node.type) &&
+            (!connectedToVisibleEdge || connectedToVisibleEdge.has(node.id))),
+      )
+      home = computeGraphColumns({ ...doc, nodes }, homeSpec, sizeOf)
+      sheetHeaders = home.headers
+      sheetWidthByNodeId = home.sheetWidthByNodeId
+      frameBounds = home.bounds
+      for (const header of sheetHeaders) {
+        if (header.columns) sheetColumns.set(header.entityType, header.columns)
+      }
+    } else if (activeMode?.kind === 'sheet') {
       let docForSheet = doc
       if (activeMode.filterQuery.trim()) {
         const { matchedIds } = evaluateQuery(doc, activeMode.filterQuery)
@@ -714,7 +759,7 @@ export function useExploreController({
       )
       if (unfoldedHeader?.columns) {
         const rollupById = new Map(activeMode.rollups.map((r) => [r.id, r]))
-        sheetColumns = unfoldedHeader.columns.map((col) => ({
+        sheetColumns.set(activeMode.entityType, unfoldedHeader.columns.map((col) => ({
           key: col.key,
           label: col.label,
           width: col.width,
@@ -722,7 +767,7 @@ export function useExploreController({
           ...(col.rollupId && rollupById.has(col.rollupId)
             ? { rollupSpec: rollupById.get(col.rollupId) }
             : {}),
-        }))
+        })))
         const rects: Rect[] = [
           {
             ...unfoldedHeader.rect,
@@ -991,6 +1036,8 @@ export function useExploreController({
       frameBounds,
       sheetHeaders,
       sheetWidthByNodeId,
+      homePositions: home?.positions,
+      homeSort: home?.sortBy,
       sheetColumns,
       sheetFilteredOutIds,
       sheetHiddenIds,
@@ -1009,6 +1056,8 @@ export function useExploreController({
     }
   }, [
     activeMode,
+    homeSpec,
+    connectedToVisibleEdge,
     dataKey,
     modeKey,
     ribbonFilterKey,
@@ -1020,9 +1069,6 @@ export function useExploreController({
   ])
 
   const selectedIds = useMemo(() => getSelectedNodeIds(selection), [selection])
-  const hasFocusLayout =
-    getFocusedNodeId(selection, focusBehavior === 'relayout') !== null
-
   // Pure planned width lookup (safe during render / useMemo, zero ref reads).
   const plannedWidthOf = useCallback<WidthOf>(
     (id) => {
@@ -1061,7 +1107,7 @@ export function useExploreController({
 
   // Neutral collapsed column headers when no mode/unfold/focus is active.
   const neutralSheetHeaders = useMemo(() => {
-    if (activeMode !== null || unfoldedNodeId !== null) return undefined
+    if (homeSpec || activeMode !== null || unfoldedNodeId !== null) return undefined
     if (hasFocusLayout) return undefined
     const sizeOf = (node: MindMapNode): Size => {
       const spec = getNodeSpec(node.type, map.entityTypes)
@@ -1076,6 +1122,7 @@ export function useExploreController({
     activeMode,
     unfoldedNodeId,
     hasFocusLayout,
+    homeSpec,
     map,
     plannedWidthOf,
     heightOf,
@@ -1222,6 +1269,26 @@ export function useExploreController({
     restoreFocus,
   ])
 
+  // Home positions belong to the graph itself, outside inspection snapshots.
+  const homeFrameKey = homeSpec && JSON.stringify([
+    map.entityTypes?.map(({ type, defaultGroupBy }) => {
+      const column = homeSpec.columns?.[type]
+      return [type, column?.view, column?.groupBy === undefined ? defaultGroupBy : column.groupBy]
+    }),
+    [...effectiveHiddenTypes],
+    previewLayout,
+  ])
+  const lastHomeFrame = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (modeComputation.homePositions) {
+      run(ops.shiftLayout({ kind: 'positions', positions: modeComputation.homePositions }))
+      if (modeComputation.frameBounds && lastHomeFrame.current !== homeFrameKey) {
+        canvasRef.current?.fit(modeComputation.frameBounds)
+      }
+    }
+    lastHomeFrame.current = homeFrameKey
+  }, [modeComputation, homeFrameKey, run, canvasRef])
+
   // Magnetic Summon & Handshake (`positionOverrides` + `summonFootprints`).
   const { positionOverrides, summonFootprints } = useMemo(() => {
     if (!summon) {
@@ -1303,16 +1370,6 @@ export function useExploreController({
   // Visible nodes (combining hiddenTypes, hideUnconnectedByFilter, focusHideOthers,
   // compare.hideUnrelated, pivot off-stage, and sheet compactMatches).
   const { visibleNodeIds, visibleRealNodes } = useMemo(() => {
-    let connectedToVisibleEdge: Set<string> | null = null
-    if (effectiveHideUnconnected && effectiveHiddenEdgeLabels.size > 0) {
-      connectedToVisibleEdge = new Set<string>()
-      for (const edge of map.edges) {
-        if (effectiveHiddenEdgeLabels.has(edge.label ?? '')) continue
-        connectedToVisibleEdge.add(edge.from.nodeId)
-        connectedToVisibleEdge.add(edge.to.nodeId)
-      }
-    }
-
     const compareHidden =
       activeMode?.kind === 'compare' &&
       activeMode.hideUnrelated &&
@@ -1366,10 +1423,8 @@ export function useExploreController({
     }
   }, [
     map.nodes,
-    map.edges,
+    connectedToVisibleEdge,
     effectiveHiddenTypes,
-    effectiveHideUnconnected,
-    effectiveHiddenEdgeLabels,
     revealOverrideNodeIds,
     focusVisibleNodeIds,
     activeMode,
@@ -1892,16 +1947,23 @@ export function useExploreController({
           } else {
             explore.openOrSelectSheetView(
               worldHit.entityType,
-              getEntityTypeLabel(
-                store.getState().graph.document,
-                worldHit.entityType,
-              ),
+              getEntityTypeLabel(map, worldHit.entityType),
+              getEntityTypeConfig(map.entityTypes, worldHit.entityType)?.defaultGroupBy,
             )
           }
           return true
         }
 
         case 'sheet-sort': {
+          if (!explore.activeMode) {
+            explore.updateActiveViewSpec((spec) => {
+              if (spec.kind !== 'graph') return spec
+              const sort = spec.columns?.[worldHit.entityType]?.sort
+              const dir = sort?.key === worldHit.key && sort.dir === 'asc' ? 'desc' : 'asc'
+              return updateGraphColumn(spec, worldHit.entityType, { sort: { key: worldHit.key, dir } })
+            })
+            return true
+          }
           explore.setActiveMode((prev) => {
             if (prev?.kind !== 'sheet' || prev.entityType !== worldHit.entityType) {
               return prev
@@ -2028,7 +2090,7 @@ export function useExploreController({
                 { key: activeMode.sortKey, dir: activeMode.sortDir },
               ],
             ])
-          : undefined
+          : modeComputation.homeSort
       const sheetGroupBy =
         activeMode?.kind === 'sheet' && activeMode.groupBy
           ? new Map([[activeMode.entityType, activeMode.groupBy]])
@@ -2072,6 +2134,7 @@ export function useExploreController({
       heightOf,
       widthOf,
       effectiveSheetHeaders,
+      modeComputation.homeSort,
       modeComputation.axisGeometry,
       modeComputation.gravityGeometry,
       modeComputation.compareGeometry,
@@ -2184,8 +2247,6 @@ export function useExploreController({
     compareBottomPortNodeIds: modeComputation.compareBottomPortNodeIds,
     timelineArcNodeIds: modeComputation.timelineArcNodeIds,
     sheetColumns: modeComputation.sheetColumns,
-    sheetEntityType:
-      activeMode?.kind === 'sheet' ? activeMode.entityType : null,
     sheetWidthByNodeId: modeComputation.sheetWidthByNodeId,
     compareKeys: modeComputation.compareGeometry?.compareKeys as
       | readonly CompareDiffKey[]

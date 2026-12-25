@@ -12,7 +12,7 @@ import type { CorralGeometry } from '../../graph/layouts/corral'
 import type { GravityGeometry } from '../../graph/layouts/gravity'
 import type { RibbonGeometry } from '../../graph/layouts/path-ribbon'
 import type { PivotGeometry } from '../../graph/layouts/pivot-matrix'
-import type { SheetColumnHeader } from '../../graph/layouts/sheet-columns'
+import { BAND_HEADER_H, type SheetColumnHeader } from '../../graph/layouts/sheet-columns'
 import type {
   EntityNodeType,
   MindMapDocument,
@@ -306,6 +306,49 @@ export function drawWorldOverlay(
 // 1. Sheet / Column Headers
 // ---------------------------------------------------------------------------
 
+function drawGroupBands(
+  ctx: CanvasRenderingContext2D,
+  header: SheetColumnHeader,
+  tokens: ChromeTokens,
+) {
+  if (header.bands && header.bands.length > 0) {
+    ctx.save()
+    ctx.font = `600 10px ${tokens.fontFamily}`
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'left'
+    for (const band of header.bands) {
+      if (band.framed) {
+        drawCrispRect(ctx, band.rect, {
+          fill: tokens.background,
+          stroke: tokens.border,
+          lineWidth: 1,
+        })
+      }
+      const bandHeaderRect: Rect = {
+        x: band.rect.x,
+        y: band.rect.y,
+        width: band.rect.width,
+        height: BAND_HEADER_H,
+      }
+      drawCrispRect(ctx, bandHeaderRect, {
+        fill: tokens.hover,
+        stroke: tokens.border,
+        lineWidth: 1,
+      })
+      const bandText = `${band.label.toUpperCase()} · ${band.count}${
+        band.aggregateText ? ` · ${band.aggregateText}` : ''
+      }`
+      ctx.fillStyle = tokens.foreground
+      ctx.fillText(
+        truncateText(ctx, bandText, bandHeaderRect.width - 16),
+        bandHeaderRect.x + 10,
+        bandHeaderRect.y + bandHeaderRect.height / 2 + 0.5,
+      )
+    }
+    ctx.restore()
+  }
+}
+
 function drawSheetHeaders(
   ctx: CanvasRenderingContext2D,
   scene: WorldChromeScene,
@@ -441,6 +484,7 @@ function drawSheetHeaders(
       ctx.fillStyle = titleHovered ? tokens.muted : tokens.borderStrong
       ctx.fillText(countText, cursorX + labelW + 6, centerY + 0.5)
       ctx.restore()
+      drawGroupBands(ctx, header, tokens)
       continue
     }
 
@@ -531,6 +575,13 @@ function drawSheetHeaders(
       },
       { label: 'Collapse', hit: { kind: 'sheet-toggle' } },
     ]
+
+    if (scene.editableHeaders) {
+      // Home tables keep their type editor and a shortcut to the saved sheet.
+      actions.length = 0
+      actions.push({ label: 'Open Table', hit: { kind: 'sheet-toggle' } })
+      hits?.addWorld({ kind: 'edit-entity-type', entityType: header.entityType, rect: topBarRect })
+    }
 
     let rightCursor = topBarRect.x + topBarRect.width - 6
     const btnH = 22
@@ -675,36 +726,7 @@ function drawSheetHeaders(
       ctx.restore()
     }
 
-    // Group By Bands (`NEGOTIATION · 3 · $1,035,000`)
-    if (header.bands && header.bands.length > 0) {
-      ctx.save()
-      ctx.font = `600 10px ${tokens.fontFamily}`
-      ctx.textBaseline = 'middle'
-      ctx.textAlign = 'left'
-      for (const band of header.bands) {
-        const bandHeaderRect: Rect = {
-          x: band.rect.x,
-          y: band.rect.y,
-          width: band.rect.width,
-          height: 30,
-        }
-        drawCrispRect(ctx, bandHeaderRect, {
-          fill: tokens.hover,
-          stroke: tokens.border,
-          lineWidth: 1,
-        })
-        const bandText = `${band.label.toUpperCase()} · ${band.count}${
-          band.aggregateText ? ` · ${band.aggregateText}` : ''
-        }`
-        ctx.fillStyle = tokens.foreground
-        ctx.fillText(
-          truncateText(ctx, bandText, bandHeaderRect.width - 16),
-          bandHeaderRect.x + 10,
-          bandHeaderRect.y + bandHeaderRect.height / 2 + 0.5,
-        )
-      }
-      ctx.restore()
-    }
+    drawGroupBands(ctx, header, tokens)
 
     // Sticky Bottom Footer Aggregation Rail
     if (header.footerRect) {

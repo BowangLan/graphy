@@ -111,7 +111,14 @@ export function useLayoutShift({
 
   /** Commits the current arranged preview positions by closing the preview session. */
   const applyArrangePreview = useCallback(() => {
-    useExploreStore.getState().setArrangePreview(null)
+    const explore = useExploreStore.getState()
+    const layout = explore.arrangePreview?.layout
+    if (layout) {
+      explore.updateActiveViewSpec((spec) =>
+        spec.kind === 'graph' ? { ...spec, layout } : spec,
+      )
+    }
+    explore.setArrangePreview(null)
   }, [])
 
   /** Reverts an active arrange preview back to its captured positions, selection, and camera. */

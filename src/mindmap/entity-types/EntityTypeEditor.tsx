@@ -1,3 +1,5 @@
+import { GraphColumnControls } from './GraphColumnControls'
+import { GroupingSelect } from './GroupingSelect'
 import { Button } from '../../components/ui/button'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
@@ -27,6 +29,15 @@ export function EntityTypeEditor({ entity, onRemoved }: Props) {
         appearance={entity}
         onChange={(change) => run(ops.updateEntityType(type, change))}
       />
+
+      <GroupingSelect
+        entity={entity}
+        value={entity.defaultGroupBy}
+        onChange={(key) =>
+          run(ops.updateEntityType(type, { defaultGroupBy: key ?? null }))
+        }
+      />
+      <GraphColumnControls entity={entity} />
 
       <div className="flex justify-end border-t border-border pt-2.5">
         <Button

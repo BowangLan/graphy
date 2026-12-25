@@ -60,7 +60,7 @@ describe('createHitRegistry', () => {
 it('opens type editing only on graph headers and preserves the sheet button', () => {
   const hits = createHitRegistry()
   const ctx = {
-    save() {}, restore() {}, strokeRect() {}, beginPath() {}, moveTo() {},
+    save() {}, restore() {}, fillRect() {}, setLineDash() {}, strokeRect() {}, beginPath() {}, moveTo() {},
     lineTo() {}, stroke() {}, fillText() {}, measureText: () => ({ width: 20 }),
   } as unknown as CanvasRenderingContext2D
   const entityType = 'entity:person'
@@ -104,6 +104,23 @@ it('opens type editing only on graph headers and preserves the sheet button', ()
       }
       expect(hits.findWorldAt({ x: 221, y: 21 })?.kind).toBe('sheet-toggle')
     }
+    drawWorldUnderlay(
+      ctx,
+      {
+        editableHeaders: true,
+        sheetHeaders: [{
+          ...header,
+          isUnfolded: true,
+          columns: [{ key: '__label', label: 'Name', x: 0, width: 232 }],
+        }],
+        document: { nodes: [], edges: [] },
+      },
+      (item) => item,
+      hits,
+    )
+    expect(hits.findWorldAt({ x: 10, y: -16 })?.kind).toBe('edit-entity-type')
+    expect(hits.findWorldAt({ x: 215, y: -16 })?.kind).toBe('sheet-toggle')
+    expect(hits.findWorldAt({ x: 10, y: 21 })?.kind).toBe('sheet-sort')
   } finally {
     vi.unstubAllGlobals()
   }

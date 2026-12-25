@@ -170,7 +170,9 @@ export const ViewsBar = memo(function ViewsBar({
       name: resolvedName,
       spec: {
         kind: 'sheet',
-        config: { ...createDefaultSheetConfig(effectiveTableType) },
+        config: createDefaultSheetConfig(effectiveTableType, {
+          groupBy: entityTypes.find((entry) => entry.type === effectiveTableType)?.defaultGroupBy ?? null,
+        }),
       },
       pinned: true,
     })

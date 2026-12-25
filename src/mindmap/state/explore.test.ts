@@ -10,6 +10,7 @@ import {
   GRAPH_VIEW_ID,
   hasActiveViewFilter,
   isInspectionMode,
+  updateGraphColumn,
   useExploreStore,
   viewSpecToExploreMode,
   type RibbonExploreMode,
@@ -185,6 +186,24 @@ describe('saved views & Graph invariant', () => {
     expect(useExploreStore.getState().views.some((v) => v.id === copyId)).toBe(
       false,
     )
+  })
+
+  test('Graph visibility and column choices survive switching to a saved table', () => {
+    const store = useExploreStore.getState()
+    const type = 'entity:service'
+    store.updateActiveViewSpec((spec) => updateGraphColumn(spec, type, { view: 'grid' }))
+    store.updateActiveViewSpec((spec) => updateGraphColumn(spec, type, { groupBy: null }))
+    store.toggleHiddenType(type)
+    store.openOrSelectSheetView(type, 'Service', 'owner')
+    expect(useExploreStore.getState().hiddenTypes.has(type)).toBe(false)
+    expect(useExploreStore.getState().activeMode).toMatchObject({ groupBy: 'owner' })
+    store.selectView(GRAPH_VIEW_ID)
+    expect(useExploreStore.getState().hiddenTypes.has(type)).toBe(true)
+    expect(getActiveView(useExploreStore.getState()).spec).toMatchObject({
+      columns: { [type]: { view: 'grid', groupBy: null } },
+    })
+    store.openOrSelectSheetView(type, 'Service', 'status')
+    expect(useExploreStore.getState().activeMode).toMatchObject({ groupBy: 'owner' })
   })
 
   test('openOrSelectSheetView creates once and re-pins existing sheet view', () => {

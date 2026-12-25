@@ -106,11 +106,7 @@ export const NodeView = memo(function NodeView({
 
   // Narrow explore store slices so unrelated mode updates never re-render this node.
   const isUnfolded = useExploreStore((state) => state.unfoldedNodeId === id)
-  const isSheetRow = useExploreStore(
-    (state) =>
-      state.activeMode?.kind === 'sheet' &&
-      state.activeMode.entityType === type,
-  )
+  const isSheetRow = sheetColumns !== undefined
   const isCompareCard = useExploreStore(
     (state) =>
       state.activeMode?.kind === 'compare' &&

@@ -327,10 +327,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const renderNode = useCallback(
     ({ id, type, data, appearance }: MindMapNode) => {
       const isProxy = isProxyNodeId(id)
-      const sheetCols =
-        !isProxy && explore.sheetEntityType === type
-          ? explore.sheetColumns
-          : undefined
+      const sheetCols = isProxy ? undefined : explore.sheetColumns.get(type)
       const cmpKeys =
         !isProxy && explore.compareNodeIds?.includes(id)
           ? explore.compareKeys
@@ -366,7 +363,6 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       handleDismissProxy,
       handleJumpToNode,
       explore.handleRowAnchorsChange,
-      explore.sheetEntityType,
       explore.sheetColumns,
       explore.compareNodeIds,
       explore.compareKeys,

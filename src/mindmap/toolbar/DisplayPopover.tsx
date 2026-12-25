@@ -22,6 +22,7 @@ import {
   getDotPropertyOptions,
   getEntityTypeLabel,
 } from '../explore/explore-helpers'
+import { GraphColumnControls } from '../entity-types/GraphColumnControls'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import {
   getActiveView,
@@ -118,6 +119,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
 
   const views = useExploreStore((state) => state.views)
   const activeViewId = useExploreStore((state) => state.activeViewId)
+  const toggleHiddenType = useExploreStore((state) => state.toggleHiddenType)
   const curtainMode = useExploreStore((state) => state.curtainMode)
   const setCurtainMode = useExploreStore((state) => state.setCurtainMode)
   const edgeLabelMode = useExploreStore((state) => state.edgeLabelMode)
@@ -319,6 +321,42 @@ export const DisplayPopover = memo(function DisplayPopover() {
           <span className="text-xs font-medium tracking-wide text-muted uppercase">
             This View
           </span>
+
+          {spec.kind === 'graph' && entityTypes.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="font-medium">Entity Types</span>
+              {entityTypes.map((entity) => {
+                const column = spec.columns?.[entity.type]
+                const group = column?.groupBy === undefined ? entity.defaultGroupBy : column.groupBy
+                const view = column?.view ?? 'list'
+                return (
+                  <div key={entity.type} className="flex items-center justify-between gap-2">
+                    <Switch
+                      className="min-w-0"
+                      label={<span className="truncate">{entity.label}</span>}
+                      checked={!activeView.filter.hiddenTypes.has(entity.type)}
+                      onCheckedChange={() => toggleHiddenType(entity.type)}
+                    />
+                    <Popover>
+                      <PopoverTrigger
+                        render={<Button variant="ghost" size="small" />}
+                        aria-label={`Configure ${entity.label} View`}
+                        className="max-w-36"
+                      >
+                        <span className="truncate">
+                          {{ list: 'List', table: 'Table', grid: 'Grid' }[view]}
+                          {group && ` · ${group}`}
+                        </span>
+                      </PopoverTrigger>
+                      <PopoverContent side="left" align="start" title={entity.label}>
+                        <GraphColumnControls entity={entity} />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                )
+              })}
+            </div>
+          )}
 
           {spec.kind === 'sheet' && (
             <div className="flex flex-col gap-2.5">

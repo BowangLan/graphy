@@ -228,6 +228,7 @@ export function useMindMapKeyboard({
           explore.openOrSelectSheetView(
             selectedNode.type,
             getEntityTypeLabel(document, selectedNode.type),
+            document.entityTypes?.find((entry) => entry.type === selectedNode.type)?.defaultGroupBy,
           )
         } else {
           explore.selectView(GRAPH_VIEW_ID)
@@ -239,6 +240,7 @@ export function useMindMapKeyboard({
         explore.openOrSelectSheetView(
           selectedNode.type,
           getEntityTypeLabel(document, selectedNode.type),
+          document.entityTypes?.find((entry) => entry.type === selectedNode.type)?.defaultGroupBy,
         )
         event.preventDefault()
         return

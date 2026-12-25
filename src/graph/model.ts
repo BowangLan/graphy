@@ -83,6 +83,7 @@ export type NodeAppearance = {
 
 /** Schema definition for a dynamic entity type in a graph document. */
 export type EntityTypeConfig = {
+  defaultGroupBy?: string | null
   type: EntityNodeType
   label: string
   icon: IconName
