@@ -1,0 +1,56 @@
+# Style guide
+
+Vercel-like: deep dark, subtle and muted, medium spacing, square corners. The content on the canvas should stand out more than the UI around it.
+
+Tokens are defined in [`src/index.css`](../src/index.css). Use them instead of raw hex values or Tailwind's default palette.
+
+## Color
+
+Dark only. There is no light theme.
+
+| Token           | Value     | Use                                         |
+| --------------- | --------- | ------------------------------------------- |
+| `background`    | `#000000` | Page and canvas                             |
+| `surface`       | `#0a0a0a` | Panels, toolbars, cards                     |
+| `hover`         | `#1a1a1a` | Hovered or selected controls                |
+| `border`        | `#242424` | Default borders and dividers                |
+| `border-strong` | `#454545` | Borders that need emphasis, such as inputs  |
+| `grid`          | `#2a2a2a` | Canvas dot grid                             |
+| `foreground`    | `#ededed` | Primary text, active controls, focus rings  |
+| `muted`         | `#a1a1a1` | Secondary text and idle controls            |
+
+- Use them as utilities: `bg-surface`, `border-border`, `text-muted`.
+- Stay monochrome. Use color only when it carries meaning, such as an error or a data series.
+- The primary action is inverted: `bg-foreground text-background`. Use at most one per view.
+
+## Shape and depth
+
+- Border radius is 0 everywhere. The `rounded-sm` to `rounded-4xl` utilities are removed; don't use `rounded-full` or arbitrary radii.
+- Separate things with 1px borders and small surface changes. No shadows, gradients, or glows.
+
+## Type
+
+- Geist for everything.
+- `text-sm` for UI, `text-base` for reading, `text-2xl` for page titles.
+- Weight 400 by default, 500 for labels, 600 for headings.
+- Create hierarchy with `text-muted` before reaching for size or weight.
+- Add `tabular-nums` to numbers that change.
+
+## Spacing
+
+Medium density, on Tailwind's 4px scale.
+
+| Where                         | Spacing                 |
+| ----------------------------- | ----------------------- |
+| Between related items         | 8px (`gap-2`)           |
+| Between groups                | 16px (`gap-4`)          |
+| Panel and card padding        | 16px (`p-4`)            |
+| Between sections, screen edge | 24px (`gap-6`, `p-6`)   |
+| Control height                | 40px (`h-10`)           |
+
+## Interaction
+
+- Idle controls are `text-muted`; on hover they become `bg-hover text-foreground`.
+- Limit motion to color transitions at Tailwind's default duration (`transition-colors`).
+- Focus rings are set globally. Don't remove them.
+- Give icon-only buttons an `aria-label`.

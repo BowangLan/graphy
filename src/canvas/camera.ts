@@ -1,0 +1,29 @@
+export type Point = { x: number; y: number }
+
+/** Maps world to screen (CSS px): screen = world * zoom + (x, y). */
+export type Camera = { x: number; y: number; zoom: number }
+
+export const MIN_ZOOM = 0.1
+export const MAX_ZOOM = 8
+
+export function screenToWorld(camera: Camera, point: Point): Point {
+  return {
+    x: (point.x - camera.x) / camera.zoom,
+    y: (point.y - camera.y) / camera.zoom,
+  }
+}
+
+export function panBy(camera: Camera, dx: number, dy: number): Camera {
+  return { ...camera, x: camera.x + dx, y: camera.y + dy }
+}
+
+/** Zooms while keeping the world point under `anchor` fixed on screen. */
+export function zoomTo(camera: Camera, zoom: number, anchor: Point): Camera {
+  const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
+  const world = screenToWorld(camera, anchor)
+  return {
+    x: anchor.x - world.x * next,
+    y: anchor.y - world.y * next,
+    zoom: next,
+  }
+}
