@@ -7,6 +7,10 @@ Read the relevant docs before making changes:
 - [Extending the mind map](docs/extending.md): adding operations, node types, edge types, settings, presets, and icons
 - [Features](docs/features.md): product behavior and requirements
 
+## Tooling
+
+Always use `bun` for installing dependencies and running scripts (`bun install`, `bun dev`, `bun run build`, `bun run test`, `bun run lint`, `bunx`).
+
 ## UI anti-patterns to avoid
 
 Follow [docs/style-guide.md](docs/style-guide.md) for all UI work. In particular:
