@@ -7,6 +7,9 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
+import { Button } from '../components/ui/button'
+import { MinusIcon, PlusIcon } from '../components/ui/icons'
+import { Tooltip } from '../components/ui/tooltip'
 import {
   panBy,
   screenToWorld,
@@ -38,10 +41,24 @@ const ZOOM_STEP = 1.25
 const ARROW_PAN = 64
 const GRID_SIZE = 24
 const MIN_GRID_SPACING = 16
-const INTERACTIVE =
-  'a, button, input, select, textarea, [contenteditable]:not([contenteditable="false"])'
+/** Targets that handle their own pointer and keyboard input. */
+const INTERACTIVE = [
+  'a',
+  'button',
+  'input',
+  'label',
+  'select',
+  'textarea',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[role="checkbox"]',
+  '[role="radio"]',
+  '[role="switch"]',
+  '[role="tab"]',
+  '[data-canvas-interactive]',
+].join()
 
 export function InfiniteCanvas({ items, onItemMove }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const elementsRef = useRef(new Map<string, HTMLElement>())
   const itemsRef = useRef(items)
@@ -207,6 +224,15 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Leave keys pressed in dialogs, menus and other overlays alone.
+      const target = event.target as Node
+      if (
+        event.defaultPrevented ||
+        (target !== document.body && !containerRef.current?.contains(target))
+      ) {
+        return
+      }
+
       if (event.ctrlKey || event.metaKey) {
         if (event.key === '=' || event.key === '+') {
           zoomFromCenter((z) => z * ZOOM_STEP)
@@ -260,6 +286,8 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     const forcePan = event.button === 1 || spaceRef.current
     if (event.button !== 0 && event.button !== 1) return
+    // React also bubbles events here from popups that items render in portals.
+    if (!event.currentTarget.contains(event.target as Node)) return
     // Leave controls inside items usable.
     if (!forcePan && isInteractive(event.target)) return
     if (event.button === 1) event.preventDefault() // No autoscroll
@@ -324,7 +352,7 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 overflow-hidden">
+    <div ref={containerRef} className="fixed inset-0 overflow-hidden">
       <canvas
         ref={canvasRef}
         content="drawable"
@@ -362,26 +390,25 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
         </p>
       )}
 
-      <div className="absolute right-6 bottom-6 flex items-center divide-x divide-border border border-border bg-surface text-sm text-muted">
+      <div className="absolute right-6 bottom-6 flex items-center divide-x divide-border border border-border bg-surface">
         <ZoomButton
           label="Zoom out"
           onClick={() => zoomFromCenter((z) => z / ZOOM_STEP)}
         >
-          −
+          <MinusIcon />
         </ZoomButton>
         <ZoomButton
           label="Reset zoom to 100%"
+          className="w-16 font-normal tabular-nums"
           onClick={() => zoomFromCenter(() => 1)}
         >
-          <span className="inline-block w-12 tabular-nums">
-            {Math.round(zoom * 100)}%
-          </span>
+          {Math.round(zoom * 100)}%
         </ZoomButton>
         <ZoomButton
           label="Zoom in"
           onClick={() => zoomFromCenter((z) => z * ZOOM_STEP)}
         >
-          +
+          <PlusIcon />
         </ZoomButton>
       </div>
     </div>
@@ -390,25 +417,29 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
 
 function ZoomButton({
   label,
+  className,
   onClick,
   children,
 }: {
   label: string
+  className?: string
   onClick: () => void
   children: ReactNode
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      // Keep mouse clicks from taking focus, so Space and arrows still pan.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-      className="h-10 min-w-10 px-2 transition-colors hover:bg-hover hover:text-foreground"
-    >
-      {children}
-    </button>
+    <Tooltip label={label}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={label}
+        className={className}
+        // Keep mouse clicks from taking focus, so Space and arrows still pan.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    </Tooltip>
   )
 }
 

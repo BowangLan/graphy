@@ -18,6 +18,7 @@ Dark only. There is no light theme.
 | `grid`          | `#2a2a2a` | Canvas dot grid                             |
 | `foreground`    | `#ededed` | Primary text, active controls, focus rings  |
 | `muted`         | `#a1a1a1` | Secondary text and idle controls            |
+| `danger`        | `#ff6166` | Errors and destructive actions              |
 
 - Use them as utilities: `bg-surface`, `border-border`, `text-muted`.
 - Stay monochrome. Use color only when it carries meaning, such as an error or a data series.
@@ -51,6 +52,15 @@ Medium density, on Tailwind's 4px scale.
 ## Interaction
 
 - Idle controls are `text-muted`; on hover they become `bg-hover text-foreground`.
-- Limit motion to color transitions at Tailwind's default duration (`transition-colors`).
-- Focus rings are set globally. Don't remove them.
+- Keep motion short: color changes use `transition-colors`, popups fade in 150ms, and sheets slide in 200ms. Turn movement off with `motion-reduce`.
+- Focus rings are set globally, inset by 2px. Use `focus-visible:outline-offset-2` on light fills, where an inset ring wouldn't show.
 - Give icon-only buttons an `aria-label`.
+
+## Components
+
+Shared components are in [`src/components/ui`](../src/components/ui), built on [Base UI](https://base-ui.com). Run the app and open `/components` to see them all. Use these before writing new ones.
+
+- Controls: Button, Input, Textarea, Select, Checkbox, RadioGroup, Switch, Slider. Wrap inputs and selects in a Field for a label, description, or error.
+- Layout and overlays: Dialog, Sheet, Popover, Menu, Tooltip, Tabs, Card, Separator.
+- Triggers take a Button through `render`: `<DialogTrigger render={<Button />}>Open</DialogTrigger>`.
+- On the canvas, dragging a control inside an item won't move the item. For a custom control, add `data-canvas-interactive`.

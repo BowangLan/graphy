@@ -13,6 +13,7 @@
   --color-grid: #2a2a2a;
   --color-foreground: #ededed;
   --color-muted: #a1a1a1;
+  --color-danger: #ff6166;
 
   /* Square corners everywhere: removes the rounded-sm…4xl utilities. */
   --radius-*: initial;
