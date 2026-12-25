@@ -16,6 +16,7 @@ import {
   findFreePosition,
   findInDirection,
   getAnchor,
+  intersects,
   levelOut,
   nearestPort,
   placeByPort,
@@ -23,7 +24,14 @@ import {
 } from './geometry'
 import { createNode, getNodeSpec } from './node-types'
 import { NodeView, PORT_GUTTER } from './NodeView'
-import { createEdge, getParentEdge, reducer, type MindMapState } from './state'
+import {
+  createEdge,
+  getParentEdge,
+  getSelectedNodeIds,
+  reducer,
+  selectNodes,
+  type MindMapState,
+} from './state'
 import type {
   EdgeEnd,
   MindMapDocument,
@@ -49,10 +57,10 @@ const ARROWS: Record<string, Point> = {
 const hitTestContext = document.createElement('canvas').getContext('2d')!
 
 function createInitialState(document: MindMapDocument): MindMapState {
-  const first = document.nodes[0]
+  const [first] = document.nodes
   return {
     document,
-    selection: first ? { kind: 'node', id: first.id } : null,
+    selection: first ? selectNodes([first.id]) : null,
     editing: null,
   }
 }
@@ -68,7 +76,10 @@ export function MindMap({
     createInitialState,
   )
   const { document: map, selection, editing } = state
+  const selectedIds = getSelectedNodeIds(selection)
   const canvasRef = useRef<CanvasHandle>(null)
+  /** Nodes that stay selected while dragging a selection box. */
+  const marqueeBaseRef = useRef<readonly string[]>([])
   /** The loose end of an edge being dragged out of a port. */
   const connectionRef = useRef<{ from: EdgeEnd; pointer: Point } | null>(null)
   const cancelConnectionRef = useRef<(() => void) | null>(null)
@@ -149,7 +160,7 @@ export function MindMap({
   }
 
   const selectNode = (node: MindMapNode) => {
-    dispatch({ type: 'select', selection: { kind: 'node', id: node.id } })
+    dispatch({ type: 'select', selection: selectNodes([node.id]) })
     canvasRef.current?.reveal(getRect(node))
   }
 
@@ -198,7 +209,19 @@ export function MindMap({
     const parentEdge = getParentEdge(map, node.id)
     const from = parentEdge && getEndAnchor(parentEdge.from)
     const to = parentEdge && getEndAnchor(parentEdge.to)
-    if (!from || !to) return
+    if (!from || !to) {
+      // The sibling of a root is another root.
+      const { size } = getNodeSpec(DEFAULT_NODE_TYPE)
+      const position = findFreePosition(
+        { x: node.x, y: node.y, ...size },
+        map.nodes.map(getRect),
+        { x: 1, y: 0 },
+      )
+      const root = createNode(DEFAULT_NODE_TYPE, position)
+      dispatch({ type: 'add-node', node: root })
+      canvasRef.current?.reveal(getRect(root))
+      return
+    }
     // Starts on top of this node, then slides to the next free spot.
     addConnectedNode(parentEdge.from, from.direction, to.point, true)
   }
@@ -220,7 +243,7 @@ export function MindMap({
       Math.hypot(e.clientX - clientX, e.clientY - clientY) < CLICK_DISTANCE
 
     handle.setPointerCapture(pointerId)
-    dispatch({ type: 'select', selection: { kind: 'node', id: node.id } })
+    dispatch({ type: 'select', selection: selectNodes([node.id]) })
 
     const listeners = new AbortController()
     const { signal } = listeners
@@ -280,6 +303,15 @@ export function MindMap({
       event.preventDefault()
       return
     }
+    if (event.ctrlKey || event.metaKey) {
+      if (event.key.toLowerCase() !== 'a' || event.shiftKey) return
+      dispatch({
+        type: 'select',
+        selection: selectNodes(map.nodes.map(({ id }) => id)),
+      })
+      event.preventDefault()
+      return
+    }
     if (!selection) return
 
     if (event.key === 'Escape') {
@@ -293,22 +325,16 @@ export function MindMap({
       return
     }
 
-    const node =
-      selection.kind === 'node' &&
-      map.nodes.find((candidate) => candidate.id === selection.id)
+    // With several nodes selected, arrows continue from the latest one.
+    const node = map.nodes.find(({ id }) => id === selectedIds.at(-1))
     if (!node) return
+    // Adding applies to one node, and once per key press.
+    const canAdd = selectedIds.length === 1 && !event.repeat
 
     if (event.key === 'Tab' && !event.shiftKey) {
-      if (!event.repeat) addChild(node)
-    } else if (event.key === 'Enter') {
-      if (event.repeat) {
-        // Holding the key shouldn't keep adding nodes.
-      } else if (event.shiftKey) {
-        addSibling(node)
-      } else {
-        dispatch({ type: 'edit', id: node.id })
-        canvasRef.current?.reveal(getRect(node))
-      }
+      if (canAdd) addChild(node)
+    } else if (event.key === 'Enter' && !event.shiftKey) {
+      if (canAdd) addSibling(node)
     } else if (ARROWS[event.key]) {
       const next = findInDirection(
         getRect(node),
@@ -323,6 +349,13 @@ export function MindMap({
       return
     }
     event.preventDefault()
+  }
+
+  const onSpaceTap = () => {
+    const node = map.nodes.find(({ id }) => id === selectedIds[0])
+    if (!node || selectedIds.length !== 1) return
+    dispatch({ type: 'edit', id: node.id })
+    canvasRef.current?.reveal(getRect(node))
   }
 
   const onDoubleClick = (nodeId: string | null, point: Point) => {
@@ -346,7 +379,8 @@ export function MindMap({
     content: (
       <NodeView
         node={node}
-        isSelected={selection?.kind === 'node' && selection.id === node.id}
+        isSelected={selectedIds.includes(node.id)}
+        isActive={selectedIds.length === 1 && selectedIds[0] === node.id}
         isEditing={editing?.id === node.id}
         isDropTarget={dropTargetId === node.id}
         onChange={(data) => dispatch({ type: 'set-data', id: node.id, data })}
@@ -370,10 +404,37 @@ export function MindMap({
         onItemMove={(id, x, y) =>
           dispatch({ type: 'move-node', id, x: x + PORT_GUTTER, y })
         }
-        onItemPress={(id) =>
-          dispatch({ type: 'select', selection: { kind: 'node', id } })
-        }
-        onBackgroundClick={(point) => {
+        onItemPress={(id, additive) => {
+          if (additive) {
+            dispatch({ type: 'toggle-node', id })
+          } else if (!selectedIds.includes(id)) {
+            dispatch({ type: 'select', selection: selectNodes([id]) })
+          }
+        }}
+        onItemClick={(id, additive) => {
+          // Pressing a selected node keeps the group, in case it's dragged.
+          if (!additive) {
+            dispatch({ type: 'select', selection: selectNodes([id]) })
+          }
+        }}
+        onMarqueeStart={(additive) => {
+          marqueeBaseRef.current = additive ? selectedIds : []
+        }}
+        onMarqueeChange={(rect) => {
+          const base = marqueeBaseRef.current
+          const hits = map.nodes
+            .filter(
+              (node) =>
+                !base.includes(node.id) && intersects(rect, getRect(node)),
+            )
+            .map(({ id }) => id)
+          dispatch({
+            type: 'select',
+            selection: selectNodes([...base, ...hits]),
+          })
+        }}
+        onBackgroundClick={(point, additive) => {
+          if (additive) return
           const edge = findEdgeAt(point)
           dispatch({
             type: 'select',
@@ -382,6 +443,7 @@ export function MindMap({
         }}
         onDoubleClick={onDoubleClick}
         onKeyDown={onKeyDown}
+        onSpaceTap={onSpaceTap}
         drawUnderlay={drawEdges}
       />
       {map.nodes.length === 0 && (

@@ -52,4 +52,8 @@ export type MindMapDocument = {
   edges: MindMapEdge[]
 }
 
-export type Selection = { kind: 'node' | 'edge'; id: string } | null
+/** One edge, or any number of nodes in the order they were selected. */
+export type Selection =
+  | { kind: 'nodes'; ids: readonly string[] }
+  | { kind: 'edge'; id: string }
+  | null

@@ -10,17 +10,19 @@ import type {
 export type MindMapState = {
   document: MindMapDocument
   selection: Selection
-  /** Always the selected node when set. Keeps its data from before the edit. */
+  /** Always the only selected node when set. Keeps its data from before the edit. */
   editing: { id: string; original: NodeData } | null
 }
 
 export type MindMapAction =
   /** Adds a node, optionally under a parent, and starts editing it. */
   | { type: 'add-node'; node: MindMapNode; edge?: MindMapEdge }
+  /** Moves the rest of the selection along if the node is part of it. */
   | { type: 'move-node'; id: string; x: number; y: number }
   | { type: 'set-data'; id: string; data: NodeData }
   | { type: 'connect'; edge: MindMapEdge }
   | { type: 'select'; selection: Selection }
+  | { type: 'toggle-node'; id: string }
   | { type: 'edit'; id: string }
   | { type: 'stop-editing'; id: string; revert?: boolean }
   | { type: 'delete-selection' }
@@ -32,6 +34,14 @@ export function createEdge(from: EdgeEnd, to: EdgeEnd): MindMapEdge {
 /** The edge from a node's parent. If it has several, the oldest wins. */
 export function getParentEdge({ edges }: MindMapDocument, nodeId: string) {
   return edges.find((edge) => edge.to.nodeId === nodeId)
+}
+
+export function selectNodes(ids: readonly string[]): Selection {
+  return ids.length ? { kind: 'nodes', ids } : null
+}
+
+export function getSelectedNodeIds(selection: Selection): readonly string[] {
+  return selection?.kind === 'nodes' ? selection.ids : []
 }
 
 function setData(
@@ -64,22 +74,31 @@ export function reducer(
           nodes: [...nodes, action.node],
           edges: action.edge ? [...edges, action.edge] : edges,
         },
-        selection: { kind: 'node', id: action.node.id },
+        selection: selectNodes([action.node.id]),
         editing: { id: action.node.id, original: action.node.data },
       }
 
-    case 'move-node':
+    case 'move-node': {
+      const dragged = nodes.find(({ id }) => id === action.id)
+      if (!dragged) return state
+      const dx = action.x - dragged.x
+      const dy = action.y - dragged.y
+      const selected = getSelectedNodeIds(selection)
+      const moving = new Set(
+        selected.includes(dragged.id) ? selected : [dragged.id],
+      )
       return {
         ...state,
         document: {
           ...document,
           nodes: nodes.map((node) =>
-            node.id === action.id
-              ? { ...node, x: action.x, y: action.y }
+            moving.has(node.id)
+              ? { ...node, x: node.x + dx, y: node.y + dy }
               : node,
           ),
         },
       }
+    }
 
     case 'set-data':
       return { ...state, document: setData(document, action.id, action.data) }
@@ -101,12 +120,25 @@ export function reducer(
     case 'select':
       return { ...state, selection: action.selection, editing: null }
 
+    case 'toggle-node': {
+      const ids = getSelectedNodeIds(selection)
+      return {
+        ...state,
+        selection: selectNodes(
+          ids.includes(action.id)
+            ? ids.filter((id) => id !== action.id)
+            : [...ids, action.id],
+        ),
+        editing: null,
+      }
+    }
+
     case 'edit': {
       const node = nodes.find(({ id }) => id === action.id)
       if (!node || state.editing?.id === node.id) return state
       return {
         ...state,
-        selection: { kind: 'node', id: node.id },
+        selection: selectNodes([node.id]),
         editing: { id: node.id, original: node.data },
       }
     }
@@ -123,23 +155,29 @@ export function reducer(
 
     case 'delete-selection': {
       if (!selection) return state
-      const { id } = selection
       if (selection.kind === 'edge') {
         return {
-          document: { nodes, edges: edges.filter((edge) => edge.id !== id) },
+          document: {
+            nodes,
+            edges: edges.filter((edge) => edge.id !== selection.id),
+          },
           selection: null,
           editing: null,
         }
       }
-      const parentId = getParentEdge(document, id)?.from.nodeId
+      const { ids } = selection
+      const removed = new Set(ids)
+      const parentId =
+        ids.length === 1 && getParentEdge(document, ids[0])?.from.nodeId
       return {
         document: {
-          nodes: nodes.filter((node) => node.id !== id),
+          nodes: nodes.filter((node) => !removed.has(node.id)),
           edges: edges.filter(
-            (edge) => edge.from.nodeId !== id && edge.to.nodeId !== id,
+            (edge) =>
+              !removed.has(edge.from.nodeId) && !removed.has(edge.to.nodeId),
           ),
         },
-        selection: parentId ? { kind: 'node', id: parentId } : null,
+        selection: parentId ? selectNodes([parentId]) : null,
         editing: null,
       }
     }

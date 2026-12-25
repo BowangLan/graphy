@@ -44,27 +44,38 @@ type Props = {
   ref?: Ref<CanvasHandle>
   items: CanvasItem[]
   onItemMove: (id: string, x: number, y: number) => void
-  onItemPress?: (id: string) => void
-  /** Points are in world coordinates. */
-  onBackgroundClick?: (point: Point) => void
+  /** `additive` means Shift, Ctrl or Cmd is held, to extend a selection. */
+  onItemPress?: (id: string, additive: boolean) => void
+  /** A press released without dragging. */
+  onItemClick?: (id: string, additive: boolean) => void
+  /** Points and rects are in world coordinates. */
+  onBackgroundClick?: (point: Point, additive: boolean) => void
+  /** Dragging the background draws a selection box. */
+  onMarqueeStart?: (additive: boolean) => void
+  onMarqueeChange?: (rect: Rect) => void
   onDoubleClick?: (itemId: string | null, point: Point) => void
   /**
-   * Plain keys not aimed at a control or overlay. Call preventDefault to stop
-   * the canvas from handling the key too.
+   * Keys not aimed at a control or overlay, except zoom shortcuts. Call
+   * preventDefault to stop the canvas from handling the key too.
    */
   onKeyDown?: (event: KeyboardEvent) => void
+  /** Space pressed and released without dragging, which would pan. */
+  onSpaceTap?: () => void
   /** Draws between the grid and the items, in world coordinates. */
   drawUnderlay?: (ctx: CanvasRenderingContext2D) => void
 }
 
 type Drag = {
-  /** Null pans. `grab` is the pointer's world offset from the item's origin. */
-  item: { id: string; grab: Point } | null
   start: Point
   /** False until the pointer passes DRAG_THRESHOLD, so clicks don't nudge. */
   moved: boolean
-  forcePan: boolean
-}
+} & (
+  | { mode: 'pan' }
+  /** `grab` is the pointer's world offset from the item's origin. */
+  | { mode: 'item'; id: string; grab: Point }
+  /** `origin` is in world coordinates, so it holds still while scrolling. */
+  | { mode: 'marquee'; origin: Point }
+)
 
 const DRAG_THRESHOLD = 3
 const REVEAL_MARGIN = 48
@@ -93,9 +104,13 @@ export function InfiniteCanvas({
   items,
   onItemMove,
   onItemPress,
+  onItemClick,
   onBackgroundClick,
+  onMarqueeStart,
+  onMarqueeChange,
   onDoubleClick,
   onKeyDown: onKeyDownProp,
+  onSpaceTap,
   drawUnderlay,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -104,6 +119,7 @@ export function InfiniteCanvas({
   const itemsRef = useRef(items)
   const drawUnderlayRef = useRef(drawUnderlay)
   const onKeyDownRef = useRef(onKeyDownProp)
+  const onSpaceTapRef = useRef(onSpaceTap)
   // The camera lives in a ref so panning doesn't re-render React.
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
   const sizeRef = useRef({ width: 0, height: 0 })
@@ -113,6 +129,7 @@ export function InfiniteCanvas({
   /** Item under the last press; null is the background, undefined a pan. */
   const pressRef = useRef<string | null | undefined>(undefined)
   const spaceRef = useRef(false)
+  const isSpaceTapRef = useRef(false)
   const [zoom, setZoom] = useState(1)
 
   const draw = useCallback(() => {
@@ -146,8 +163,8 @@ export function InfiniteCanvas({
     drawUnderlayRef.current?.(ctx)
     ctx.restore()
 
-    if (!supportsHtmlInCanvas) return
     for (const { id, x, y } of itemsRef.current) {
+      if (!supportsHtmlInCanvas) break
       const element = elementsRef.current.get(id)
       if (!element?.offsetWidth || !element.offsetHeight) continue
       // The browser also applies this transform to hit testing, so events
@@ -159,6 +176,22 @@ export function InfiniteCanvas({
         element.offsetWidth,
         element.offsetHeight,
       )
+    }
+
+    const drag = dragRef.current
+    const [pointer] = pointersRef.current.values()
+    if (drag?.mode === 'marquee' && drag.moved && pointer) {
+      const box = rectBetween(drag.origin, screenToWorld(camera, pointer))
+      const color = getComputedStyle(canvas).getPropertyValue(
+        '--color-foreground',
+      )
+      ctx.fillStyle = color
+      ctx.strokeStyle = color
+      ctx.lineWidth = 1 / camera.zoom
+      ctx.globalAlpha = 0.06
+      ctx.fillRect(box.x, box.y, box.width, box.height)
+      ctx.globalAlpha = 0.5
+      ctx.strokeRect(box.x, box.y, box.width, box.height)
     }
   }, [])
 
@@ -198,11 +231,13 @@ export function InfiniteCanvas({
   const updateCursor = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    canvas.style.cursor = dragRef.current?.moved
-      ? 'grabbing'
-      : spaceRef.current
-        ? 'grab'
-        : ''
+    const drag = dragRef.current
+    canvas.style.cursor =
+      drag?.moved && drag.mode !== 'marquee'
+        ? 'grabbing'
+        : spaceRef.current
+          ? 'grab'
+          : ''
   }, [])
 
   useImperativeHandle(
@@ -252,7 +287,8 @@ export function InfiniteCanvas({
 
   useLayoutEffect(() => {
     onKeyDownRef.current = onKeyDownProp
-  }, [onKeyDownProp])
+    onSpaceTapRef.current = onSpaceTap
+  }, [onKeyDownProp, onSpaceTap])
 
   useLayoutEffect(() => {
     itemsRef.current = items
@@ -339,6 +375,7 @@ export function InfiniteCanvas({
         } else if (event.key === '0') {
           zoomFromCenter(() => 1)
         } else {
+          if (!isInteractive(event.target)) onKeyDownRef.current?.(event)
           return
         }
         event.preventDefault()
@@ -351,6 +388,7 @@ export function InfiniteCanvas({
 
       const camera = cameraRef.current
       if (event.code === 'Space') {
+        if (!event.repeat) isSpaceTapRef.current = true
         spaceRef.current = true
         updateCursor()
       } else if (event.key === 'ArrowLeft') {
@@ -371,7 +409,10 @@ export function InfiniteCanvas({
       updateCursor()
     }
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === 'Space') releaseSpace()
+      if (event.code !== 'Space') return
+      const isTap = spaceRef.current && isSpaceTapRef.current
+      releaseSpace()
+      if (isTap) onSpaceTapRef.current?.()
     }
 
     window.addEventListener('keydown', onKeyDown)
@@ -386,6 +427,7 @@ export function InfiniteCanvas({
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     const forcePan = event.button === 1 || spaceRef.current
+    isSpaceTapRef.current = false
     if (event.button !== 0 && event.button !== 1) return
     // React also bubbles events here from popups that items render in portals.
     if (!event.currentTarget.contains(event.target as Node)) return
@@ -404,20 +446,26 @@ export function InfiniteCanvas({
     const isFirst = pointersRef.current.size === 1
     pressRef.current = forcePan || !isFirst ? undefined : (item?.id ?? null)
 
-    let grabbed: Drag['item'] = null
-    if (item && !forcePan && isFirst) {
-      const world = screenToWorld(cameraRef.current, point)
-      grabbed = {
+    const world = screenToWorld(cameraRef.current, point)
+    if (forcePan || !isFirst) {
+      dragRef.current = { mode: 'pan', start: point, moved: !isFirst }
+      requestDraw() // Clears the marquee if a second finger ended it.
+    } else if (item) {
+      dragRef.current = {
+        mode: 'item',
         id: item.id,
         grab: { x: world.x - item.x, y: world.y - item.y },
+        start: point,
+        moved: false,
       }
-      onItemPress?.(item.id)
-    }
-    dragRef.current = {
-      item: grabbed,
-      start: point,
-      moved: !isFirst,
-      forcePan,
+      onItemPress?.(item.id, isAdditive(event))
+    } else {
+      dragRef.current = {
+        mode: 'marquee',
+        origin: world,
+        start: point,
+        moved: false,
+      }
     }
     updateCursor()
   }
@@ -434,12 +482,15 @@ export function InfiniteCanvas({
       if (distance(point, drag.start) < DRAG_THRESHOLD) return
       drag.moved = true
       updateCursor()
+      if (drag.mode === 'marquee') onMarqueeStart?.(isAdditive(event))
     }
 
-    if (drag.item) {
-      const { id, grab } = drag.item
+    if (drag.mode === 'item') {
       const world = screenToWorld(camera, point)
-      onItemMove(id, world.x - grab.x, world.y - grab.y)
+      onItemMove(drag.id, world.x - drag.grab.x, world.y - drag.grab.y)
+    } else if (drag.mode === 'marquee') {
+      onMarqueeChange?.(rectBetween(drag.origin, screenToWorld(camera, point)))
+      requestDraw()
     } else if (pointers.size === 2) {
       // Pinch: follow the midpoint, zoom by the change in distance.
       const other = [...pointers].find(([id]) => id !== event.pointerId)![1]
@@ -462,9 +513,11 @@ export function InfiniteCanvas({
 
   const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current
-    if (!pointersRef.current.has(event.pointerId) || !drag) return
-    if (!drag.item && !drag.moved && !drag.forcePan) {
-      onBackgroundClick?.(screenToWorld(cameraRef.current, drag.start))
+    if (!pointersRef.current.has(event.pointerId) || !drag || drag.moved) return
+    if (drag.mode === 'item') {
+      onItemClick?.(drag.id, isAdditive(event))
+    } else if (drag.mode === 'marquee') {
+      onBackgroundClick?.(drag.origin, isAdditive(event))
     }
   }
 
@@ -473,9 +526,10 @@ export function InfiniteCanvas({
     pointersRef.current.delete(event.pointerId)
     const [remaining] = pointersRef.current.values()
     dragRef.current = remaining
-      ? { item: null, start: remaining, moved: true, forcePan: false }
+      ? { mode: 'pan', start: remaining, moved: true }
       : null
     updateCursor()
+    requestDraw()
   }
 
   return (
@@ -611,6 +665,19 @@ function toCanvasPoint(
 ): Point {
   const rect = canvas.getBoundingClientRect()
   return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+}
+
+function isAdditive(event: PointerEvent) {
+  return event.shiftKey || event.ctrlKey || event.metaKey
+}
+
+function rectBetween(a: Point, b: Point): Rect {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(a.x - b.x),
+    height: Math.abs(a.y - b.y),
+  }
 }
 
 /** How far to pan along one axis so a span fits inside the view. */

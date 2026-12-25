@@ -10,17 +10,29 @@ What Graphy does today, grouped by area. Each area lists the requirements it mee
 
 - A new map starts with one selected node, "Central idea".
 - Double-click empty canvas to add an unconnected node.
-- Click a node to select it. One node or edge is selected at a time.
-- Drag a node to move it. Its children stay where they are.
+- Click a node to select it.
+- Drag a node to move it. Its children stay where they are unless they're selected too.
 - Delete a node to remove it and its edges. Its children stay, and its parent is selected.
 - Nodes have a fixed width. Text wraps and the node grows taller.
 
+### Selecting several nodes
+
+**Requirements:** dragging on the canvas selects multiple nodes.
+
+- Drag empty canvas to draw a box. Every node it touches is selected as you drag.
+- Hold Shift, Ctrl or Cmd while dragging to add to the selection, or while clicking a node to add or remove it.
+- Ctrl/Cmd+A selects every node.
+- Drag any selected node to move them all. Delete removes them all.
+- Click one node, or empty canvas, to go back to a single or empty selection.
+- Tab, Enter and Space need a single node, so they do nothing with several selected. Arrow keys continue from the latest one.
+- Edges are selected one at a time, by clicking.
+
 ### Editing
 
-**Requirements:** double-click a node, or press Enter when it's selected, to edit its content.
+**Requirements:** double-click a node, or press Space when it's selected, to edit its content.
 
 - Changes apply as you type. Clicking away keeps them.
-- Enter finishes, Shift+Enter adds a line, and Escape restores the previous text.
+- Enter finishes, and pressing it again adds a sibling. Shift+Enter adds a line, and Escape restores the previous text.
 - Tab finishes and adds a child, so you can build a branch without leaving the keyboard.
 
 ### Connecting nodes
@@ -44,18 +56,22 @@ What Graphy does today, grouped by area. Each area lists the requirements it mee
 
 ### Keyboard
 
-**Requirements:** basic keyboard navigation, including Tab to add a child to the selected node.
+**Requirements:** basic keyboard navigation, with Tab to add a child to the selected node, Enter to add a sibling, and Space to edit.
 
 | Key                    | Node selected               | Editing                | Nothing selected       |
 | ---------------------- | --------------------------- | ---------------------- | ---------------------- |
 | Tab                    | Add a child                 | Finish and add a child | Move to the next control |
-| Enter                  | Edit                        | Finish                 | –                      |
-| Shift+Enter            | Add a sibling               | New line               | –                      |
+| Enter                  | Add a sibling               | Finish                 | –                      |
+| Space (tap)            | Edit                        | Type a space           | –                      |
+| Shift+Enter            | –                           | New line               | –                      |
 | Arrow keys             | Select the nearest node that way | Move the cursor   | Pan                    |
 | Delete or Backspace    | Delete                      | Delete text            | –                      |
 | Escape                 | Deselect                    | Undo this edit         | –                      |
 
 Delete and Escape also work on a selected edge.
+
+- Adding a sibling to a node without a parent adds another unconnected node below it.
+- Holding Space and dragging pans, with or without a node selected. Only a tap starts editing.
 
 ## Canvas
 
@@ -63,7 +79,7 @@ Delete and Escape also work on a selected edge.
 
 | Action           | How                                                                      |
 | ---------------- | ------------------------------------------------------------------------ |
-| Pan              | Scroll, drag the background, middle-drag, Space+drag, or arrow keys with nothing selected |
+| Pan              | Scroll, middle-drag, Space+drag, two-finger drag on touch, or arrow keys with nothing selected |
 | Zoom, 10–800%    | Pinch, Ctrl/Cmd+scroll, Ctrl/Cmd and +/−, or the toolbar                  |
 | Reset to 100%    | Ctrl/Cmd+0, or click the percentage                                      |
 
@@ -84,7 +100,7 @@ Delete and Escape also work on a selected edge.
 
 - Saving: reloading the page starts a new map.
 - Undo and redo, including for deleted nodes.
-- Selecting several nodes, or moving a whole branch.
+- Selecting or moving a whole branch at once.
 - Automatic layout.
 - Reattaching an existing edge, or labels on edges.
 

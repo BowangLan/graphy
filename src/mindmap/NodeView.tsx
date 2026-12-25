@@ -17,6 +17,8 @@ export const PORT_GUTTER = 12
 type Props = {
   node: MindMapNode
   isSelected: boolean
+  /** The only selected node. It takes focus and shows its ports. */
+  isActive: boolean
   isEditing: boolean
   /** An edge being dragged would connect to this node. */
   isDropTarget: boolean
@@ -32,6 +34,7 @@ type Props = {
 export function NodeView({
   node,
   isSelected,
+  isActive,
   isEditing,
   isDropTarget,
   onChange,
@@ -45,15 +48,15 @@ export function NodeView({
   const Content = spec.Content as ComponentType<NodeContentProps<NodeType>>
   const ref = useRef<HTMLDivElement>(null)
 
-  // Focus follows selection, unless the user is in a control elsewhere.
+  // Focus follows a single selection, unless the user is in a control elsewhere.
   useLayoutEffect(() => {
     const active = document.activeElement
     const isFree =
       !active || active === document.body || active.closest('canvas')
-    if (isSelected && !isEditing && isFree) {
+    if (isActive && !isEditing && isFree) {
       ref.current?.focus({ preventScroll: true })
     }
-  }, [isSelected, isEditing])
+  }, [isActive, isEditing])
 
   return (
     <div
@@ -111,7 +114,7 @@ export function NodeView({
           aria-label={`Connect from ${port.label}`}
           className={cn(
             'absolute flex size-6 -translate-1/2 cursor-crosshair touch-none items-center justify-center opacity-0 transition-opacity group-hover:opacity-100',
-            isSelected && 'opacity-100',
+            isActive && 'opacity-100',
           )}
           style={{
             left: `calc(${PORT_GUTTER}px + ${port.position.x} * (100% - ${PORT_GUTTER * 2}px))`,
