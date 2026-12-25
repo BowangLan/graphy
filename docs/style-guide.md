@@ -55,7 +55,7 @@ Compact density, on Tailwind's 4px scale (with 2px half-steps where helpful).
 ## Interaction
 
 - Idle controls are `text-muted`; on hover they become `bg-hover text-foreground`.
-- Keep motion short: color changes use `transition-colors`, popups fade in 150ms, and sheets slide in 200ms. Turn movement off with `motion-reduce`.
+- Keep motion short: color changes use `transition-colors`, popups fade in 150ms, sheets slide in 200ms, and nodes glide to a new place in 400ms. Turn movement off with `motion-reduce`.
 - Selected nodes get a 1px `foreground` outline, 2px outside the border, so the node's own color stays visible.
 - Focus rings are set globally, inset by 2px. Use `focus-visible:outline-offset-2` on light fills, where an inset ring wouldn't show.
 - Give icon-only buttons an `aria-label`.

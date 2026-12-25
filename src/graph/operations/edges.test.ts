@@ -36,14 +36,23 @@ test('connect fails if either node is missing', () => {
   expect(graph.fail(connect(missing, to))).toMatchObject(error)
 })
 
-test.each([
-  ['left', 310],
-  ['right', 490],
-])('connectAt uses the %s port when it is nearest', (portId, x) => {
+test('connectAt from an output goes to the input, wherever the point is', () => {
+  for (const x of [310, 490]) {
+    const { document } = makeTestGraph({ nodes }).run(
+      connectAt(from, 'b', { x, y: 18 }),
+    )
+    expect(document.edges[0]).toMatchObject({ from, to })
+  }
+})
+
+test('connectAt from an input makes the other node the parent', () => {
   const { document } = makeTestGraph({ nodes }).run(
-    connectAt(from, 'b', { x, y: 18 }),
+    connectAt({ nodeId: 'a', portId: 'left' }, 'b', { x: 310, y: 18 }),
   )
-  expect(document.edges[0].to).toEqual({ nodeId: 'b', portId })
+  expect(document.edges[0]).toMatchObject({
+    from: { nodeId: 'b', portId: 'right' },
+    to: { nodeId: 'a', portId: 'left' },
+  })
 })
 
 test('connect uses the default edge type', () => {

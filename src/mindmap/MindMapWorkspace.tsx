@@ -1,18 +1,21 @@
-import { useCallback, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import type { CanvasHandle } from '../canvas/types'
 import type { HeightOf } from '../graph/layout'
+import { DEFAULT_LAYOUT } from '../graph/layouts'
 import type { NodeType } from '../graph/model'
 import { DEFAULT_NODE_TYPE } from '../graph/node-types'
 import * as ops from '../graph/operations'
 import { GRAPH_PRESETS } from '../graph/presets'
 import { EmptyHint } from './EmptyHint'
 import { EntityTypesSheet } from './entity-types/EntityTypesSheet'
+import { useShowAll } from './hooks/use-show-all'
 import { MindMapCanvas } from './MindMapCanvas'
 import { SettingsSheet } from './settings/SettingsSheet'
 import { ShortcutsDialog } from './shortcuts/ShortcutsDialog'
 import { useSettings } from './state/settings'
 import { useEntityTypes, useRun } from './state/store'
 import { EdgeLabelField } from './toolbar/EdgeLabelField'
+import { LayoutMenu } from './toolbar/LayoutMenu'
 import { NodeTypeBar } from './toolbar/NodeTypeBar'
 import { PresetSelect } from './toolbar/PresetSelect'
 
@@ -33,6 +36,7 @@ export function MindMapWorkspace({
 }: Props) {
   const run = useRun()
   const entityTypes = useEntityTypes()
+  const showAll = useShowAll(canvasRef, heightOf)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isTypesOpen, setIsTypesOpen] = useState(false)
@@ -53,6 +57,9 @@ export function MindMapWorkspace({
   const openSettings = useCallback(() => setIsSettingsOpen(true), [])
   const openTypes = useCallback(() => setIsTypesOpen(true), [])
 
+  // Runs after the canvas has set up its camera.
+  useLayoutEffect(() => showAll({ instant: true }), [showAll])
+
   const loadPreset = useCallback(
     (nextPresetId: string) => {
       const preset = GRAPH_PRESETS.find((entry) => entry.id === nextPresetId)
@@ -61,9 +68,11 @@ export function MindMapWorkspace({
       setPresetId(nextPresetId)
       setChosenType(document.entityTypes?.[0]?.type ?? DEFAULT_NODE_TYPE)
       run(ops.loadDocument(document))
+      run(ops.arrange(DEFAULT_LAYOUT))
       run(ops.setEdgeType(useSettings.getState().edgeType))
+      showAll({ instant: true })
     },
-    [run],
+    [run, showAll],
   )
 
   return (
@@ -84,6 +93,7 @@ export function MindMapWorkspace({
             onActiveTypeChange={setChosenType}
             onOpenTypes={openTypes}
           />
+          <LayoutMenu canvasRef={canvasRef} heightOf={heightOf} />
         </div>
         <EdgeLabelField />
       </div>

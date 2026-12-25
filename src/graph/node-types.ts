@@ -15,6 +15,7 @@ import {
 export type NodeSpec<T extends NodeType> = {
   /** Width is fixed. Height is the starting point and grows with content. */
   size: Size
+  /** At least one input and one output. */
   ports: readonly Port[]
   /** The icon new nodes start with. */
   icon: IconName
@@ -23,34 +24,21 @@ export type NodeSpec<T extends NodeType> = {
 
 export const DEFAULT_NODE_TYPE: NodeType = 'text'
 
-export const LEFT_RIGHT_PORTS: readonly Port[] = [
+/** In on the left, out on the right. */
+const LEFT_RIGHT_PORTS: readonly Port[] = [
   {
     id: 'right',
-    label: 'right',
+    role: 'output',
+    label: 'Output',
     position: { x: 1, y: 0.5 },
     direction: { x: 1, y: 0 },
   },
   {
     id: 'left',
-    label: 'left',
+    role: 'input',
+    label: 'Input',
     position: { x: 0, y: 0.5 },
     direction: { x: -1, y: 0 },
-  },
-]
-
-export const ALL_SIDE_PORTS: readonly Port[] = [
-  ...LEFT_RIGHT_PORTS,
-  {
-    id: 'bottom',
-    label: 'bottom',
-    position: { x: 0.5, y: 1 },
-    direction: { x: 0, y: 1 },
-  },
-  {
-    id: 'top',
-    label: 'top',
-    position: { x: 0.5, y: 0 },
-    direction: { x: 0, y: -1 },
   },
 ]
 
@@ -65,7 +53,7 @@ const builtInNodeTypes: { [T in BuiltInNodeType]: NodeSpec<T> } = {
 
 const ENTITY_NODE_SPEC: NodeSpec<EntityNodeType> = {
   size: { width: 232, height: 36 },
-  ports: ALL_SIDE_PORTS,
+  ports: LEFT_RIGHT_PORTS,
   icon: 'database',
   createData: () => ({ label: '', properties: [] }),
 }
@@ -90,6 +78,10 @@ export function getNodeSpec<T extends NodeType>(
   }
   return builtInNodeTypes[type as BuiltInNodeType] as NodeSpec<T>
 }
+
+/** The ports an edge from `port` can go to. */
+export const getMatchingPorts = (ports: readonly Port[], { role }: Port) =>
+  ports.filter((port) => port.role !== role)
 
 export function createNode<T extends NodeType>(
   id: string,

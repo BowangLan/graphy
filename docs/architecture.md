@@ -39,7 +39,7 @@ A map is plain JSON (`MindMapDocument` in [`model.ts`](../src/graph/model.ts)). 
 - Every change is an operation: an [Effect](https://effect.website) that takes the current state and returns the next one. If it fails, it gives a typed error and the map stays as it was.
 - Anything an operation needs from outside, such as new IDs or rendered heights, comes from `GraphEnvironment` in [`operation.ts`](../src/graph/operation.ts). Tests supply predictable values.
 - Settings are a separate store ([`settings.ts`](../src/mindmap/state/settings.ts)) saved in the browser. The engine gets the ones it needs, such as the color of new nodes, through `GraphEnvironment`.
-- Short-lived UI state, such as the camera or an edge being dragged, stays in the components.
+- Short-lived UI state, such as the camera, an edge being dragged or a node on its way to a new place, stays in the components.
 
 ## Rendering
 
@@ -49,6 +49,7 @@ The document changes on every pointer move while dragging, so components are spl
 - The canvas re-renders an item only when its object changes, so operations must keep the same object for nodes they don't touch. Keep `renderItem` stable too.
 - `NodeView` takes a node's `type`, `data` and `appearance` rather than the node, so moving a node doesn't re-render it.
 - Pass memoized components functions that keep their identity: `useCallback`, or [`useEventCallback`](../src/hooks/use-event-callback.ts) for a handler that needs the latest props. Handlers read current state from the store when they run.
+- Operations put nodes in their final place at once. The canvas eases what it draws from the old place to the new one ([`motion.ts`](../src/canvas/motion.ts)), so anything that moves a node is animated without more work. Drawing code gets current positions from `getPosition`.
 - Values that change every frame, such as the camera or the dash animation, live in refs.
 
 ## Canvas

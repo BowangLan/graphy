@@ -1,10 +1,13 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   type RefObject,
 } from 'react'
-import { zoomTo, type Camera } from '../camera'
+import { mixCameras, zoomTo, type Camera } from '../camera'
+import { easeOut, MOVE_MS, prefersReducedMotion } from '../motion'
 
 const ZOOM_STEP = 1.25
 
@@ -19,7 +22,9 @@ type Options = {
 export function useCamera({ canvasRef, cameraRef, requestDraw }: Options) {
   const [zoom, setZoom] = useState(1)
 
-  const setCamera = useCallback(
+  const frameRef = useRef(0)
+
+  const applyCamera = useCallback(
     (camera: Camera) => {
       cameraRef.current = camera
       setZoom(camera.zoom)
@@ -27,6 +32,37 @@ export function useCamera({ canvasRef, cameraRef, requestDraw }: Options) {
     },
     [cameraRef, requestDraw],
   )
+
+  /** Also stops `glideTo`, so any input takes over from it. */
+  const setCamera = useCallback(
+    (camera: Camera) => {
+      cancelAnimationFrame(frameRef.current)
+      applyCamera(camera)
+    },
+    [applyCamera],
+  )
+
+  /** Eases to a camera, in step with items that start moving now. */
+  const glideTo = useCallback(
+    (camera: Camera) => {
+      if (prefersReducedMotion()) {
+        setCamera(camera)
+        return
+      }
+      cancelAnimationFrame(frameRef.current)
+      const from = cameraRef.current
+      const start = performance.now()
+      const tick = () => {
+        const progress = Math.min(1, (performance.now() - start) / MOVE_MS)
+        applyCamera(mixCameras(from, camera, easeOut(progress)))
+        if (progress < 1) frameRef.current = requestAnimationFrame(tick)
+      }
+      frameRef.current = requestAnimationFrame(tick)
+    },
+    [cameraRef, applyCamera, setCamera],
+  )
+
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
 
   const zoomFromCenter = useCallback(
     (getZoom: (zoom: number) => number) => {
@@ -63,5 +99,5 @@ export function useCamera({ canvasRef, cameraRef, requestDraw }: Options) {
     }
   }, [canvasRef, cameraRef])
 
-  return { zoom, setCamera, zoomIn, zoomOut, resetZoom }
+  return { zoom, setCamera, glideTo, zoomIn, zoomOut, resetZoom }
 }

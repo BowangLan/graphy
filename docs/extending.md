@@ -19,11 +19,17 @@ Selection, dragging, ports, color, icon, Tab and Escape work for every type. New
 
 ## Add connection points
 
-Give the node type its own `ports` list. A port has a position on the node and a direction that edges leave in, so it can go on any side.
+Give the node type its own `ports` list, with at least one input and one output. A port has a role, a position on the node and a direction that edges leave in. Edges always run from an output to an input. Built-in and entity nodes take input on the left and give output on the right.
 
 ## Add an edge type
 
 Add it to `EDGE_TYPES` in [`model.ts`](../src/graph/model.ts), its path in [`edge-types.ts`](../src/mindmap/edges/edge-types.ts), and its label in [`SettingsForm.tsx`](../src/mindmap/settings/SettingsForm.tsx). Drawing and click detection both use that path.
+
+## Add a layout
+
+1. Write a `Layout` in a new file in [`src/graph/layouts`](../src/graph/layouts). It gets the nodes' sizes grouped by type and returns their positions. Centering the map and animating the move are taken care of.
+2. Add it to `LAYOUT_TYPES` and `layouts` in [`index.ts`](../src/graph/layouts/index.ts). The tests in [`arrange.test.ts`](../src/graph/operations/arrange.test.ts) run on every layout.
+3. Add its label in [`LayoutMenu.tsx`](../src/mindmap/toolbar/LayoutMenu.tsx).
 
 ## Add a setting
 

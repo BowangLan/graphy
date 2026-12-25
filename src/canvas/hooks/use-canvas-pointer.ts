@@ -3,6 +3,7 @@ import type { Point, Rect } from '../../geometry'
 import { panBy, screenToWorld, zoomTo, type Camera } from '../camera'
 import { isAdditive, isInteractive, toCanvasPoint } from '../dom'
 import { distance, midpoint, rectBetween, type Gesture } from '../gesture'
+import type { GetPosition } from '../motion'
 import type { CanvasItem } from '../types'
 
 const DRAG_THRESHOLD = 3
@@ -25,6 +26,7 @@ type Options = CanvasPointerEvents & {
   cameraRef: RefObject<Camera>
   gestureRef: RefObject<Gesture>
   items: readonly CanvasItem[]
+  getPosition: GetPosition
   setCamera: (camera: Camera) => void
   requestDraw: () => void
   updateCursor: () => void
@@ -35,6 +37,7 @@ export function useCanvasPointer({
   cameraRef,
   gestureRef,
   items,
+  getPosition,
   setCamera,
   requestDraw,
   updateCursor,
@@ -73,10 +76,11 @@ export function useCanvasPointer({
       gesture.drag = { mode: 'pan', start: point, moved: !isFirst }
       requestDraw() // Clears the marquee if a second finger ended it.
     } else if (item) {
+      const position = getPosition(item)
       gesture.drag = {
         mode: 'item',
         id: item.id,
-        grab: { x: world.x - item.x, y: world.y - item.y },
+        grab: { x: world.x - position.x, y: world.y - position.y },
         start: point,
         moved: false,
       }

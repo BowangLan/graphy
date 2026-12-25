@@ -47,6 +47,7 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
 
   const totalCols = 5
 
+  // Realistic distribution: 6 institutions, 12 authors, 14 papers, 9 concepts, 7 datasets
   const nodes: MindMapNode[] = [
     ...columnNodes(
       0,
@@ -80,15 +81,6 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
-          id: 'inst-cambridge',
-          type: 'entity:institution',
-          label: 'University of Cambridge',
-          properties: [
-            { key: 'country', value: 'UK' },
-            { key: 'lab', value: 'AI Lab' },
-          ],
-        },
-        {
           id: 'inst-deepmind',
           type: 'entity:institution',
           label: 'Google DeepMind',
@@ -107,39 +99,12 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
-          id: 'inst-cmu',
-          type: 'entity:institution',
-          label: 'CMU LTI',
-          properties: [
-            { key: 'country', value: 'USA' },
-            { key: 'lab', value: 'Graph Systems' },
-          ],
-        },
-        {
           id: 'inst-berkeley',
           type: 'entity:institution',
           label: 'UC Berkeley BAIR',
           properties: [
             { key: 'country', value: 'USA' },
             { key: 'lab', value: 'Structured ML' },
-          ],
-        },
-        {
-          id: 'inst-mpg',
-          type: 'entity:institution',
-          label: 'Max Planck Institute',
-          properties: [
-            { key: 'country', value: 'Germany' },
-            { key: 'lab', value: 'Intelligent Sys' },
-          ],
-        },
-        {
-          id: 'inst-tsinghua',
-          type: 'entity:institution',
-          label: 'Tsinghua University',
-          properties: [
-            { key: 'country', value: 'China' },
-            { key: 'lab', value: 'KEG Lab' },
           ],
         },
       ],
@@ -156,6 +121,15 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           properties: [
             { key: 'focus', value: 'Message Passing' },
             { key: 'hIndex', value: '48' },
+          ],
+        },
+        {
+          id: 'a-keller',
+          type: 'entity:author',
+          label: 'Dr. Lukas Keller',
+          properties: [
+            { key: 'focus', value: 'Equivariant ML' },
+            { key: 'hIndex', value: '37' },
           ],
         },
         {
@@ -177,6 +151,15 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
+          id: 'a-chen',
+          type: 'entity:author',
+          label: 'Dr. Wei Chen',
+          properties: [
+            { key: 'focus', value: 'Benchmarking' },
+            { key: 'hIndex', value: '41' },
+          ],
+        },
+        {
           id: 'a-takahashi',
           type: 'entity:author',
           label: 'Dr. Kenji Takahashi',
@@ -190,17 +173,8 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           type: 'entity:author',
           label: 'Dr. Clara Lindqvist',
           properties: [
-            { key: 'focus', value: 'Equivariant ML' },
-            { key: 'hIndex', value: '51' },
-          ],
-        },
-        {
-          id: 'a-patel',
-          type: 'entity:author',
-          label: 'Prof. Raj Patel',
-          properties: [
             { key: 'focus', value: 'Graph Transformers' },
-            { key: 'hIndex', value: '57' },
+            { key: 'hIndex', value: '51' },
           ],
         },
         {
@@ -213,12 +187,12 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
-          id: 'a-lind',
+          id: 'a-patel',
           type: 'entity:author',
-          label: 'Dr. Henrik Lind',
+          label: 'Prof. Raj Patel',
           properties: [
-            { key: 'focus', value: 'Heterophily' },
-            { key: 'hIndex', value: '31' },
+            { key: 'focus', value: 'Drug Discovery' },
+            { key: 'hIndex', value: '57' },
           ],
         },
         {
@@ -226,8 +200,17 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           type: 'entity:author',
           label: 'Dr. Mei-Ling Zhou',
           properties: [
-            { key: 'focus', value: 'Drug Discovery' },
+            { key: 'focus', value: '3D Molecules' },
             { key: 'hIndex', value: '46' },
+          ],
+        },
+        {
+          id: 'a-lind',
+          type: 'entity:author',
+          label: 'Dr. Henrik Lind',
+          properties: [
+            { key: 'focus', value: 'Heterophily' },
+            { key: 'hIndex', value: '31' },
           ],
         },
         {
@@ -256,11 +239,11 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
-          id: 'p-gat',
+          id: 'p-gcn',
           type: 'entity:paper',
-          label: 'Graph Attention Networks',
+          label: 'Semi-Supervised GCN',
           properties: [
-            { key: 'year', value: '2018' },
+            { key: 'year', value: '2017' },
             { key: 'venue', value: 'ICLR' },
           ],
         },
@@ -274,6 +257,15 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
+          id: 'p-gat',
+          type: 'entity:paper',
+          label: 'Graph Attention Networks',
+          properties: [
+            { key: 'year', value: '2018' },
+            { key: 'venue', value: 'ICLR' },
+          ],
+        },
+        {
           id: 'p-gin',
           type: 'entity:paper',
           label: 'How Powerful are GNNs?',
@@ -283,20 +275,11 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
-          id: 'p-egnn',
+          id: 'p-ogb',
           type: 'entity:paper',
-          label: 'E(n) Equivariant GNNs',
+          label: 'Open Graph Benchmark',
           properties: [
-            { key: 'year', value: '2021' },
-            { key: 'venue', value: 'ICML' },
-          ],
-        },
-        {
-          id: 'p-graphormer',
-          type: 'entity:paper',
-          label: 'Graphormer Transformers',
-          properties: [
-            { key: 'year', value: '2021' },
+            { key: 'year', value: '2020' },
             { key: 'venue', value: 'NeurIPS' },
           ],
         },
@@ -319,11 +302,47 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
-          id: 'p-subgraph',
+          id: 'p-egnn',
           type: 'entity:paper',
-          label: 'Molecular Graph Pretrain',
+          label: 'E(n) Equivariant GNNs',
+          properties: [
+            { key: 'year', value: '2021' },
+            { key: 'venue', value: 'ICML' },
+          ],
+        },
+        {
+          id: 'p-graphormer',
+          type: 'entity:paper',
+          label: 'Graphormer Transformers',
+          properties: [
+            { key: 'year', value: '2021' },
+            { key: 'venue', value: 'NeurIPS' },
+          ],
+        },
+        {
+          id: 'p-gatv2',
+          type: 'entity:paper',
+          label: 'How Attentive are GATs?',
           properties: [
             { key: 'year', value: '2022' },
+            { key: 'venue', value: 'ICLR' },
+          ],
+        },
+        {
+          id: 'p-gps',
+          type: 'entity:paper',
+          label: 'General Graph Transformer',
+          properties: [
+            { key: 'year', value: '2022' },
+            { key: 'venue', value: 'NeurIPS' },
+          ],
+        },
+        {
+          id: 'p-molpretrain',
+          type: 'entity:paper',
+          label: '3D Molecular Pretraining',
+          properties: [
+            { key: 'year', value: '2023' },
             { key: 'venue', value: 'ICLR' },
           ],
         },
@@ -353,15 +372,6 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
-          id: 'c-attention',
-          type: 'entity:concept',
-          label: 'Graph Attention',
-          properties: [
-            { key: 'field', value: 'Geometric DL' },
-            { key: 'mechanism', value: 'Multi-Head' },
-          ],
-        },
-        {
           id: 'c-inductive',
           type: 'entity:concept',
           label: 'Inductive Sampling',
@@ -371,30 +381,21 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
+          id: 'c-attention',
+          type: 'entity:concept',
+          label: 'Graph Attention',
+          properties: [
+            { key: 'field', value: 'Geometric DL' },
+            { key: 'mechanism', value: 'Multi-Head' },
+          ],
+        },
+        {
           id: 'c-wl-test',
           type: 'entity:concept',
           label: 'Weisfeiler-Leman Test',
           properties: [
             { key: 'field', value: 'Graph Theory' },
             { key: 'role', value: 'Expressivity Bound' },
-          ],
-        },
-        {
-          id: 'c-equivariance',
-          type: 'entity:concept',
-          label: 'E(n) Equivariance',
-          properties: [
-            { key: 'field', value: 'Symmetry ML' },
-            { key: 'group', value: 'Rotations / Trans.' },
-          ],
-        },
-        {
-          id: 'c-positional',
-          type: 'entity:concept',
-          label: 'Positional Encodings',
-          properties: [
-            { key: 'field', value: 'Graph Transformers' },
-            { key: 'basis', value: 'Laplacian Eig.' },
           ],
         },
         {
@@ -416,21 +417,30 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
+          id: 'c-equivariance',
+          type: 'entity:concept',
+          label: 'E(n) Equivariance',
+          properties: [
+            { key: 'field', value: 'Symmetry ML' },
+            { key: 'group', value: 'Rotations / Trans.' },
+          ],
+        },
+        {
+          id: 'c-positional',
+          type: 'entity:concept',
+          label: 'Positional Encodings',
+          properties: [
+            { key: 'field', value: 'Graph Transformers' },
+            { key: 'basis', value: 'Laplacian Eig.' },
+          ],
+        },
+        {
           id: 'c-molecules',
           type: 'entity:concept',
           label: 'Molecular Property Pred.',
           properties: [
             { key: 'domain', value: 'Drug Discovery' },
             { key: 'scale', value: '3D Conformers' },
-          ],
-        },
-        {
-          id: 'c-fraud',
-          type: 'entity:concept',
-          label: 'Fraud Ring Detection',
-          properties: [
-            { key: 'domain', value: 'FinTech' },
-            { key: 'task', value: 'Anomaly Detection' },
           ],
         },
       ],
@@ -477,6 +487,15 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
           ],
         },
         {
+          id: 'ds-wiki-temp',
+          type: 'entity:dataset',
+          label: 'Wikipedia Temporal',
+          properties: [
+            { key: 'events', value: '157k' },
+            { key: 'task', value: 'Dynamic Link' },
+          ],
+        },
+        {
           id: 'ds-qm9',
           type: 'entity:dataset',
           label: 'QM9 Molecules',
@@ -494,133 +513,116 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
             { key: 'task', value: 'Regression' },
           ],
         },
-        {
-          id: 'ds-wiki-temp',
-          type: 'entity:dataset',
-          label: 'Wikipedia Temporal',
-          properties: [
-            { key: 'events', value: '157k' },
-            { key: 'task', value: 'Dynamic Link' },
-          ],
-        },
-        {
-          id: 'ds-pubmed',
-          type: 'entity:dataset',
-          label: 'PubMed Graph',
-          properties: [
-            { key: 'nodes', value: '19,717' },
-            { key: 'task', value: 'Citation' },
-          ],
-        },
-        {
-          id: 'ds-mag240m',
-          type: 'entity:dataset',
-          label: 'MAG240M Academic',
-          properties: [
-            { key: 'nodes', value: '244M' },
-            { key: 'task', value: 'Large Scale' },
-          ],
-        },
-        {
-          id: 'ds-elliptic',
-          type: 'entity:dataset',
-          label: 'Elliptic Bitcoin Graph',
-          properties: [
-            { key: 'nodes', value: '203k' },
-            { key: 'task', value: 'Illicit Flow' },
-          ],
-        },
       ],
       entityTypes,
     ),
   ]
 
   const edges: MindMapEdge[] = [
-    // Authors -> Institutions
+    // Authors -> Institutions (2-3 researchers per lab)
     relation(
       'e-holm-eth',
       'a-holm',
-      'left',
-      'inst-eth',
       'right',
+      'inst-eth',
+      'left',
+      'AFFILIATED_WITH',
+    ),
+    relation(
+      'e-keller-eth',
+      'a-keller',
+      'right',
+      'inst-eth',
+      'left',
       'AFFILIATED_WITH',
     ),
     relation(
       'e-silva-stan',
       'a-silva',
-      'left',
+      'right',
       'inst-stanford',
-      'right',
+      'left',
       'AFFILIATED_WITH',
     ),
     relation(
-      'e-okafor-mit',
+      'e-okafor-stan',
       'a-okafor',
-      'left',
-      'inst-mit',
       'right',
+      'inst-stanford',
+      'left',
       'AFFILIATED_WITH',
     ),
     relation(
-      'e-taka-cam',
-      'a-takahashi',
-      'left',
-      'inst-cambridge',
+      'e-chen-stan',
+      'a-chen',
       'right',
+      'inst-stanford',
+      'left',
+      'AFFILIATED_WITH',
+    ),
+    relation(
+      'e-taka-mit',
+      'a-takahashi',
+      'right',
+      'inst-mit',
+      'left',
       'AFFILIATED_WITH',
     ),
     relation(
       'e-lindq-dm',
       'a-lindqvist',
-      'left',
-      'inst-deepmind',
       'right',
+      'inst-deepmind',
+      'left',
+      'AFFILIATED_WITH',
+    ),
+    relation(
+      'e-rossi-dm',
+      'a-rossi',
+      'right',
+      'inst-deepmind',
+      'left',
       'AFFILIATED_WITH',
     ),
     relation(
       'e-patel-mila',
       'a-patel',
-      'left',
-      'inst-mila',
       'right',
+      'inst-mila',
+      'left',
       'AFFILIATED_WITH',
     ),
     relation(
-      'e-rossi-cmu',
-      'a-rossi',
-      'left',
-      'inst-cmu',
+      'e-zhou-mila',
+      'a-zhou',
       'right',
+      'inst-mila',
+      'left',
       'AFFILIATED_WITH',
     ),
     relation(
       'e-lind-berk',
       'a-lind',
-      'left',
+      'right',
       'inst-berkeley',
-      'right',
-      'AFFILIATED_WITH',
-    ),
-    relation(
-      'e-zhou-mpg',
-      'a-zhou',
       'left',
-      'inst-mpg',
-      'right',
       'AFFILIATED_WITH',
     ),
     relation(
-      'e-kalu-tsing',
+      'e-kalu-berk',
       'a-kalu',
-      'left',
-      'inst-tsinghua',
       'right',
+      'inst-berkeley',
+      'left',
       'AFFILIATED_WITH',
     ),
 
-    // Authors -> Papers
+    // Authors -> Papers (co-authorships and multi-paper authors)
     relation('e-holm-mpnn', 'a-holm', 'right', 'p-mpnn', 'left', 'AUTHORED'),
+    relation('e-holm-gcn', 'a-holm', 'right', 'p-gcn', 'left', 'AUTHORED'),
+    relation('e-keller-egnn', 'a-keller', 'right', 'p-egnn', 'left', 'AUTHORED'),
     relation('e-silva-gat', 'a-silva', 'right', 'p-gat', 'left', 'AUTHORED'),
+    relation('e-silva-gat2', 'a-silva', 'right', 'p-gatv2', 'left', 'AUTHORED'),
     relation(
       'e-okafor-sage',
       'a-okafor',
@@ -629,37 +631,46 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
       'left',
       'AUTHORED',
     ),
+    relation('e-chen-ogb', 'a-chen', 'right', 'p-ogb', 'left', 'AUTHORED'),
     relation('e-taka-gin', 'a-takahashi', 'right', 'p-gin', 'left', 'AUTHORED'),
     relation(
-      'e-lindq-egnn',
+      'e-lindq-gformer',
       'a-lindqvist',
-      'right',
-      'p-egnn',
-      'left',
-      'AUTHORED',
-    ),
-    relation(
-      'e-patel-gformer',
-      'a-patel',
       'right',
       'p-graphormer',
       'left',
       'AUTHORED',
     ),
+    relation(
+      'e-lindq-gps',
+      'a-lindqvist',
+      'right',
+      'p-gps',
+      'left',
+      'AUTHORED',
+    ),
     relation('e-rossi-tgn', 'a-rossi', 'right', 'p-tgn', 'left', 'AUTHORED'),
+    relation(
+      'e-patel-mol',
+      'a-patel',
+      'right',
+      'p-molpretrain',
+      'left',
+      'AUTHORED',
+    ),
+    relation(
+      'e-zhou-mol',
+      'a-zhou',
+      'right',
+      'p-molpretrain',
+      'left',
+      'CO_AUTHORED',
+    ),
     relation(
       'e-lind-hetero',
       'a-lind',
       'right',
       'p-hetero',
-      'left',
-      'AUTHORED',
-    ),
-    relation(
-      'e-zhou-sub',
-      'a-zhou',
-      'right',
-      'p-subgraph',
       'left',
       'AUTHORED',
     ),
@@ -672,16 +683,23 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
       'AUTHORED',
     ),
 
-    // Papers -> Concepts
-    relation('e-mpnn-gnn', 'p-mpnn', 'right', 'c-gnn', 'left', 'FORMALIZES'),
+    // Citation chains among Papers
+    relation('e-gcn-mpnn', 'p-gcn', 'right', 'p-mpnn', 'left', 'CITES'),
+    relation('e-gat-sage', 'p-gat', 'right', 'p-graphsage', 'left', 'CITES'),
+    relation('e-gin-gat', 'p-gin', 'right', 'p-gat', 'left', 'CITES'),
+    relation('e-gps-gat2', 'p-gps', 'right', 'p-gatv2', 'left', 'CITES'),
     relation(
-      'e-gat-att',
-      'p-gat',
+      'e-found-mol',
+      'p-foundation',
       'right',
-      'c-attention',
+      'p-molpretrain',
       'left',
-      'INTRODUCES',
+      'CITES',
     ),
+
+    // Papers -> Concepts (multiple papers per core concept)
+    relation('e-mpnn-gnn', 'p-mpnn', 'right', 'c-gnn', 'left', 'FORMALIZES'),
+    relation('e-gcn-gnn', 'p-gcn', 'right', 'c-gnn', 'left', 'POPULARIZES'),
     relation(
       'e-sage-ind',
       'p-graphsage',
@@ -690,23 +708,17 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
       'left',
       'INTRODUCES',
     ),
-    relation('e-gin-wl', 'p-gin', 'right', 'c-wl-test', 'left', 'ANALYZES'),
     relation(
-      'e-egnn-eq',
-      'p-egnn',
+      'e-gat-att',
+      'p-gat',
       'right',
-      'c-equivariance',
-      'left',
-      'FORMALIZES',
-    ),
-    relation(
-      'e-gformer-pos',
-      'p-graphormer',
-      'right',
-      'c-positional',
+      'c-attention',
       'left',
       'INTRODUCES',
     ),
+    relation('e-gat2-att', 'p-gatv2', 'right', 'c-attention', 'left', 'EXTENDS'),
+    relation('e-gin-wl', 'p-gin', 'right', 'c-wl-test', 'left', 'ANALYZES'),
+    relation('e-ogb-gnn', 'p-ogb', 'right', 'c-gnn', 'left', 'BENCHMARKS'),
     relation(
       'e-tgn-temp',
       'p-tgn',
@@ -724,25 +736,50 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
       'ANALYZES',
     ),
     relation(
-      'e-sub-mol',
-      'p-subgraph',
+      'e-egnn-eq',
+      'p-egnn',
+      'right',
+      'c-equivariance',
+      'left',
+      'FORMALIZES',
+    ),
+    relation(
+      'e-gformer-pos',
+      'p-graphormer',
+      'right',
+      'c-positional',
+      'left',
+      'INTRODUCES',
+    ),
+    relation('e-gps-pos', 'p-gps', 'right', 'c-positional', 'left', 'UNIFIES'),
+    relation(
+      'e-mol-mol',
+      'p-molpretrain',
       'right',
       'c-molecules',
       'left',
       'APPLIED_TO',
     ),
     relation(
-      'e-found-fraud',
+      'e-found-gnn',
       'p-foundation',
       'right',
-      'c-fraud',
+      'c-gnn',
       'left',
-      'APPLIED_TO',
+      'SCALES',
     ),
-    relation('e-gat-gnn', 'p-gat', 'right', 'c-gnn', 'left', 'EXTENDS'),
 
-    // Concepts -> Datasets
+    // Concepts -> Datasets (shared benchmarks across concepts)
     relation('e-gnn-ogb', 'c-gnn', 'right', 'ds-ogb', 'left', 'EVALUATED_ON'),
+    relation('e-gnn-cora', 'c-gnn', 'right', 'ds-cora', 'left', 'EVALUATED_ON'),
+    relation(
+      'e-ind-reddit',
+      'c-inductive',
+      'right',
+      'ds-reddit',
+      'left',
+      'EVALUATED_ON',
+    ),
     relation(
       'e-att-cora',
       'c-attention',
@@ -752,14 +789,30 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
       'EVALUATED_ON',
     ),
     relation(
-      'e-ind-reddit',
-      'c-inductive',
+      'e-att-ogb',
+      'c-attention',
       'right',
-      'ds-reddit',
+      'ds-ogb',
       'left',
       'EVALUATED_ON',
     ),
     relation('e-wl-tu', 'c-wl-test', 'right', 'ds-tu', 'left', 'EVALUATED_ON'),
+    relation(
+      'e-temp-wiki',
+      'c-temporal',
+      'right',
+      'ds-wiki-temp',
+      'left',
+      'EVALUATED_ON',
+    ),
+    relation(
+      'e-het-cora',
+      'c-heterophily',
+      'right',
+      'ds-cora',
+      'left',
+      'CONTRASTED_ON',
+    ),
     relation(
       'e-eq-qm9',
       'c-equivariance',
@@ -777,72 +830,20 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
       'EVALUATED_ON',
     ),
     relation(
-      'e-temp-wiki',
-      'c-temporal',
-      'right',
-      'ds-wiki-temp',
-      'left',
-      'EVALUATED_ON',
-    ),
-    relation(
-      'e-het-pub',
-      'c-heterophily',
-      'right',
-      'ds-pubmed',
-      'left',
-      'EVALUATED_ON',
-    ),
-    relation(
-      'e-mol-mag',
+      'e-mol-qm9',
       'c-molecules',
       'right',
-      'ds-mag240m',
-      'left',
-      'SCALED_WITH',
-    ),
-    relation(
-      'e-fraud-ell',
-      'c-fraud',
-      'right',
-      'ds-elliptic',
+      'ds-qm9',
       'left',
       'EVALUATED_ON',
     ),
-
-    // Intra-column citations & conceptual links
-    relation('e-gat-mpnn', 'p-gat', 'top', 'p-mpnn', 'bottom', 'CITES'),
-    relation('e-gin-sage', 'p-gin', 'top', 'p-graphsage', 'bottom', 'CITES'),
     relation(
-      'e-gformer-egnn',
-      'p-graphormer',
-      'top',
-      'p-egnn',
-      'bottom',
-      'CITES',
-    ),
-    relation(
-      'e-found-sub',
-      'p-foundation',
-      'top',
-      'p-subgraph',
-      'bottom',
-      'CITES',
-    ),
-    relation(
-      'e-c-att-gnn',
-      'c-attention',
-      'top',
-      'c-gnn',
-      'bottom',
-      'EXTENDS',
-    ),
-    relation(
-      'e-c-fraud-mol',
+      'e-mol-zinc',
       'c-molecules',
-      'bottom',
-      'c-fraud',
-      'top',
-      'SHARES_METHODS',
+      'right',
+      'ds-zinc',
+      'left',
+      'EVALUATED_ON',
     ),
   ]
 

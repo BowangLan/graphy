@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { makeTestGraph, testEdge, testNode } from '../testing'
-import { addChild, addConnectedNode, addNodeAt, addSibling } from './growth'
+import { addAtPort, addChild, addConnectedNode, addNodeAt, addSibling } from './growth'
 
 // Text nodes are 200 × 36. Children go 80 out, and nodes keep a gap of 16.
 
@@ -12,7 +12,7 @@ test('addNodeAt centers an unconnected node and edits it', () => {
   expect(graph.state.editing?.id).toBe('new-1')
 })
 
-test('addChild on a root uses its first port', () => {
+test('addChild connects from the output to the input', () => {
   const graph = makeTestGraph({ nodes: [testNode('a')] })
   graph.run(addChild('a'))
   expect(graph.node('new-1')).toMatchObject({ x: 280, y: 0 })
@@ -21,11 +21,19 @@ test('addChild on a root uses its first port', () => {
   ])
 })
 
-test('addChild grows away from the parent of the node', () => {
+test('addChild always grows to the right', () => {
   const graph = makeTestGraph({ nodes: [testNode('a')] })
-  graph.run(addChild('a', 'left'), addChild('new-1'))
+  graph.run(addChild('a'), addChild('new-1'))
+  expect(graph.node('new-3').x).toBe(560)
+})
+
+test('addAtPort on an input adds a parent to the left', () => {
+  const graph = makeTestGraph({ nodes: [testNode('a')] })
+  graph.run(addAtPort('a', 'left'))
   expect(graph.node('new-1').x).toBe(-280)
-  expect(graph.node('new-3').x).toBe(-560)
+  expect(graph.state.document.edges).toEqual([
+    { ...testEdge('new-1', 'a'), id: 'new-2' },
+  ])
 })
 
 test('addChild lines up with the rendered height of its parent', () => {
@@ -80,7 +88,7 @@ test('adding to a missing node or port fails', () => {
   const missingNode = { _tag: 'NodeNotFound', id: 'x' }
   expect(graph.fail(addChild('x'))).toMatchObject(missingNode)
   expect(graph.fail(addSibling('x'))).toMatchObject(missingNode)
-  expect(graph.fail(addChild('a', 'top'))).toMatchObject({
+  expect(graph.fail(addAtPort('a', 'top'))).toMatchObject({
     _tag: 'PortNotFound',
     nodeId: 'a',
     portId: 'top',

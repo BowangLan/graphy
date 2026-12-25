@@ -2,10 +2,11 @@ import {
   useCallback,
   useImperativeHandle,
   useRef,
+  useState,
   type ReactNode,
   type Ref,
 } from 'react'
-import { panToReveal, screenToWorld, type Camera } from './camera'
+import { fitTo, panToReveal, screenToWorld, type Camera } from './camera'
 import { CanvasItemView } from './CanvasItemView'
 import { toCanvasPoint } from './dom'
 import { createGesture, type Gesture } from './gesture'
@@ -18,7 +19,9 @@ import {
 } from './hooks/use-canvas-pointer'
 import { useCanvasRenderer } from './hooks/use-canvas-renderer'
 import { useCanvasWheel } from './hooks/use-canvas-wheel'
+import { useItemMotion } from './hooks/use-item-motion'
 import { supportsHtmlInCanvas } from './html-in-canvas'
+import { createItemMotion, type GetPosition } from './motion'
 import type {
   CanvasHandle,
   CanvasItem,
@@ -28,17 +31,26 @@ import type {
 import { UnsupportedNotice } from './UnsupportedNotice'
 import { ZoomControls } from './ZoomControls'
 
+const NO_IDS: ReadonlySet<string> = new Set()
+
 type Props<Item extends CanvasItem> = CanvasPointerEvents & {
   ref?: Ref<CanvasHandle>
-  /** An item re-renders only when its object or `renderItem` changes. */
+  /**
+   * An item re-renders only when its object or `renderItem` changes. One whose
+   * position changes glides there, unless it's being dragged.
+   */
   items: readonly Item[]
   /**
    * The content ignores the pointer except where it sets
    * `pointer-events-auto`. Keep the function stable between renders.
    */
   renderItem: (item: Item) => ReactNode
+  /** Items on top of the others. Keep the set stable between renders. */
+  raisedIds?: ReadonlySet<string>
   /** Transparent space `renderItem` leaves around each item. */
   itemGutter?: number
+  /** `onItemMove` moves items in steps, so ease between them. */
+  isDragStepped?: boolean
   grid?: GridStyle
   /** Ctrl or Cmd always zooms, and Shift always pans. */
   scroll?: ScrollMode
@@ -49,8 +61,14 @@ type Props<Item extends CanvasItem> = CanvasPointerEvents & {
   onKeyDown?: (event: KeyboardEvent) => void
   /** Space pressed and released without dragging, which would pan. */
   onSpaceTap?: () => void
-  /** Draws between the grid and the items, in world coordinates. */
-  drawUnderlay?: (ctx: CanvasRenderingContext2D) => void
+  /**
+   * Draws between the grid and the items, in world coordinates. Use
+   * `getPosition` for where an item is drawn, as it may be on its way.
+   */
+  drawUnderlay?: (
+    ctx: CanvasRenderingContext2D,
+    getPosition: GetPosition,
+  ) => void
   /** ToolbarButtons to show after the zoom controls. */
   toolbar?: ReactNode
 }
@@ -59,7 +77,9 @@ export function InfiniteCanvas<Item extends CanvasItem>({
   ref,
   items,
   renderItem,
+  raisedIds = NO_IDS,
   itemGutter = 0,
+  isDragStepped = false,
   grid = 'dots',
   scroll = 'pan',
   onKeyDown,
@@ -73,6 +93,12 @@ export function InfiniteCanvas<Item extends CanvasItem>({
   const elementsRef = useRef(new Map<string, HTMLElement>())
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
   const gestureRef = useRef<Gesture>(createGesture())
+
+  const [motion] = useState(createItemMotion)
+  const getPosition = useCallback<GetPosition>(
+    (item) => motion.getPosition(item, performance.now()),
+    [motion],
+  )
 
   const registerElement = useCallback<RegisterElement>((id, element) => {
     const elements = elementsRef.current
@@ -100,11 +126,14 @@ export function InfiniteCanvas<Item extends CanvasItem>({
     cameraRef,
     gestureRef,
     items,
+    raisedIds,
     itemGutter,
     grid,
     drawUnderlay,
+    getPosition,
   })
-  const { zoom, setCamera, zoomIn, zoomOut, resetZoom } = useCamera({
+  useItemMotion({ motion, items, gestureRef, isDragStepped, requestDraw })
+  const { zoom, setCamera, glideTo, zoomIn, zoomOut, resetZoom } = useCamera({
     canvasRef,
     cameraRef,
     requestDraw,
@@ -127,6 +156,7 @@ export function InfiniteCanvas<Item extends CanvasItem>({
     cameraRef,
     gestureRef,
     items,
+    getPosition,
     setCamera,
     requestDraw,
     updateCursor,
@@ -155,9 +185,18 @@ export function InfiniteCanvas<Item extends CanvasItem>({
         })
         if (camera !== cameraRef.current) setCamera(camera)
       },
+      fit: (rect, { instant = false } = {}) => {
+        const canvas = canvasRef.current!
+        const camera = fitTo(rect, {
+          width: canvas.clientWidth,
+          height: canvas.clientHeight,
+        })
+        if (instant) setCamera(camera)
+        else glideTo(camera)
+      },
       requestDraw,
     }),
-    [requestDraw, setCamera],
+    [requestDraw, setCamera, glideTo],
   )
 
   return (
@@ -173,6 +212,7 @@ export function InfiniteCanvas<Item extends CanvasItem>({
           <CanvasItemView
             key={item.id}
             item={item}
+            isRaised={raisedIds.has(item.id)}
             renderItem={renderItem}
             registerElement={registerElement}
           />

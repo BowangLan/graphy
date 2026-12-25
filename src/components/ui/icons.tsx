@@ -39,6 +39,12 @@ export const KeyboardIcon = (props: SVGProps<SVGSVGElement>) => (
   </Icon>
 )
 
+export const LayoutIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M1.75 2.75h3.5v3.5h-3.5zM1.75 9.75h3.5v3.5h-3.5zM10.75 2.75h3.5v3.5h-3.5zM10.75 9.75h3.5v3.5h-3.5zM5.25 4.5h5.5M5.25 11.5h5.5" />
+  </Icon>
+)
+
 export const MinusIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}>
     <path d="M3 8h10" />

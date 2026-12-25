@@ -2,15 +2,17 @@ import { Effect } from 'effect'
 import type { Point } from '../../geometry'
 import { nearestPort } from '../geometry'
 import { getNodeRect } from '../layout'
-import type { EdgeEnd, EdgeType, MindMapEdge } from '../model'
-import { getNodeSpec } from '../node-types'
+import type { EdgeEnd, EdgeType, MindMapEdge, Port } from '../model'
+import { getMatchingPorts, getNodeSpec } from '../node-types'
 import {
   ConnectionRejected,
   EdgeNotFound,
   findNode,
+  findPort,
   GraphEnvironment,
   type NodeNotFound,
   type Operation,
+  type PortNotFound,
 } from '../operation'
 
 export const createEdge = (
@@ -48,7 +50,10 @@ export const setEdgeLabel = (
     }
   })
 
-/** Two nodes can share only one edge, whichever way it runs. */
+/**
+ * Runs from an output to an input. Two nodes can share only one edge, whichever
+ * way it runs.
+ */
 export const connect = (
   from: EdgeEnd,
   to: EdgeEnd,
@@ -88,16 +93,32 @@ export const setEdgeType =
     return Effect.succeed({ ...state, document: { ...document, edges } })
   }
 
-/** Connects to whichever of the node's ports is nearest to `point`. */
+/** The two ends of an edge in order, whichever one it was started from. */
+export const orderEnds = (start: EdgeEnd, { role }: Port, end: EdgeEnd) =>
+  role === 'output' ? { from: start, to: end } : { from: end, to: start }
+
+/**
+ * Connects a port to a node. An output goes to the node's input, and an input
+ * comes from its output. If it has several, the nearest to `point` is used.
+ */
 export const connectAt = (
-  from: EdgeEnd,
+  start: EdgeEnd,
   nodeId: string,
   point: Point,
-): Operation<NodeNotFound | ConnectionRejected> =>
+): Operation<NodeNotFound | PortNotFound | ConnectionRejected> =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
+    const startNode = yield* findNode(state.document, start.nodeId)
+    const startPort = yield* findPort(startNode, start.portId)
     const node = yield* findNode(state.document, nodeId)
-    const { ports } = getNodeSpec(node.type)
-    const port = nearestPort(getNodeRect(node, heightOf), ports, point)
-    return yield* connect(from, { nodeId, portId: port.id })(state)
+    const port = nearestPort(
+      getNodeRect(node, heightOf),
+      getMatchingPorts(getNodeSpec(node.type).ports, startPort),
+      point,
+    )
+    const { from, to } = orderEnds(start, startPort, {
+      nodeId,
+      portId: port.id,
+    })
+    return yield* connect(from, to)(state)
   })

@@ -17,6 +17,11 @@ export type CanvasHandle = {
   getItemSize: (id: string) => { width: number; height: number } | null
   /** Pans just enough to bring a world rect into view. */
   reveal: (rect: Rect) => void
+  /**
+   * Shows a whole world rect, zooming out if it's large. Glides there, or jumps
+   * if `instant`.
+   */
+  fit: (rect: Rect, options?: { instant?: boolean }) => void
   requestDraw: () => void
 }
 

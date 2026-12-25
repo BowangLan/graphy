@@ -1,4 +1,5 @@
 /** Every operation, for use as `ops.moveNode(...)`. */
+export * from './arrange'
 export * from './edges'
 export * from './editing'
 export * from './entities'

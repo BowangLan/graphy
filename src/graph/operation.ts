@@ -1,6 +1,7 @@
 import { Context, Data, Effect } from 'effect'
 import type { HeightOf } from './layout'
 import type { EdgeType, MindMapDocument, MindMapNode, NodeColor } from './model'
+import { getNodeSpec } from './node-types'
 import type { GraphState } from './state'
 
 /** How new nodes and edges start out. */
@@ -67,6 +68,13 @@ export type Operation<E extends GraphError = never> = (
 export function findNode({ nodes }: MindMapDocument, id: string) {
   const node = nodes.find((candidate) => candidate.id === id)
   return node ? Effect.succeed(node) : Effect.fail(new NodeNotFound({ id }))
+}
+
+export function findPort(node: MindMapNode, portId: string) {
+  const port = getNodeSpec(node.type).ports.find(({ id }) => id === portId)
+  return port
+    ? Effect.succeed(port)
+    : Effect.fail(new PortNotFound({ nodeId: node.id, portId }))
 }
 
 export function updateNodes(

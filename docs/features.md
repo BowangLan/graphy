@@ -51,9 +51,10 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 **Requirements:** basic interactions for connecting nodes. Two connection points per node for now.
 
 - Each node has a port on its left and right sides, shown when you hover or select it.
-- Drag from a port to another node to connect them. The node you drag from is the parent.
+- Edges leave from the right side of a node (its output) and arrive on the left side of another (its input). This holds wherever the nodes are. To reach a node above, below or behind, curved and elbow edges loop around through the space between nodes.
+- Drag from a port to another node to connect them. From the right the other node becomes a child, and from the left a parent.
 - Drag from a port to empty canvas to create a connected node there.
-- Click a port to add a child on that side.
+- Click the right port to add a child, or the left one to add a parent.
 - Press Escape while dragging to cancel.
 - Click an edge to select it, then press Delete to remove it.
 - Two nodes can share only one edge, and a node can't connect to itself.
@@ -61,9 +62,26 @@ What Graphy does today for the people using it, grouped by area. Each area lists
 
 ### Placing new nodes
 
-- Children grow away from their parent's own parent: rightward on the right side of the map, leftward on the left.
+- Children go to the right of their parent, and parents added from the left port go to the left.
 - New children and siblings move down to the first free spot instead of overlapping.
 - The canvas pans when a new or newly selected node is out of view.
+
+### Layouts
+
+**Requirements:** arrange all nodes in a round cloud, or in tight columns by entity type. Nodes animate when they're moved.
+
+A map opens in columns by type, with all of it in view. So does a preset when you choose it.
+
+Click **Layout** in the top toolbar to arrange every node:
+
+- Cloud: packed into a filled circle. Types form rings from the middle out, in the order of the types.
+- Columns by Type: one column per entity type, side by side in the order of the types. Text nodes go last.
+- The map stays centered where it was, and the view moves and zooms out if needed to show all of it.
+- A selected node expands over its neighbors, so layouts don't leave room for it. Selected nodes are always on top.
+- Only positions change.
+- Nodes glide to their new places with their edges attached. You can drag a node or move the canvas before they arrive.
+- A dragged node stays under the pointer. With snapping on, it glides from one grid point to the next.
+- Nothing glides if your system is set to reduce motion.
 
 ### Keyboard
 
@@ -130,5 +148,5 @@ Click the settings button in the bottom-right toolbar, or press Ctrl/Cmd+, when 
 - Saving: reloading the page starts a new map.
 - Undo and redo, including for deleted nodes.
 - Selecting or moving a whole branch at once.
-- Automatic layout.
+- Keeping a layout up to date as nodes are added or changed.
 - Reattaching an existing edge, or labels on edges.

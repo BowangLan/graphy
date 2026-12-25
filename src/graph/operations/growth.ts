@@ -12,27 +12,25 @@ import { getEndAnchor, getNodeRect } from '../layout'
 import type {
   EdgeEnd,
   EntityTypeConfig,
-  MindMapNode,
   NodeType,
 } from '../model'
-import { createNode, DEFAULT_NODE_TYPE, getNodeSpec } from '../node-types'
+import {
+  createNode,
+  DEFAULT_NODE_TYPE,
+  getMatchingPorts,
+  getNodeSpec,
+} from '../node-types'
 import {
   findNode,
+  findPort,
   GraphEnvironment,
   PortNotFound,
   type NodeNotFound,
   type Operation,
 } from '../operation'
 import { getParentEdge } from '../state'
-import { createEdge } from './edges'
+import { createEdge, orderEnds } from './edges'
 import { addNode } from './nodes'
-
-const findPort = (node: MindMapNode, portId: string) => {
-  const port = getNodeSpec(node.type).ports.find(({ id }) => id === portId)
-  return port
-    ? Effect.succeed(port)
-    : Effect.fail(new PortNotFound({ nodeId: node.id, portId }))
-}
 
 const createTypedNode = Effect.fnUntraced(function* (
   type: NodeType,
@@ -58,11 +56,12 @@ export const addNodeAt = (
   })
 
 /**
- * Adds a child of `from`, with the port that faces it at `point`. With
- * `avoidOverlap` it slides from there to the first free spot.
+ * Adds a node connected to `start`, with its port at `point`. From an output
+ * it's a child, and from an input a parent. With `avoidOverlap` it slides from
+ * there to the first free spot.
  */
 export const addConnectedNode = (
-  from: EdgeEnd,
+  start: EdgeEnd,
   point: Point,
   {
     avoidOverlap = false,
@@ -72,12 +71,13 @@ export const addConnectedNode = (
   Effect.fnUntraced(function* (state) {
     const { createId, heightOf, getDefaults } = yield* GraphEnvironment
     const { nodes, entityTypes } = state.document
-    const parent = yield* findNode(state.document, from.nodeId)
-    const { direction } = yield* findPort(parent, from.portId)
+    const startNode = yield* findNode(state.document, start.nodeId)
+    const startPort = yield* findPort(startNode, start.portId)
+    const { direction } = startPort
 
-    const nodeType = type ?? parent.type
+    const nodeType = type ?? startNode.type
     const { size, ports } = getNodeSpec(nodeType, entityTypes)
-    const port = facingPort(ports, direction)
+    const port = facingPort(getMatchingPorts(ports, startPort), direction)
     let position = placeByPort(size, port, point)
     if (avoidOverlap) {
       position = findFreePosition(
@@ -87,38 +87,42 @@ export const addConnectedNode = (
       )
     }
     const node = yield* createTypedNode(nodeType, position, entityTypes)
-    const to = { nodeId: node.id, portId: port.id }
+    const { from, to } = orderEnds(start, startPort, {
+      nodeId: node.id,
+      portId: port.id,
+    })
     const edge = createEdge(createId(), getDefaults().edgeType, from, to)
     return yield* addNode(node, edge)(state)
   })
 
-/**
- * Adds a child on the given port. Without one, it grows away from the node's
- * own parent, and roots use their first port.
- */
-export const addChild = (
-  parentId: string,
-  portId?: string,
+/** Adds a node one level out from a port: a child, or a parent from an input. */
+export const addAtPort = (
+  nodeId: string,
+  portId: string,
   type?: NodeType,
 ): Operation<NodeNotFound | PortNotFound> =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
+    const node = yield* findNode(state.document, nodeId)
+    const port = yield* findPort(node, portId)
+    const anchor = getAnchor(getNodeRect(node, heightOf), port)
+    return yield* addConnectedNode({ nodeId, portId }, levelOut(anchor), {
+      avoidOverlap: true,
+      type,
+    })(state)
+  })
+
+/** Adds a child from the node's first output. */
+export const addChild = (
+  parentId: string,
+  type?: NodeType,
+): Operation<NodeNotFound | PortNotFound> =>
+  Effect.fnUntraced(function* (state) {
     const parent = yield* findNode(state.document, parentId)
-    const { ports } = getNodeSpec(parent.type)
-    let port = ports[0]
-    if (portId !== undefined) {
-      port = yield* findPort(parent, portId)
-    } else {
-      const inboundId = getParentEdge(state.document, parentId)?.to.portId
-      const inbound = ports.find(({ id }) => id === inboundId)
-      if (inbound) port = facingPort(ports, inbound.direction)
-    }
-    const anchor = getAnchor(getNodeRect(parent, heightOf), port)
-    return yield* addConnectedNode(
-      { nodeId: parentId, portId: port.id },
-      levelOut(anchor),
-      { avoidOverlap: true, type },
-    )(state)
+    const output = getNodeSpec(parent.type).ports.find(
+      ({ role }) => role === 'output',
+    )!
+    return yield* addAtPort(parentId, output.id, type)(state)
   })
 
 /** Adds a node under the same parent. The sibling of a root is another root. */

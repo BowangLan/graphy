@@ -7,11 +7,14 @@ type Props = Pick<
   ComponentProps<typeof Base.Positioner>,
   'side' | 'align' | 'sideOffset'
 > & {
+  /** Where focus goes on close. Defaults to the trigger. */
+  finalFocus?: ComponentProps<typeof Base.Popup>['finalFocus']
   className?: string
   children: ReactNode
 }
 
 export function MenuContent({
+  finalFocus,
   className,
   children,
   align = 'start',
@@ -27,6 +30,7 @@ export function MenuContent({
         {...position}
       >
         <Base.Popup
+          finalFocus={finalFocus}
           className={cn(
             popup,
             'max-h-(--available-height) min-w-44 overflow-y-auto py-1',

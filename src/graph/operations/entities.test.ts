@@ -145,7 +145,7 @@ describe('entity types', () => {
     })
 
     // Child inherits parent entity type by default or takes an explicit type.
-    graph.run(addChild('new-1', 'right', 'entity:company'))
+    graph.run(addChild('new-1', 'entity:company'))
     expect(graph.node('new-2').type).toBe('entity:company')
     expect(graph.node('new-2').appearance.color).toBe('purple')
 
@@ -217,7 +217,7 @@ describe('graph presets', () => {
     }
   })
 
-  it('every data preset has 3-10 entity types and at least 10 nodes per entity type', () => {
+  it('every data preset has 3-10 entity types and realistic 5-15 varied node counts per type', () => {
     const dataPresets = GRAPH_PRESETS.filter((preset) => preset.id !== 'blank')
     expect(dataPresets.length).toBeGreaterThanOrEqual(3)
 
@@ -227,10 +227,15 @@ describe('graph presets', () => {
       expect(entityTypes.length).toBeGreaterThanOrEqual(3)
       expect(entityTypes.length).toBeLessThanOrEqual(10)
 
-      for (const entityType of entityTypes) {
-        const count = doc.nodes.filter((n) => n.type === entityType.type).length
-        expect(count).toBeGreaterThanOrEqual(10)
+      const counts = entityTypes.map(
+        (entityType) =>
+          doc.nodes.filter((n) => n.type === entityType.type).length,
+      )
+      for (const count of counts) {
+        expect(count).toBeGreaterThanOrEqual(5)
+        expect(count).toBeLessThanOrEqual(15)
       }
+      expect(new Set(counts).size).toBeGreaterThan(1)
     }
   })
 })

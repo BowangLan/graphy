@@ -6,6 +6,8 @@ export type Camera = { x: number; y: number; zoom: number }
 export const MIN_ZOOM = 0.1
 export const MAX_ZOOM = 8
 const REVEAL_MARGIN = 48
+/** Clears the toolbars. */
+const FIT_MARGIN = 72
 
 export function screenToWorld(camera: Camera, point: Point): Point {
   return {
@@ -42,6 +44,33 @@ export function panToReveal(camera: Camera, rect: Rect, viewport: Size): Camera 
     viewport.height,
   )
   return dx || dy ? panBy(camera, dx, dy) : camera
+}
+
+/** Centers a world rect, zooming out from 100% as far as needed to fit it. */
+export function fitTo(rect: Rect, viewport: Size): Camera {
+  const zoom = Math.max(
+    MIN_ZOOM,
+    Math.min(
+      1,
+      (viewport.width - FIT_MARGIN * 2) / rect.width,
+      (viewport.height - FIT_MARGIN * 2) / rect.height,
+    ),
+  )
+  return {
+    x: viewport.width / 2 - (rect.x + rect.width / 2) * zoom,
+    y: viewport.height / 2 - (rect.y + rect.height / 2) * zoom,
+    zoom,
+  }
+}
+
+/** Every world point moves in a straight line on screen between the two. */
+export function mixCameras(from: Camera, to: Camera, amount: number): Camera {
+  const mix = (a: number, b: number) => a + (b - a) * amount
+  return {
+    x: mix(from.x, to.x),
+    y: mix(from.y, to.y),
+    zoom: mix(from.zoom, to.zoom),
+  }
 }
 
 /** How far to pan along one axis so a span fits inside the view. */

@@ -20,7 +20,8 @@ type Options = {
 
 /**
  * Dragging from a port connects to the node under the pointer, or adds one in
- * empty space. Clicking a port adds a child.
+ * empty space. Clicking a port adds one next to it. Edges always run from an
+ * output to an input, whichever one the drag starts from.
  */
 export function useConnectionDrag({
   canvasRef,
@@ -95,7 +96,7 @@ export function useConnectionDrag({
         const isDrag = connectionRef.current !== null
         cancel()
         if (!isDrag) {
-          if (run(ops.addChild(nodeId, port.id, activeType))) revealSelection()
+          if (run(ops.addAtPort(nodeId, port.id, activeType))) revealSelection()
           return
         }
         const point = canvas.toWorld(e)

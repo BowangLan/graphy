@@ -10,13 +10,19 @@ import { getMarquee, type Gesture } from '../gesture'
 import { drawGrid, type GridStyle } from '../grid'
 import { supportsHtmlInCanvas } from '../html-in-canvas'
 import { drawMarquee } from '../marquee'
+import type { GetPosition } from '../motion'
 import type { CanvasItem } from '../types'
 
 type Scene = {
   items: readonly CanvasItem[]
+  /** Drawn after the others. */
+  raisedIds: ReadonlySet<string>
   itemGutter: number
   grid: GridStyle
-  drawUnderlay?: (ctx: CanvasRenderingContext2D) => void
+  drawUnderlay?: (
+    ctx: CanvasRenderingContext2D,
+    getPosition: GetPosition,
+  ) => void
 }
 
 type Options = Scene & {
@@ -24,6 +30,8 @@ type Options = Scene & {
   elementsRef: RefObject<Map<string, HTMLElement>>
   cameraRef: RefObject<Camera>
   gestureRef: RefObject<Gesture>
+  /** Where to draw an item. Never changes identity. */
+  getPosition: GetPosition
 }
 
 /** Draws the canvas when the scene or its size changes, or when asked to. */
@@ -33,11 +41,19 @@ export function useCanvasRenderer({
   cameraRef,
   gestureRef,
   items,
+  raisedIds,
   itemGutter,
   grid,
   drawUnderlay,
+  getPosition,
 }: Options) {
-  const sceneRef = useRef<Scene>({ items, itemGutter, grid, drawUnderlay })
+  const sceneRef = useRef<Scene>({
+    items,
+    raisedIds,
+    itemGutter,
+    grid,
+    drawUnderlay,
+  })
   const sizeRef = useRef({ width: 0, height: 0 })
   const frameRef = useRef(0)
 
@@ -70,13 +86,21 @@ export function useCanvasRenderer({
     ctx.translate(camera.x, camera.y)
     ctx.scale(camera.zoom, camera.zoom)
     ctx.save()
-    scene.drawUnderlay?.(ctx)
+    scene.drawUnderlay?.(ctx, getPosition)
     ctx.restore()
 
     if (supportsHtmlInCanvas) {
-      for (const { id, x, y } of scene.items) {
-        const element = elementsRef.current.get(id)
+      const { items, raisedIds } = scene
+      const inDrawOrder = raisedIds.size
+        ? [
+            ...items.filter(({ id }) => !raisedIds.has(id)),
+            ...items.filter(({ id }) => raisedIds.has(id)),
+          ]
+        : items
+      for (const item of inDrawOrder) {
+        const element = elementsRef.current.get(item.id)
         if (!element?.offsetWidth || !element.offsetHeight) continue
+        const { x, y } = getPosition(item)
         // The browser also applies this transform to hit testing, so events
         // land on the element where it's drawn.
         ctx.drawElementImage(
@@ -94,7 +118,7 @@ export function useCanvasRenderer({
       const color = style.getPropertyValue('--color-foreground')
       drawMarquee(ctx, marquee, camera.zoom, color)
     }
-  }, [canvasRef, elementsRef, cameraRef, gestureRef])
+  }, [canvasRef, elementsRef, cameraRef, gestureRef, getPosition])
 
   const requestDraw = useCallback(() => {
     if (supportsHtmlInCanvas) {
@@ -106,9 +130,9 @@ export function useCanvasRenderer({
   }, [canvasRef, draw])
 
   useLayoutEffect(() => {
-    sceneRef.current = { items, itemGutter, grid, drawUnderlay }
+    sceneRef.current = { items, raisedIds, itemGutter, grid, drawUnderlay }
     requestDraw()
-  }, [items, itemGutter, grid, drawUnderlay, requestDraw])
+  }, [items, raisedIds, itemGutter, grid, drawUnderlay, requestDraw])
 
   useEffect(() => {
     const canvas = canvasRef.current

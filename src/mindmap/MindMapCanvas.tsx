@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useMemo, type RefObject } from 'react'
 import { InfiniteCanvas } from '../canvas/InfiniteCanvas'
+import type { GetPosition } from '../canvas/motion'
 import type { CanvasHandle } from '../canvas/types'
 import { getNodeRect, type HeightOf } from '../graph/layout'
 import type { MindMapNode, NodeType } from '../graph/model'
@@ -26,6 +27,13 @@ type Props = {
   onOpenSettings: () => void
 }
 
+/** Nodes where they're drawn, so edges stay attached while they move. */
+const placeNodes = (nodes: readonly MindMapNode[], getPosition: GetPosition) =>
+  nodes.map((node) => {
+    const position = getPosition(node)
+    return position === node ? node : { ...node, ...position }
+  })
+
 /** Turns input into graph operations, and draws the result. */
 export const MindMapCanvas = memo(function MindMapCanvas({
   canvasRef,
@@ -40,6 +48,12 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const selection = useGraph((graph) => graph.selection)
   const grid = useSettings((settings) => settings.grid)
   const scroll = useSettings((settings) => settings.scroll)
+  // Selected nodes expand, which can cover the ones below.
+  const raisedIds = useMemo(
+    () => new Set(getSelectedNodeIds(selection)),
+    [selection],
+  )
+  const snapToGrid = useSettings((settings) => settings.snapToGrid)
   const edgeType = useSettings((settings) => settings.edgeType)
 
   /** Pans to the selected node. Call it after an operation that selects one. */
@@ -75,9 +89,9 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   }, [run, edgeType])
 
   const drawUnderlay = useCallback(
-    (ctx: CanvasRenderingContext2D) =>
+    (ctx: CanvasRenderingContext2D, getPosition: GetPosition) =>
       drawEdges(ctx, {
-        map,
+        map: { ...map, nodes: placeNodes(map.nodes, getPosition) },
         selection,
         connection: connectionRef.current,
         newEdgeType: edgeType,
@@ -107,7 +121,9 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       ref={canvasRef}
       items={map.nodes}
       renderItem={renderNode}
+      raisedIds={raisedIds}
       itemGutter={NODE_GUTTER}
+      isDragStepped={snapToGrid}
       grid={grid}
       scroll={scroll}
       {...pointerEvents}

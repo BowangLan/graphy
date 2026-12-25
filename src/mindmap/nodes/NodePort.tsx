@@ -27,7 +27,7 @@ export const NodePort = memo(function NodePort({
     <button
       type="button"
       tabIndex={-1}
-      aria-label={`Connect from ${port.label}`}
+      aria-label={`Connect ${port.label}`}
       className={cn(
         'pointer-events-auto absolute flex size-6 -translate-1/2 cursor-crosshair touch-none items-center justify-center opacity-0 transition-opacity group-hover:opacity-100',
         isVisible && 'opacity-100',

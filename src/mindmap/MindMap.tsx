@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
 import type { CanvasHandle } from '../canvas/types'
 import type { HeightOf } from '../graph/layout'
+import { DEFAULT_LAYOUT } from '../graph/layouts'
 import type { MindMapDocument } from '../graph/model'
+import * as ops from '../graph/operations'
 import { MindMapWorkspace } from './MindMapWorkspace'
 import { NODE_GUTTER } from './nodes/gutter'
 import { useSettings } from './state/settings'
@@ -23,9 +25,11 @@ export function MindMap({ initialDocument, initialPresetId }: Props) {
   }, [])
   // The store only calls heightOf when it runs an operation, never in render.
   // oxlint-disable-next-line react/refs
-  const [store] = useState(() =>
-    createMindMapStore(initialDocument, heightOf, getDefaults),
-  )
+  const [store] = useState(() => {
+    const created = createMindMapStore(initialDocument, heightOf, getDefaults)
+    created.getState().run(ops.arrange(DEFAULT_LAYOUT))
+    return created
+  })
   return (
     <MindMapStoreContext value={store}>
       <MindMapWorkspace

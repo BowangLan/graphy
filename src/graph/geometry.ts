@@ -2,7 +2,12 @@ import type { Point, Rect, Size } from '../geometry'
 import type { Port } from './model'
 
 /** A port's resolved world position. */
-export type Anchor = { point: Point; direction: Point }
+export type Anchor = {
+  point: Point
+  direction: Point
+  /** The node it's on, for edges to go around. */
+  rect?: Rect
+}
 
 const LEVEL_GAP = 80
 const NODE_GAP = 16
@@ -17,6 +22,18 @@ export const centerOn = (size: Size, point: Point): Point => ({
   x: point.x - size.width / 2,
   y: point.y - size.height / 2,
 })
+
+/** The smallest rect around all of `rects`, which can't be empty. */
+export function boundsOf(rects: readonly Rect[]): Rect {
+  const x = Math.min(...rects.map((rect) => rect.x))
+  const y = Math.min(...rects.map((rect) => rect.y))
+  return {
+    x,
+    y,
+    width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x,
+    height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y,
+  }
+}
 
 export function contains(rect: Rect, point: Point) {
   return (
@@ -43,6 +60,7 @@ export function getAnchor(rect: Rect, port: Port): Anchor {
       y: rect.y + rect.height * port.position.y,
     },
     direction: port.direction,
+    rect,
   }
 }
 

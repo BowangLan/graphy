@@ -1,6 +1,7 @@
 import type { Point } from '../../geometry'
 import type { Anchor } from '../../graph/geometry'
 import type { EdgeType } from '../../graph/model'
+import { getRoute, isAhead } from './route'
 
 export type EdgeSpec = {
   /** World-space path, used for both drawing and hit testing. */
@@ -9,8 +10,7 @@ export type EdgeSpec = {
   getMidpoint: (from: Anchor, to: Anchor) => Point
 }
 
-/** How far an elbow runs straight out of a port before it doubles back. */
-const ELBOW_STUB = 24
+const CORNER_RADIUS = 12
 
 function curveControlPoints(from: Anchor, to: Anchor) {
   const distance = Math.hypot(
@@ -33,6 +33,10 @@ function curveControlPoints(from: Anchor, to: Anchor) {
 export const edgeTypes: Record<EdgeType, EdgeSpec> = {
   curve: {
     getPath(from, to) {
+      // A curve back to a node behind would be hidden by the nodes.
+      if (!isAhead(from, to)) {
+        return roundedLine([from.point, ...getRoute(from, to), to.point])
+      }
       const { c1, c2 } = curveControlPoints(from, to)
       const path = new Path2D()
       path.moveTo(from.point.x, from.point.y)
@@ -40,6 +44,7 @@ export const edgeTypes: Record<EdgeType, EdgeSpec> = {
       return path
     },
     getMidpoint(from, to) {
+      if (!isAhead(from, to)) return getRouteMidpoint(from, to)
       const { c1, c2 } = curveControlPoints(from, to)
       return {
         x: (from.point.x + 3 * c1.x + 3 * c2.x + to.point.x) / 8,
@@ -56,41 +61,37 @@ export const edgeTypes: Record<EdgeType, EdgeSpec> = {
   },
   elbow: {
     getPath: (from, to) =>
-      polyline([from.point, ...getElbowCorners(from, to), to.point]),
-    getMidpoint: (from, to) => {
-      const corners = getElbowCorners(from, to)
-      const midIndex = Math.floor(corners.length / 2)
-      const a = corners[midIndex - 1] ?? from.point
-      const b = corners[midIndex] ?? to.point
-      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-    },
+      polyline([from.point, ...getRoute(from, to), to.point]),
+    getMidpoint: getRouteMidpoint,
   },
 }
 
-function getElbowCorners(from: Anchor, to: Anchor): Point[] {
-  // Ports on facing sides, with the child ahead: one step in the middle.
-  const isAhead =
-    from.direction.x !== 0 &&
-    to.direction.x === -from.direction.x &&
-    (to.point.x - from.point.x) * from.direction.x >= 0
-  if (isAhead) {
-    const x = (from.point.x + to.point.x) / 2
-    return [
-      { x, y: from.point.y },
-      { x, y: to.point.y },
-    ]
-  }
-  // Otherwise leave both ports outward, and cross over halfway between.
-  const start = stub(from)
-  const end = stub(to)
-  const y = (start.y + end.y) / 2
-  return [start, { x: start.x, y }, { x: end.x, y }, end]
+function getRouteMidpoint(from: Anchor, to: Anchor): Point {
+  const corners = getRoute(from, to)
+  const middle = corners.length / 2
+  const a = corners[middle - 1]
+  const b = corners[middle]
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
 }
 
-const stub = ({ point, direction }: Anchor): Point => ({
-  x: point.x + direction.x * ELBOW_STUB,
-  y: point.y + direction.y * ELBOW_STUB,
-})
+function roundedLine(points: Point[]) {
+  const path = new Path2D()
+  path.moveTo(points[0].x, points[0].y)
+  for (let i = 1; i < points.length - 1; i++) {
+    const [before, corner, after] = points.slice(i - 1, i + 2)
+    const radius = Math.min(
+      CORNER_RADIUS,
+      distance(before, corner) / 2,
+      distance(corner, after) / 2,
+    )
+    path.arcTo(corner.x, corner.y, after.x, after.y, radius)
+  }
+  const end = points[points.length - 1]
+  path.lineTo(end.x, end.y)
+  return path
+}
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 function polyline([start, ...rest]: Point[]) {
   const path = new Path2D()

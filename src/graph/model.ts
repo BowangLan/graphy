@@ -116,9 +116,13 @@ export type MindMapNode<T extends NodeType = NodeType> =
   | (T extends BuiltInNodeType ? BuiltInNode<T> : never)
   | (T extends EntityNodeType ? EntityNode<T> : never)
 
+export type PortRole = 'input' | 'output'
+
 /** A place on a node where edges attach. */
 export type Port = {
   id: string
+  /** Edges run from an output to an input. */
+  role: PortRole
   label: string
   /** Position as a fraction of the node's size: { x: 1, y: 0.5 } is mid-right. */
   position: Point

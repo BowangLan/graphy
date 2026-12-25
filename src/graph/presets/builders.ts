@@ -55,12 +55,13 @@ export function columnNodes(
   )
 }
 
+/** Edges leave from the right and arrive on the left, like everywhere else. */
 export function relation(
   id: string,
   fromNodeId: string,
-  fromPortId: string,
+  fromPortId: 'right',
   toNodeId: string,
-  toPortId: string,
+  toPortId: 'left',
   label: string,
 ): MindMapEdge {
   return createEdge(
