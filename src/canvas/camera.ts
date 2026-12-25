@@ -27,3 +27,5 @@ export function zoomTo(camera: Camera, zoom: number, anchor: Point): Camera {
     zoom: next,
   }
 }
+
+export type Rect = { x: number; y: number; width: number; height: number }

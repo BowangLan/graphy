@@ -1,11 +1,13 @@
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   type PointerEvent,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { Button } from '../components/ui/button'
 import { MinusIcon, PlusIcon } from '../components/ui/icons'
@@ -16,6 +18,7 @@ import {
   zoomTo,
   type Camera,
   type Point,
+  type Rect,
 } from './camera'
 import { supportsHtmlInCanvas } from './html-in-canvas'
 
@@ -27,16 +30,44 @@ export type CanvasItem = {
   content: ReactNode
 }
 
-type Props = {
-  items: CanvasItem[]
-  onItemMove: (id: string, x: number, y: number) => void
+export type CanvasHandle = {
+  toWorld: (event: { clientX: number; clientY: number }) => Point
+  getZoom: () => number
+  /** Layout size in world units, or null before the item is mounted. */
+  getItemSize: (id: string) => { width: number; height: number } | null
+  /** Pans just enough to bring a world rect into view. */
+  reveal: (rect: Rect) => void
+  requestDraw: () => void
 }
 
-type Drag =
-  | { type: 'pan' }
-  /** `grab` is the pointer's world offset from the item's origin. */
-  | { type: 'item'; id: string; grab: Point }
+type Props = {
+  ref?: Ref<CanvasHandle>
+  items: CanvasItem[]
+  onItemMove: (id: string, x: number, y: number) => void
+  onItemPress?: (id: string) => void
+  /** Points are in world coordinates. */
+  onBackgroundClick?: (point: Point) => void
+  onDoubleClick?: (itemId: string | null, point: Point) => void
+  /**
+   * Plain keys not aimed at a control or overlay. Call preventDefault to stop
+   * the canvas from handling the key too.
+   */
+  onKeyDown?: (event: KeyboardEvent) => void
+  /** Draws between the grid and the items, in world coordinates. */
+  drawUnderlay?: (ctx: CanvasRenderingContext2D) => void
+}
 
+type Drag = {
+  /** Null pans. `grab` is the pointer's world offset from the item's origin. */
+  item: { id: string; grab: Point } | null
+  start: Point
+  /** False until the pointer passes DRAG_THRESHOLD, so clicks don't nudge. */
+  moved: boolean
+  forcePan: boolean
+}
+
+const DRAG_THRESHOLD = 3
+const REVEAL_MARGIN = 48
 const ZOOM_STEP = 1.25
 const ARROW_PAN = 64
 const GRID_SIZE = 24
@@ -57,17 +88,30 @@ const INTERACTIVE = [
   '[data-canvas-interactive]',
 ].join()
 
-export function InfiniteCanvas({ items, onItemMove }: Props) {
+export function InfiniteCanvas({
+  ref,
+  items,
+  onItemMove,
+  onItemPress,
+  onBackgroundClick,
+  onDoubleClick,
+  onKeyDown: onKeyDownProp,
+  drawUnderlay,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const elementsRef = useRef(new Map<string, HTMLElement>())
   const itemsRef = useRef(items)
+  const drawUnderlayRef = useRef(drawUnderlay)
+  const onKeyDownRef = useRef(onKeyDownProp)
   // The camera lives in a ref so panning doesn't re-render React.
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
   const sizeRef = useRef({ width: 0, height: 0 })
   const frameRef = useRef(0)
   const pointersRef = useRef(new Map<number, Point>())
   const dragRef = useRef<Drag | null>(null)
+  /** Item under the last press; null is the background, undefined a pan. */
+  const pressRef = useRef<string | null | undefined>(undefined)
   const spaceRef = useRef(false)
   const [zoom, setZoom] = useState(1)
 
@@ -96,9 +140,13 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
       getComputedStyle(canvas).getPropertyValue('--color-grid'),
     )
 
-    if (!supportsHtmlInCanvas) return
     ctx.translate(camera.x, camera.y)
     ctx.scale(camera.zoom, camera.zoom)
+    ctx.save()
+    drawUnderlayRef.current?.(ctx)
+    ctx.restore()
+
+    if (!supportsHtmlInCanvas) return
     for (const { id, x, y } of itemsRef.current) {
       const element = elementsRef.current.get(id)
       if (!element?.offsetWidth || !element.offsetHeight) continue
@@ -150,17 +198,67 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
   const updateCursor = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    canvas.style.cursor = dragRef.current
+    canvas.style.cursor = dragRef.current?.moved
       ? 'grabbing'
       : spaceRef.current
         ? 'grab'
         : ''
   }, [])
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      toWorld: (event) =>
+        screenToWorld(
+          cameraRef.current,
+          toCanvasPoint(canvasRef.current!, event),
+        ),
+      getZoom: () => cameraRef.current.zoom,
+      getItemSize: (id) => {
+        const element = elementsRef.current.get(id)
+        return element
+          ? { width: element.offsetWidth, height: element.offsetHeight }
+          : null
+      },
+      reveal: (rect) => {
+        const canvas = canvasRef.current!
+        const camera = cameraRef.current
+        const dx = revealOffset(
+          rect.x * camera.zoom + camera.x,
+          rect.width * camera.zoom,
+          canvas.clientWidth,
+        )
+        const dy = revealOffset(
+          rect.y * camera.zoom + camera.y,
+          rect.height * camera.zoom,
+          canvas.clientHeight,
+        )
+        if (dx || dy) setCamera(panBy(camera, dx, dy))
+      },
+      requestDraw,
+    }),
+    [requestDraw, setCamera],
+  )
+
+  // Start with the world origin in the middle of the screen.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current!
+    cameraRef.current = {
+      x: Math.round(canvas.clientWidth / 2),
+      y: Math.round(canvas.clientHeight / 2),
+      zoom: 1,
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    onKeyDownRef.current = onKeyDownProp
+  }, [onKeyDownProp])
+
   useLayoutEffect(() => {
     itemsRef.current = items
+    drawUnderlayRef.current = drawUnderlay
     requestDraw()
-  }, [items, requestDraw])
+  }, [items, drawUnderlay, requestDraw])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -248,6 +346,9 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
       }
 
       if (event.altKey || isInteractive(event.target)) return
+      onKeyDownRef.current?.(event)
+      if (event.defaultPrevented) return
+
       const camera = cameraRef.current
       if (event.code === 'Space') {
         spaceRef.current = true
@@ -300,15 +401,23 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
     const id = (event.target as Element).closest<HTMLElement>('[data-item-id]')
       ?.dataset.itemId
     const item = items.find((candidate) => candidate.id === id)
-    if (item && !forcePan && pointersRef.current.size === 1) {
+    const isFirst = pointersRef.current.size === 1
+    pressRef.current = forcePan || !isFirst ? undefined : (item?.id ?? null)
+
+    let grabbed: Drag['item'] = null
+    if (item && !forcePan && isFirst) {
       const world = screenToWorld(cameraRef.current, point)
-      dragRef.current = {
-        type: 'item',
+      grabbed = {
         id: item.id,
         grab: { x: world.x - item.x, y: world.y - item.y },
       }
-    } else {
-      dragRef.current = { type: 'pan' }
+      onItemPress?.(item.id)
+    }
+    dragRef.current = {
+      item: grabbed,
+      start: point,
+      moved: !isFirst,
+      forcePan,
     }
     updateCursor()
   }
@@ -321,9 +430,16 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
     const point = toCanvasPoint(event.currentTarget, event)
     const camera = cameraRef.current
 
-    if (drag.type === 'item') {
+    if (!drag.moved) {
+      if (distance(point, drag.start) < DRAG_THRESHOLD) return
+      drag.moved = true
+      updateCursor()
+    }
+
+    if (drag.item) {
+      const { id, grab } = drag.item
       const world = screenToWorld(camera, point)
-      onItemMove(drag.id, world.x - drag.grab.x, world.y - drag.grab.y)
+      onItemMove(id, world.x - grab.x, world.y - grab.y)
     } else if (pointers.size === 2) {
       // Pinch: follow the midpoint, zoom by the change in distance.
       const other = [...pointers].find(([id]) => id !== event.pointerId)![1]
@@ -344,15 +460,26 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
     pointers.set(event.pointerId, point)
   }
 
+  const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current
+    if (!pointersRef.current.has(event.pointerId) || !drag) return
+    if (!drag.item && !drag.moved && !drag.forcePan) {
+      onBackgroundClick?.(screenToWorld(cameraRef.current, drag.start))
+    }
+  }
+
   // Also fires after pointerup and pointercancel.
   const onLostPointerCapture = (event: PointerEvent<HTMLCanvasElement>) => {
     pointersRef.current.delete(event.pointerId)
-    dragRef.current = pointersRef.current.size ? { type: 'pan' } : null
+    const [remaining] = pointersRef.current.values()
+    dragRef.current = remaining
+      ? { item: null, start: remaining, moved: true, forcePan: false }
+      : null
     updateCursor()
   }
 
   return (
-    <div ref={containerRef} className="fixed inset-0 overflow-hidden">
+    <div ref={containerRef} className="fixed inset-0 overflow-clip">
       <canvas
         ref={canvasRef}
         content="drawable"
@@ -360,7 +487,20 @@ export function InfiniteCanvas({ items, onItemMove }: Props) {
         className="absolute inset-0 size-full touch-none select-none"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
         onLostPointerCapture={onLostPointerCapture}
+        onDoubleClick={(event) => {
+          if (isInteractive(event.target)) return
+          // Pointer capture hides the item from this event, so use the press.
+          if (pressRef.current === undefined) return
+          onDoubleClick?.(
+            pressRef.current,
+            screenToWorld(
+              cameraRef.current,
+              toCanvasPoint(event.currentTarget, event),
+            ),
+          )
+        }}
       >
         {items.map((item) => (
           <div
@@ -471,6 +611,17 @@ function toCanvasPoint(
 ): Point {
   const rect = canvas.getBoundingClientRect()
   return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+}
+
+/** How far to pan along one axis so a span fits inside the view. */
+function revealOffset(start: number, length: number, viewport: number) {
+  const end = start + length
+  if (start < REVEAL_MARGIN) return REVEAL_MARGIN - start
+  if (end > viewport - REVEAL_MARGIN) {
+    // Keep the start visible when the span is longer than the view.
+    return Math.max(viewport - REVEAL_MARGIN - end, REVEAL_MARGIN - start)
+  }
+  return 0
 }
 
 function isInteractive(target: EventTarget | null) {

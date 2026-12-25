@@ -1,22 +1,25 @@
-import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { InfiniteCanvas, type CanvasItem } from '../canvas/InfiniteCanvas'
+import { MindMap } from '../mindmap/MindMap'
+import type { MindMapDocument } from '../mindmap/types'
 
 export const Route = createFileRoute('/')({
   component: Home,
 })
 
-function Home() {
-  const [items, setItems] = useState<CanvasItem[]>([])
+// Centered on the world origin, where the canvas starts.
+const NEW_DOCUMENT: MindMapDocument = {
+  nodes: [
+    {
+      id: 'root',
+      type: 'text',
+      x: -100,
+      y: -23,
+      data: { text: 'Central idea' },
+    },
+  ],
+  edges: [],
+}
 
-  return (
-    <InfiniteCanvas
-      items={items}
-      onItemMove={(id, x, y) =>
-        setItems((prev) =>
-          prev.map((item) => (item.id === id ? { ...item, x, y } : item)),
-        )
-      }
-    />
-  )
+function Home() {
+  return <MindMap initialDocument={NEW_DOCUMENT} />
 }
