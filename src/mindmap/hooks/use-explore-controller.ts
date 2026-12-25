@@ -113,7 +113,7 @@ export function stripProxyNodeId(id: string): string {
   return id.startsWith(PROXY_ID_PREFIX) ? id.slice(PROXY_ID_PREFIX.length) : id
 }
 
-export type RollupPopoverAnchor = {
+type EntityTypePopoverAnchor = {
   entityType: EntityNodeType
   anchorPoint: Point
 }
@@ -455,8 +455,10 @@ export function useExploreController({
     ? false
     : hideUnconnectedByFilter
 
+  const [typeEditor, setTypeEditor] =
+    useState<EntityTypePopoverAnchor | null>(null)
   const [rollupPopover, setRollupPopover] =
-    useState<RollupPopoverAnchor | null>(null)
+    useState<EntityTypePopoverAnchor | null>(null)
   const [matrixConnect, setMatrixConnect] =
     useState<MatrixConnectAnchor | null>(null)
   const [proxyViewportWorld, setProxyViewportWorld] = useState<Rect | null>(null)
@@ -1877,6 +1879,10 @@ export function useExploreController({
 
       const explore = useExploreStore.getState()
       switch (worldHit.kind) {
+        case 'edit-entity-type':
+          setTypeEditor({ entityType: worldHit.entityType, anchorPoint: screen })
+          return true
+
         case 'sheet-toggle': {
           if (
             explore.activeMode?.kind === 'sheet' &&
@@ -2033,6 +2039,7 @@ export function useExploreController({
         heightOf,
         widthOf,
         hoveredWorldPoint: lastWorldPointRef.current,
+        editableHeaders: activeMode === null,
         sheetHeaders: effectiveSheetHeaders,
         sheetSortBy,
         sheetGroupBy,
@@ -2193,6 +2200,11 @@ export function useExploreController({
     onScreenPointerMove,
     onScreenClick,
     syncProxyViewport,
+    typeEditor,
+    editingType: typeEditor
+      ? getEntityTypeConfig(map.entityTypes, typeEditor.entityType)
+      : undefined,
+    setTypeEditor,
     rollupPopover,
     setRollupPopover,
     activeSheetRollups,

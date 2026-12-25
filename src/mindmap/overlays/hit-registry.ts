@@ -3,6 +3,7 @@ import { contains } from '../../graph/geometry'
 import type { EntityNodeType } from '../../graph/model'
 
 export type WorldHitTarget =
+  | { kind: 'edit-entity-type'; entityType: EntityNodeType; rect: Rect }
   | { kind: 'sheet-toggle'; entityType: EntityNodeType; rect: Rect }
   | {
       kind: 'sheet-sort'

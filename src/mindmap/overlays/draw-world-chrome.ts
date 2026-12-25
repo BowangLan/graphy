@@ -58,6 +58,7 @@ export type WorldChromeScene = {
   widthOf?: WidthOf
   hoveredWorldPoint?: Point | null
   /** Sheet / column headers and controls. */
+  editableHeaders?: boolean
   sheetHeaders?: readonly SheetColumnHeader[]
   sheetSortBy?: ReadonlyMap<EntityNodeType, { key: string; dir: 'asc' | 'desc' }>
   sheetGroupBy?: ReadonlyMap<EntityNodeType, string>
@@ -344,7 +345,18 @@ function drawSheetHeaders(
         width: btnSize,
         height: btnSize,
       }
+      const editable = scene.editableHeaders && typeConfig
+      if (editable) {
+        hits?.addWorld({
+          kind: 'edit-entity-type',
+          entityType: header.entityType,
+          rect: header.rect,
+        })
+      }
+      // Register the sheet button last so it wins inside the header.
       const hovered = isHovered(btnRect, hoveredWorldPoint)
+      const titleHovered =
+        editable && !hovered && isHovered(header.rect, hoveredWorldPoint)
       if (hovered) {
         drawCrispRect(ctx, btnRect, {
           fill: tokens.hover,
@@ -419,14 +431,14 @@ function drawSheetHeaders(
         header.label.toUpperCase(),
         maxLabelW,
       )
-      ctx.fillStyle = tokens.muted
+      ctx.fillStyle = titleHovered ? tokens.foreground : tokens.muted
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.fillText(labelText, cursorX, centerY + 0.5)
 
       const labelW = Math.ceil(ctx.measureText(labelText).width)
       ctx.font = `400 11px ${tokens.fontFamily}`
-      ctx.fillStyle = tokens.borderStrong
+      ctx.fillStyle = titleHovered ? tokens.muted : tokens.borderStrong
       ctx.fillText(countText, cursorX + labelW + 6, centerY + 0.5)
       ctx.restore()
       continue

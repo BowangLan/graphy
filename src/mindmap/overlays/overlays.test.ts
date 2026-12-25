@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { intersectRayWithRect, packIntervals1D } from './draw-screen-chrome'
+import { drawWorldUnderlay } from './draw-world-chrome'
 import { createHitRegistry } from './hit-registry'
 import { formatCompactDelta } from './tokens'
 
@@ -54,6 +55,58 @@ describe('createHitRegistry', () => {
     hits.clearScreen()
     expect(hits.findScreenAt({ x: 50, y: 112 })).toBeNull()
   })
+})
+
+it('opens type editing only on graph headers and preserves the sheet button', () => {
+  const hits = createHitRegistry()
+  const ctx = {
+    save() {}, restore() {}, strokeRect() {}, beginPath() {}, moveTo() {},
+    lineTo() {}, stroke() {}, fillText() {}, measureText: () => ({ width: 20 }),
+  } as unknown as CanvasRenderingContext2D
+  const entityType = 'entity:person'
+  const header = {
+    entityType,
+    label: 'Person',
+    count: 2,
+    rect: { x: 0, y: 0, width: 232, height: 42 },
+    isUnfolded: false,
+  } as const
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
+  try {
+    for (const editableHeaders of [true, false]) {
+      drawWorldUnderlay(
+        ctx,
+        {
+          editableHeaders,
+          sheetHeaders: [header],
+          document: {
+            nodes: [],
+            edges: [],
+            entityTypes: [
+              {
+                type: entityType,
+                label: 'Person',
+                icon: 'person',
+                color: 'blue',
+                colorMode: 'none',
+              },
+            ],
+          },
+        },
+        (item) => item,
+        hits,
+      )
+      const title = hits.findWorldAt({ x: 10, y: 21 })
+      if (editableHeaders) {
+        expect(title).toMatchObject({ kind: 'edit-entity-type', entityType })
+      } else {
+        expect(title).toBeNull()
+      }
+      expect(hits.findWorldAt({ x: 221, y: 21 })?.kind).toBe('sheet-toggle')
+    }
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 describe('intersectRayWithRect (Liang–Barsky)', () => {

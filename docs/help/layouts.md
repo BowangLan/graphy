@@ -13,6 +13,8 @@ Click **Layout** in the top toolbar to arrange every node:
 
 The map stays centered where it was, and the view moves and zooms out if needed to show all of it. Only positions change.
 
+In the default graph view, click a column’s type name or count to open **Edit Entity Type**. Changes apply to the whole type. Click the table icon beside the name to open its sheet.
+
 ## Motion
 
 - Nodes glide to their new places with their edges attached. You can drag a node or move the canvas before they arrive.

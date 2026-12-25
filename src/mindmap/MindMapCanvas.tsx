@@ -20,6 +20,7 @@ import * as ops from '../graph/operations'
 import { getFocusedNodeId, getSelectedNodeIds } from '../graph/state'
 import { drawApertureFrame, drawEdges } from './edges/draw-edges'
 import type { Hovered } from './edges/highlight'
+import { EntityTypePopover } from './entity-types/EntityTypePopover'
 import { MatrixConnectPopover, RollupPopover } from './explore'
 import { useConnectionDrag } from './hooks/use-connection-drag'
 import { useEdgeFlow } from './hooks/use-edge-flow'
@@ -411,6 +412,17 @@ export const MindMapCanvas = memo(function MindMapCanvas({
           />
         }
       />
+
+      {explore.typeEditor && explore.editingType && (
+        <EntityTypePopover
+          open
+          entity={explore.editingType}
+          anchorPoint={explore.typeEditor.anchorPoint}
+          onOpenChange={(open) => {
+            if (!open) explore.setTypeEditor(null)
+          }}
+        />
+      )}
 
       {explore.rollupPopover && (
         <RollupPopover
