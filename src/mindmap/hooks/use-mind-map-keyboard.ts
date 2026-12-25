@@ -11,6 +11,8 @@ const ARROWS: Record<string, Point> = {
 }
 
 type Options = {
+  /** Null when every node is visible. */
+  visibleNodeIds: ReadonlySet<string> | null
   cancelConnection: () => boolean
   revealSelection: () => void
   onOpenHelp: () => void
@@ -19,6 +21,7 @@ type Options = {
 
 /** The mind map's keys. Those it doesn't handle are left to the canvas. */
 export function useMindMapKeyboard({
+  visibleNodeIds,
   cancelConnection,
   revealSelection,
   onOpenHelp,
@@ -75,7 +78,16 @@ export function useMindMapKeyboard({
     } else if (event.key === 'Enter' && !event.shiftKey) {
       if (canAdd && run(ops.addSibling(id))) revealSelection()
     } else if (ARROWS[event.key]) {
-      if (run(ops.selectInDirection(ARROWS[event.key]))) revealSelection()
+      if (
+        run(
+          ops.selectInDirection(
+            ARROWS[event.key],
+            visibleNodeIds ?? undefined,
+          ),
+        )
+      ) {
+        revealSelection()
+      }
     } else {
       return
     }

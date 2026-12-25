@@ -36,12 +36,14 @@ export const toggleNode = (id: string): Operation<NodeNotFound> =>
 export const selectInRect = (
   rect: Rect,
   baseIds: readonly string[] = [],
+  visibleIds?: ReadonlySet<string>,
 ): Operation =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
     const hits = state.document.nodes
       .filter(
         (node) =>
+          (!visibleIds || visibleIds.has(node.id)) &&
           !baseIds.includes(node.id) &&
           intersects(rect, getNodeRect(node, heightOf)),
       )
@@ -50,13 +52,18 @@ export const selectInRect = (
   })
 
 /** Moves the selection to the nearest node, from the latest selected one. */
-export const selectInDirection = (direction: Point): Operation =>
+export const selectInDirection = (
+  direction: Point,
+  visibleIds?: ReadonlySet<string>,
+): Operation =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
-    const candidates = state.document.nodes.map((node) => ({
-      id: node.id,
-      rect: getNodeRect(node, heightOf),
-    }))
+    const candidates = state.document.nodes
+      .filter((node) => !visibleIds || visibleIds.has(node.id))
+      .map((node) => ({
+        id: node.id,
+        rect: getNodeRect(node, heightOf),
+      }))
     const latestId = getSelectedNodeIds(state.selection).at(-1)
     const from = candidates.find(({ id }) => id === latestId)
     const next = from && findInDirection(from.rect, candidates, direction)

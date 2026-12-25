@@ -19,6 +19,8 @@ type Options = {
   heightOf: HeightOf
   /** The type of node to add. */
   activeType: NodeType
+  /** Null when every node is visible. */
+  visibleNodeIds: ReadonlySet<string> | null
   onHoverChange: (hovered: Hovered) => void
 }
 
@@ -27,6 +29,7 @@ export function useMindMapPointer({
   canvasRef,
   heightOf,
   activeType,
+  visibleNodeIds,
   onHoverChange,
 }: Options): Required<CanvasPointerEvents> {
   const store = useMindMapStore()
@@ -39,13 +42,21 @@ export function useMindMapPointer({
   const { run } = store.getState()
   const getSelectedIds = () =>
     getSelectedNodeIds(store.getState().graph.selection)
-  const getEdgeAt = (point: Point) =>
-    findEdgeAt(
-      store.getState().graph.document,
+  const getEdgeAt = (point: Point) => {
+    const { document } = store.getState().graph
+    const visibleDoc = visibleNodeIds
+      ? {
+          ...document,
+          nodes: document.nodes.filter((node) => visibleNodeIds.has(node.id)),
+        }
+      : document
+    return findEdgeAt(
+      visibleDoc,
       point,
       canvasRef.current?.getZoom() ?? 1,
       heightOf,
     )
+  }
 
   return {
     onItemMove: (id, x, y) => {
@@ -81,7 +92,13 @@ export function useMindMapPointer({
       marqueeBaseRef.current = additive ? getSelectedIds() : []
     },
     onMarqueeChange: (rect) =>
-      run(ops.selectInRect(rect, marqueeBaseRef.current)),
+      run(
+        ops.selectInRect(
+          rect,
+          marqueeBaseRef.current,
+          visibleNodeIds ?? undefined,
+        ),
+      ),
     onBackgroundClick: (point, additive) => {
       if (additive) return
       const edge = getEdgeAt(point)

@@ -14,6 +14,7 @@ import * as ops from '../../graph/operations'
 import { getSelectedNodeIds } from '../../graph/state'
 import { AppearancePopover } from '../appearance/AppearancePopover'
 import { getNodeColor } from '../appearance/colors'
+import { useSettings } from '../state/settings'
 import {
   useEntityTypes,
   useGraph,
@@ -61,6 +62,10 @@ export const NodeView = memo(function NodeView({
     return ids.length === 1 && ids[0] === id
   })
   const isEditing = useGraph(({ editing }) => editing?.id === id)
+  const expandOnFocus = useSettings(
+    (settings) =>
+      settings.focusBehavior === 'relayout' && settings.focusExpandNode,
+  )
   const ref = useRef<HTMLDivElement>(null)
 
   const entityType = getEntityTypeConfig(entityTypes, type)
@@ -162,6 +167,7 @@ export const NodeView = memo(function NodeView({
             data={data}
             entityType={entityType}
             isEditing={isEditing}
+            isExpanded={isActive && expandOnFocus}
             onChange={changeData}
             onDone={stopEditing}
           />

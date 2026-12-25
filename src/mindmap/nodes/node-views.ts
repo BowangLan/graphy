@@ -14,6 +14,8 @@ export type NodeContentProps<T extends NodeType> = {
   data: NodeDataFor<T>
   entityType?: EntityTypeConfig
   isEditing: boolean
+  /** Shows extra details (such as entity properties) without entering edit mode. */
+  isExpanded?: boolean
   /** Called on every change. Escape restores the data from before the edit. */
   onChange: (data: NodeDataFor<T>) => void
   onDone: () => void

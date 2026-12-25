@@ -10,6 +10,7 @@ import { drawEdges } from './edges/draw-edges'
 import type { Hovered } from './edges/highlight'
 import { useConnectionDrag } from './hooks/use-connection-drag'
 import { useEdgeFlow } from './hooks/use-edge-flow'
+import { useFocusLayout } from './hooks/use-focus-layout'
 import { useMindMapKeyboard } from './hooks/use-mind-map-keyboard'
 import { useMindMapPointer } from './hooks/use-mind-map-pointer'
 import { NODE_GUTTER } from './nodes/gutter'
@@ -56,9 +57,14 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   )
   const snapToGrid = useSettings((settings) => settings.snapToGrid)
   const edgeType = useSettings((settings) => settings.edgeType)
+  const { visibleNodes, visibleNodeIds } = useFocusLayout({
+    canvasRef,
+    heightOf,
+  })
 
   /** Pans to the selected node. Call it after an operation that selects one. */
   const revealSelection = useCallback(() => {
+    if (useSettings.getState().focusBehavior === 'relayout') return
     const { document, selection } = store.getState().graph
     const id = getSelectedNodeIds(selection).at(-1)
     const node = document.nodes.find((candidate) => candidate.id === id)
@@ -79,9 +85,11 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     canvasRef,
     heightOf,
     activeType,
+    visibleNodeIds,
     onHoverChange: setHovered,
   })
   const keyboardEvents = useMindMapKeyboard({
+    visibleNodeIds,
     cancelConnection,
     revealSelection,
     onOpenHelp,
@@ -96,7 +104,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const drawUnderlay = useCallback(
     (ctx: CanvasRenderingContext2D, getPosition: GetPosition) =>
       drawEdges(ctx, {
-        map: { ...map, nodes: placeNodes(map.nodes, getPosition) },
+        map: { ...map, nodes: placeNodes(visibleNodes, getPosition) },
         selection,
         hovered,
         connection: connectionRef.current,
@@ -104,7 +112,16 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         flowOffset: flowOffsetRef.current,
         heightOf,
       }),
-    [map, selection, hovered, connectionRef, edgeType, flowOffsetRef, heightOf],
+    [
+      map,
+      visibleNodes,
+      selection,
+      hovered,
+      connectionRef,
+      edgeType,
+      flowOffsetRef,
+      heightOf,
+    ],
   )
 
   const renderNode = useCallback(
@@ -125,7 +142,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   return (
     <InfiniteCanvas
       ref={canvasRef}
-      items={map.nodes}
+      items={visibleNodes}
       renderItem={renderNode}
       raisedIds={raisedIds}
       itemGutter={NODE_GUTTER}

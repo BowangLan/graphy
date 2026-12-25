@@ -125,13 +125,16 @@ Delete and Escape also work on a selected edge.
 
 Click the settings button in the bottom-right toolbar, or press Ctrl/Cmd+, when you aren't editing text.
 
-| Setting          | Choices                          | Default |
-| ---------------- | -------------------------------- | ------- |
-| Grid             | Dots, lines or none              | Dots    |
-| Snap to grid     | On or off                        | Off     |
-| Scroll to        | Pan or zoom                      | Pan     |
-| Edge shape       | Curved, organic, arc, straight, smooth step or elbow | Curved  |
-| New node color   | None, or one of the eight colors | None    |
+| Setting             | Choices                                              | Default   |
+| ------------------- | ---------------------------------------------------- | --------- |
+| Grid                | Dots, lines or none                                  | Dots      |
+| Snap to grid        | On or off                                            | Off       |
+| Scroll to           | Pan or zoom                                          | Pan       |
+| Edge shape          | Curved, organic, arc, straight, smooth step or elbow | Curved    |
+| New node color      | None, or one of the eight colors                     | None      |
+| Focus node behavior | Highlight or focus layout                            | Highlight |
+| Hide other nodes    | On or off (in focus layout)                          | Off       |
+| Expand focused node | On or off (in focus layout)                          | Off       |
 
 - Changes apply right away and are saved in this browser. They aren't part of a map.
 - Snapping applies while dragging, to the top-left corner of the node you drag. It works with the grid hidden, and other selected nodes keep their distance from it.

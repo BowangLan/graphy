@@ -29,6 +29,11 @@ const EDGES: Options<'edgeType'> = [
   { value: 'elbow', label: 'Elbow' },
 ]
 
+const FOCUS_BEHAVIORS: Options<'focusBehavior'> = [
+  { value: 'highlight', label: 'Highlight' },
+  { value: 'relayout', label: 'Focus Layout' },
+]
+
 const NEW_NODE_COLORS = [
   {
     value: 'none' as const,
@@ -46,6 +51,8 @@ const set = (change: Partial<Settings>) => useSettings.setState(change)
 export function SettingsForm() {
   const settings = useSettings()
   const snapHintId = useId()
+  const hideOthersHintId = useId()
+  const expandNodeHintId = useId()
 
   return (
     <div className="flex flex-col gap-4">
@@ -99,6 +106,49 @@ export function SettingsForm() {
         className="grid grid-cols-9"
         optionClassName="h-auto aspect-square p-0.5"
       />
+      <div className="flex flex-col gap-1.5">
+        <ChoiceGroup
+          label="Focus Node Behavior"
+          options={FOCUS_BEHAVIORS}
+          value={settings.focusBehavior}
+          onValueChange={(focusBehavior) => set({ focusBehavior })}
+          className="grid grid-cols-2"
+          optionClassName={bordered}
+        />
+        <p className="text-sm text-muted">
+          {settings.focusBehavior === 'highlight'
+            ? 'Highlight the selected node and its connected edges.'
+            : 'Center the selected node with incoming nodes on the left, outgoing on the right, and bidirectional above or below.'}
+        </p>
+      </div>
+      {settings.focusBehavior === 'relayout' && (
+        <div className="flex flex-col gap-3 border-l border-border pl-3">
+          <div className="flex flex-col gap-1.5">
+            <Switch
+              label="Hide Other Nodes"
+              aria-describedby={hideOthersHintId}
+              checked={settings.focusHideOthers}
+              onCheckedChange={(focusHideOthers) => set({ focusHideOthers })}
+            />
+            <p id={hideOthersHintId} className="text-sm text-muted">
+              Hide nodes not connected to the focused node instead of scattering
+              them around.
+            </p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Switch
+              label="Expand Focused Node"
+              aria-describedby={expandNodeHintId}
+              checked={settings.focusExpandNode}
+              onCheckedChange={(focusExpandNode) => set({ focusExpandNode })}
+            />
+            <p id={expandNodeHintId} className="text-sm text-muted">
+              Show the focused entity node’s type and properties without editing
+              it.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
