@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react'
 import { Button } from '../../components/ui/button'
+import { ChevronDownIcon } from '../../components/ui/icons'
 import type { NodeType } from '../../graph/model'
 import { Icon } from '../../icons/Icon'
 import { useExploreStore } from '../state/explore'
@@ -22,6 +23,12 @@ export const NodeTypeBar = memo(function NodeTypeBar({
   const nodes = useGraph(({ document }) => document.nodes)
   const hiddenTypes = useExploreStore((state) => state.hiddenTypes)
   const toggleHiddenType = useExploreStore((state) => state.toggleHiddenType)
+  const nodeTypeBarExpanded = useExploreStore(
+    (state) => state.nodeTypeBarExpanded,
+  )
+  const setNodeTypeBarExpanded = useExploreStore(
+    (state) => state.setNodeTypeBarExpanded,
+  )
 
   const counts = useMemo(() => {
     const map = new Map<NodeType, number>()
@@ -30,6 +37,38 @@ export const NodeTypeBar = memo(function NodeTypeBar({
     }
     return map
   }, [nodes])
+
+  const isExpanded = nodeTypeBarExpanded ?? entityTypes.length > 0
+
+  if (!isExpanded) {
+    return (
+      <div className="flex items-center border border-border bg-surface">
+        <Button
+          variant="ghost"
+          size="default"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onOpenTypes}
+          className="px-2.5 text-sm"
+        >
+          <Icon name="settings" size={13} />
+          Types
+        </Button>
+        {entityTypes.length > 0 && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Expand Entity Types Bar"
+            title="Expand Entity Types Bar"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setNodeTypeBarExpanded(true)}
+            className="w-7 border-l border-border"
+          >
+            <ChevronDownIcon width={12} height={12} className="-rotate-90" />
+          </Button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-wrap items-center border border-border bg-surface">
@@ -49,11 +88,24 @@ export const NodeTypeBar = memo(function NodeTypeBar({
         size="default"
         onMouseDown={(event) => event.preventDefault()}
         onClick={onOpenTypes}
-        className="border-l border-border px-2.5 text-sm"
+        className="px-2.5 text-sm"
       >
         <Icon name="settings" size={13} />
         Types
       </Button>
+      {entityTypes.length > 0 && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Collapse Entity Types Bar"
+          title="Collapse Entity Types Bar"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setNodeTypeBarExpanded(false)}
+          className="w-7 border-l border-border"
+        >
+          <ChevronDownIcon width={12} height={12} className="rotate-90" />
+        </Button>
+      )}
     </div>
   )
 })

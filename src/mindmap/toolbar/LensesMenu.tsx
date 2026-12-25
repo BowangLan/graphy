@@ -12,11 +12,12 @@ import { getTopologyLensMatches, type TopologyLensId } from '../../graph/queries
 import { LENS_ITEMS, LENS_LABELS } from '../explore/explore-helpers'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import { useExploreStore } from '../state/explore'
-import { useGraph } from '../state/store'
+import { useEntityTypes, useGraph } from '../state/store'
 
 /** Toolbar menu for activating structural topology lenses with live match counts. */
 export const LensesMenu = memo(function LensesMenu() {
   const document = useGraph((graph) => graph.document)
+  const entityTypes = useEntityTypes()
   const activeLens = useExploreStore((state) => state.activeLens)
   const setActiveLens = useExploreStore((state) => state.setActiveLens)
   const [isOpen, setIsOpen] = useState(false)
@@ -30,6 +31,8 @@ export const LensesMenu = memo(function LensesMenu() {
     }
     return map
   }, [isOpen, document])
+
+  if (document.edges.length === 0 && entityTypes.length === 0) return null
 
   return (
     <Menu open={isOpen} onOpenChange={setIsOpen}>

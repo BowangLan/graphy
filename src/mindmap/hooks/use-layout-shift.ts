@@ -24,7 +24,8 @@ type Options = {
 
 /**
  * Unified coordinator for all UI layout shifts: runs the graph layout shift
- * operation, manages focus snapshots, and frames the camera in lockstep.
+ * operation, manages focus snapshots and reversible arrange previews, and
+ * frames the camera in lockstep.
  *
  * Does not subscribe to nodes or selection so callers like `MindMapWorkspace`
  * never re-render when the graph changes.
@@ -52,6 +53,7 @@ export function useLayoutShift({
   const arrange = useCallback(
     (layout: LayoutType, options?: { instant?: boolean }) => {
       const explore = useExploreStore.getState()
+      explore.setArrangePreview(null)
       explore.clearActiveMode()
       explore.setUnfoldedNode(null)
       explore.setHygieneOpen(false)
@@ -61,6 +63,75 @@ export function useLayoutShift({
     },
     [store, focusSnapshotRef, showAll],
   )
+
+  /**
+   * Previews an arrangement non-destructively, capturing the original node
+   * positions, camera, and selection so the user can switch layouts or cancel
+   * cleanly without compounding coordinates.
+   */
+  const previewArrange = useCallback(
+    (layout: LayoutType) => {
+      const { graph, run } = store.getState()
+      const explore = useExploreStore.getState()
+      const existingPreview = explore.arrangePreview
+
+      if (existingPreview) {
+        run(
+          ops.shiftLayout({
+            kind: 'restore',
+            positions: existingPreview.snapshot.positions,
+          }),
+        )
+        explore.setArrangePreview({
+          layout,
+          snapshot: existingPreview.snapshot,
+        })
+      } else {
+        const snapshot = {
+          positions: new Map(
+            graph.document.nodes.map((node) => [
+              node.id,
+              { x: node.x, y: node.y },
+            ]),
+          ),
+          camera: canvasRef.current?.getCamera() ?? null,
+          selection: graph.selection,
+        }
+        explore.setArrangePreview({ layout, snapshot })
+      }
+
+      explore.setUnfoldedNode(null)
+      explore.clearInspection()
+      focusSnapshotRef.current = null
+      run(ops.shiftLayout({ kind: 'arrange', layout }))
+      showAll()
+    },
+    [store, canvasRef, focusSnapshotRef, showAll],
+  )
+
+  /** Commits the current arranged preview positions by closing the preview session. */
+  const applyArrangePreview = useCallback(() => {
+    useExploreStore.getState().setArrangePreview(null)
+  }, [])
+
+  /** Reverts an active arrange preview back to its captured positions, selection, and camera. */
+  const cancelArrangePreview = useCallback(() => {
+    const explore = useExploreStore.getState()
+    const preview = explore.arrangePreview
+    if (!preview) return
+    explore.setArrangePreview(null)
+    const { run } = store.getState()
+    run(
+      ops.shiftLayout({
+        kind: 'restore',
+        positions: preview.snapshot.positions,
+      }),
+    )
+    run(ops.select(preview.snapshot.selection))
+    if (preview.snapshot.camera) {
+      canvasRef.current?.glideTo(preview.snapshot.camera)
+    }
+  }, [store, canvasRef])
 
   /** Focuses the layout around `nodeId`, saving a pre-focus snapshot if needed. */
   const focus = useCallback(
@@ -108,11 +179,15 @@ export function useLayoutShift({
     }
   }, [store, canvasRef, focusSnapshotRef])
 
-  /** Loads a fresh document, arranges it with the default layout, and frames it instantly. */
+  /** Loads a fresh document, seeds preset starter views, arranges it, and frames it instantly. */
   const loadDocument = useCallback(
-    (document: MindMapDocument, edgeType: EdgeType) => {
+    (document: MindMapDocument, edgeType: EdgeType, presetId?: string) => {
       const { run } = store.getState()
-      useExploreStore.getState().resetExplore()
+      if (presetId) {
+        useExploreStore.getState().initViewsForPreset(presetId, document)
+      } else {
+        useExploreStore.getState().resetExplore()
+      }
       focusSnapshotRef.current = null
       run(ops.loadDocument(document))
       run(ops.shiftLayout({ kind: 'arrange', layout: DEFAULT_LAYOUT }))
@@ -122,5 +197,14 @@ export function useLayoutShift({
     [store, focusSnapshotRef, showAll],
   )
 
-  return { arrange, focus, restoreFocus, loadDocument, showAll }
+  return {
+    arrange,
+    previewArrange,
+    applyArrangePreview,
+    cancelArrangePreview,
+    focus,
+    restoreFocus,
+    loadDocument,
+    showAll,
+  }
 }

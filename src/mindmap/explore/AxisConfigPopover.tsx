@@ -12,7 +12,7 @@ import {
 } from '../../graph/queries'
 import { useExploreStore } from '../state/explore'
 import { useEntityTypes, useGraph } from '../state/store'
-import { getDefaultAxisSelection } from './explore-helpers'
+import { getDefaultAxisSelection, getEntityTypeLabel } from './explore-helpers'
 
 type AxisModeChoice = 'kanban' | 'timeline'
 
@@ -41,7 +41,7 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
 }: AxisConfigPopoverProps) {
   const document = useGraph((graph) => graph.document)
   const entityTypes = useEntityTypes()
-  const setActiveMode = useExploreStore((state) => state.setActiveMode)
+  const createView = useExploreStore((state) => state.createView)
 
   const [modeChoice, setModeChoice] = useState<AxisModeChoice>(
     initialTimeline ? 'timeline' : 'kanban',
@@ -150,11 +150,25 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
 
   const handleApply = () => {
     if (!effectiveType || !effectiveKey) return
-    setActiveMode({
-      kind: 'axis',
-      entityType: effectiveType,
-      propertyKey: effectiveKey,
-      isTimeline,
+    const typeLabel =
+      entityTypes.find((entry) => entry.type === effectiveType)?.label ??
+      getEntityTypeLabel(document, effectiveType)
+    createView({
+      name: isTimeline
+        ? `${typeLabel} Timeline`
+        : `${typeLabel} · ${effectiveKey}`,
+      pinned: true,
+      spec: isTimeline
+        ? {
+            kind: 'timeline',
+            entityType: effectiveType,
+            propertyKey: effectiveKey,
+          }
+        : {
+            kind: 'board',
+            entityType: effectiveType,
+            propertyKey: effectiveKey,
+          },
     })
     onApply?.({
       entityType: effectiveType,
@@ -168,7 +182,7 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dimmed={false}
-        title={isTimeline ? 'Timeline By Property' : 'Group By Property'}
+        title={isTimeline ? 'New Timeline View' : 'New Board View'}
         description="Morph entities into ordered vertical lanes along a shared property axis."
         className="max-w-sm"
         footer={
@@ -181,7 +195,7 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
               disabled={!canApply}
               onClick={handleApply}
             >
-              {isTimeline ? 'Launch Timeline' : 'Group Into Lanes'}
+              {isTimeline ? 'Create Timeline View' : 'Create Board View'}
             </Button>
           </>
         }

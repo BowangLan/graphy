@@ -9,24 +9,9 @@ type Options<K extends keyof Settings> = {
   label: string
 }[]
 
-const GRIDS: Options<'grid'> = [
-  { value: 'dots', label: 'Dots' },
-  { value: 'lines', label: 'Lines' },
-  { value: 'none', label: 'None' },
-]
-
 const SCROLLS: Options<'scroll'> = [
   { value: 'pan', label: 'Pan' },
   { value: 'zoom', label: 'Zoom' },
-]
-
-const EDGES: Options<'edgeType'> = [
-  { value: 'curve', label: 'Curved' },
-  { value: 'organic', label: 'Organic' },
-  { value: 'arc', label: 'Arc' },
-  { value: 'straight', label: 'Straight' },
-  { value: 'smooth-step', label: 'Smooth Step' },
-  { value: 'elbow', label: 'Elbow' },
 ]
 
 const FOCUS_BEHAVIORS: Options<'focusBehavior'> = [
@@ -56,14 +41,6 @@ export function SettingsForm() {
 
   return (
     <div className="flex flex-col gap-4">
-      <ChoiceGroup
-        label="Grid"
-        options={GRIDS}
-        value={settings.grid}
-        onValueChange={(grid) => set({ grid })}
-        className="grid grid-cols-3"
-        optionClassName={bordered}
-      />
       <div className="flex flex-col gap-1.5">
         <Switch
           label="Snap to Grid"
@@ -90,14 +67,6 @@ export function SettingsForm() {
             : 'Hold Shift to pan instead.'}
         </p>
       </div>
-      <ChoiceGroup
-        label="Edge Shape"
-        options={EDGES}
-        value={settings.edgeType}
-        onValueChange={(edgeType) => set({ edgeType })}
-        className="grid grid-cols-3"
-        optionClassName={bordered}
-      />
       <ChoiceGroup
         label="New Node Color"
         options={NEW_NODE_COLORS}
@@ -147,6 +116,9 @@ export function SettingsForm() {
           </p>
         </div>
       </div>
+      <p className="text-sm text-muted">
+        Visual canvas options like Grid and Edge Shape are in Display.
+      </p>
     </div>
   )
 }

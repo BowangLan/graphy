@@ -23,13 +23,13 @@ Give the node type its own `ports` list, with at least one input and one output.
 
 ## Add an edge type
 
-Add it to `EDGE_TYPES` in [`model.ts`](../src/graph/model.ts), its path in [`edge-types.ts`](../src/mindmap/edges/edge-types.ts), and its label in [`SettingsForm.tsx`](../src/mindmap/settings/SettingsForm.tsx). Drawing and click detection both use that path.
+Add it to `EDGE_TYPES` in [`model.ts`](../src/graph/model.ts), its path in [`edge-types.ts`](../src/mindmap/edges/edge-types.ts), and its label in [`DisplayPopover.tsx`](../src/mindmap/toolbar/DisplayPopover.tsx). Drawing and click detection both use that path.
 
 ## Add a layout
 
 1. Write a `Layout` in a new file in [`src/graph/layouts`](../src/graph/layouts). It gets the nodes' sizes grouped by type and returns their positions. Centering the map and animating the move are taken care of.
 2. Add it to `LAYOUT_TYPES` and `layouts` in [`index.ts`](../src/graph/layouts/index.ts). The tests in [`arrange.test.ts`](../src/graph/operations/arrange.test.ts) run on every layout.
-3. Add its label in [`LayoutMenu.tsx`](../src/mindmap/toolbar/LayoutMenu.tsx).
+3. Add its label in [`ArrangeMenu.tsx`](../src/mindmap/toolbar/ArrangeMenu.tsx).
 
 ## Add a setting
 

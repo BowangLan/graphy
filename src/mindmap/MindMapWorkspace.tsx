@@ -28,18 +28,23 @@ import { FullNotesDialog } from './nodes/entity/FullNotesDialog'
 import { SpatialRadar } from './radar/SpatialRadar'
 import { SettingsSheet } from './settings/SettingsSheet'
 import { ShortcutsDialog } from './shortcuts/ShortcutsDialog'
-import { useExploreStore } from './state/explore'
+import {
+  GRAPH_VIEW_ID,
+  getActiveView,
+  useExploreStore,
+} from './state/explore'
 import { useSettings } from './state/settings'
 import { useEntityTypes, useMindMapStore } from './state/store'
+import { ArrangeMenu } from './toolbar/ArrangeMenu'
+import { DisplayPopover } from './toolbar/DisplayPopover'
 import { EdgeLabelField } from './toolbar/EdgeLabelField'
-import { EdgesControl } from './toolbar/EdgesControl'
+import { FilterPopover } from './toolbar/FilterPopover'
 import { HygieneButton } from './toolbar/HygieneButton'
-import { LayoutMenu } from './toolbar/LayoutMenu'
 import { LensesMenu } from './toolbar/LensesMenu'
 import { NodeTypeBar } from './toolbar/NodeTypeBar'
 import { PresetSelect } from './toolbar/PresetSelect'
-import { RelationsPopover } from './toolbar/RelationsPopover'
 import { SearchButton } from './toolbar/SearchButton'
+import { ViewsBar } from './toolbar/ViewsBar'
 
 type Props = {
   canvasRef: RefObject<CanvasHandle | null>
@@ -60,7 +65,12 @@ export function MindMapWorkspace({
   const entityTypes = useEntityTypes()
   const focusSnapshotRef = useRef<FocusSnapshot | null>(null)
   const radarRepaintRef = useRef<(() => void) | null>(null)
-  const { loadDocument, showAll } = useLayoutShift({
+  const {
+    loadDocument,
+    showAll,
+    applyArrangePreview,
+    cancelArrangePreview,
+  } = useLayoutShift({
     canvasRef,
     heightOf,
     focusSnapshotRef,
@@ -107,7 +117,7 @@ export function MindMapWorkspace({
     (nodeId: string, direction: 'upstream' | 'downstream') => {
       const explore = useExploreStore.getState()
       explore.setUnfoldedNode(null)
-      explore.setActiveMode({
+      explore.setInspection({
         kind: 'ribbon',
         seedIds: [nodeId],
         mode: 'trace',
@@ -126,7 +136,7 @@ export function MindMapWorkspace({
   const handleFindPaths = useCallback((fromId: string, toId: string) => {
     const explore = useExploreStore.getState()
     explore.setUnfoldedNode(null)
-    explore.setActiveMode({
+    explore.setInspection({
       kind: 'ribbon',
       seedIds: [fromId, toId],
       mode: 'paths',
@@ -142,8 +152,8 @@ export function MindMapWorkspace({
 
   const handleUnrollRibbon = useCallback(() => {
     const explore = useExploreStore.getState()
-    if (explore.activeMode?.kind === 'ribbon') {
-      explore.setActiveMode((prev) =>
+    if (explore.activeInspection?.kind === 'ribbon') {
+      explore.setInspection((prev) =>
         prev?.kind === 'ribbon'
           ? { ...prev, isUnrolled: !prev.isUnrolled }
           : prev,
@@ -153,7 +163,7 @@ export function MindMapWorkspace({
     const sel = getSelectedNodeIds(store.getState().graph.selection)
     if (sel.length === 2) {
       explore.setUnfoldedNode(null)
-      explore.setActiveMode({
+      explore.setInspection({
         kind: 'ribbon',
         seedIds: [sel[0], sel[1]],
         mode: 'paths',
@@ -172,7 +182,7 @@ export function MindMapWorkspace({
     if (nodeIds.length < 2) return
     const explore = useExploreStore.getState()
     explore.setUnfoldedNode(null)
-    explore.setActiveMode({
+    explore.setInspection({
       kind: 'compare',
       nodeIds: nodeIds.slice(0, 5),
       depth: 1,
@@ -208,8 +218,43 @@ export function MindMapWorkspace({
     [store, canvasRef, heightOf],
   )
 
+  const handleSelectView = useCallback(
+    (viewId: string) => {
+      const explore = useExploreStore.getState()
+      if (explore.arrangePreview !== null) {
+        cancelArrangePreview()
+      }
+      explore.selectView(viewId)
+
+      // Travel with the selected node when returning to Graph (if visible).
+      if (viewId === GRAPH_VIEW_ID) {
+        const { document, selection } = store.getState().graph
+        const selectedId = getSelectedNodeIds(selection).at(-1)
+        if (selectedId) {
+          const nextState = useExploreStore.getState()
+          const targetView = getActiveView(nextState)
+          const node = document.nodes.find((n) => n.id === selectedId)
+          if (node && !targetView.filter.hiddenTypes.has(node.type)) {
+            requestAnimationFrame(() => revealNode(selectedId))
+          }
+        }
+      }
+    },
+    [cancelArrangePreview, store, revealNode],
+  )
+
+  const initialPresetRef = useRef(presetId)
+
   // Runs after the canvas has set up its camera.
-  useLayoutEffect(() => showAll({ instant: true }), [showAll])
+  useLayoutEffect(() => {
+    useExploreStore
+      .getState()
+      .initViewsForPreset(
+        initialPresetRef.current,
+        store.getState().graph.document,
+      )
+    showAll({ instant: true })
+  }, [store, showAll])
 
   const loadPreset = useCallback(
     (nextPresetId: string) => {
@@ -218,7 +263,7 @@ export function MindMapWorkspace({
       const document = preset.createDocument()
       setPresetId(nextPresetId)
       setChosenType(document.entityTypes?.[0]?.type ?? DEFAULT_NODE_TYPE)
-      loadDocument(document, useSettings.getState().edgeType)
+      loadDocument(document, useSettings.getState().edgeType, nextPresetId)
     },
     [loadDocument],
   )
@@ -235,6 +280,7 @@ export function MindMapWorkspace({
         onRevealNode={revealNode}
         onCompare={handleCompare}
         onUnrollRibbon={handleUnrollRibbon}
+        onCancelArrangePreview={cancelArrangePreview}
         onExpandHops={handleExpandHops}
         onCameraChange={handleCameraChange}
       />
@@ -242,28 +288,34 @@ export function MindMapWorkspace({
       <div className="pointer-events-none fixed top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-1.5">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <PresetSelect value={presetId} onValueChange={loadPreset} />
+          <ViewsBar onSelectView={handleSelectView} />
           <NodeTypeBar
             activeType={activeType}
             onActiveTypeChange={setChosenType}
             onOpenTypes={openTypes}
           />
-          <LayoutMenu
+          <ArrangeMenu
             canvasRef={canvasRef}
             heightOf={heightOf}
             focusSnapshotRef={focusSnapshotRef}
           />
-          <EdgesControl />
-          <RelationsPopover />
-          <LensesMenu />
         </div>
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          <FilterPopover />
+          <LensesMenu />
+          <DisplayPopover />
           <HygieneButton />
           <SearchButton />
           <EdgeLabelField />
         </div>
       </div>
 
-      <ActiveModeStrip onToggleRibbonUnroll={handleUnrollRibbon} />
+      <ActiveModeStrip
+        onToggleRibbonUnroll={handleUnrollRibbon}
+        onApplyArrangePreview={applyArrangePreview}
+        onCancelArrangePreview={cancelArrangePreview}
+        onRevealNode={revealNode}
+      />
       <SelectionDock
         onRevealNode={revealNode}
         onTrace={handleTrace}

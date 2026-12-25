@@ -56,6 +56,7 @@ type Props = {
   onRevealNode: (nodeId: string) => void
   onCompare: (nodeIds: readonly string[]) => void
   onUnrollRibbon: () => void
+  onCancelArrangePreview?: () => void
   onExpandHops: (
     seedIds: readonly string[],
     hops: 1 | 2 | 3,
@@ -82,6 +83,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   onRevealNode,
   onCompare,
   onUnrollRibbon,
+  onCancelArrangePreview,
   onExpandHops,
   onCameraChange,
 }: Props) {
@@ -226,6 +228,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     onOpenSettings,
     onCompare,
     onUnrollRibbon,
+    onCancelArrangePreview,
     onExpandHops,
   })
 

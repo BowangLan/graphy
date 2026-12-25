@@ -3,7 +3,8 @@ import { isEntityNode } from '../../graph/model'
 import * as ops from '../../graph/operations'
 import { findAllSimplePaths } from '../../graph/queries'
 import { getSelectedNodeIds } from '../../graph/state'
-import { useExploreStore } from '../state/explore'
+import { getEntityTypeLabel } from '../explore/explore-helpers'
+import { GRAPH_VIEW_ID, useExploreStore } from '../state/explore'
 import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
 
@@ -28,6 +29,7 @@ type Options = {
     hops: 1 | 2 | 3,
     direction: 'in' | 'out' | 'both',
   ) => void
+  onCancelArrangePreview?: () => void
 }
 
 /** The mind map's keys. Those it doesn't handle are left to the canvas. */
@@ -40,6 +42,7 @@ export function useMindMapKeyboard({
   onCompare,
   onUnrollRibbon,
   onExpandHops,
+  onCancelArrangePreview,
 }: Options) {
   const store = useMindMapStore()
 
@@ -52,6 +55,15 @@ export function useMindMapKeyboard({
     // Stepwise Escape unwind (works regardless of selection state).
     if (event.key === 'Escape') {
       if (cancelConnection()) {
+        event.preventDefault()
+        return
+      }
+      if (explore.arrangePreview !== null) {
+        if (onCancelArrangePreview) {
+          onCancelArrangePreview()
+        } else {
+          explore.setArrangePreview(null)
+        }
         event.preventDefault()
         return
       }
@@ -70,9 +82,8 @@ export function useMindMapKeyboard({
         event.preventDefault()
         return
       }
-      if (explore.activeMode !== null) {
-        explore.clearActiveMode()
-        explore.setHygieneOpen(false)
+      if (explore.activeInspection !== null) {
+        explore.clearInspection()
         event.preventDefault()
         return
       }
@@ -179,6 +190,12 @@ export function useMindMapKeyboard({
     if (event.altKey) return
 
     // Global / Canvas-first single-key shortcuts (work with or without selection)
+    if (lower === 'e' && !event.repeat) {
+      explore.cycleCurtainMode()
+      event.preventDefault()
+      return
+    }
+
     if (lower === 'm' && !event.repeat) {
       if (selectedIds.length >= 2 && selectedIds.length <= 5) {
         onCompare(selectedIds)
@@ -208,38 +225,21 @@ export function useMindMapKeyboard({
           isEntityNode(selectedNode) &&
           selectedNode.type !== currentType
         ) {
-          explore.setActiveMode({
-            kind: 'sheet',
-            entityType: selectedNode.type,
-            sortKey: null,
-            sortDir: 'asc',
-            groupBy: null,
-            alignNeighbors: false,
-            filterQuery: '',
-            compactMatches: false,
-            rollups: [],
-            visibleKeys: null,
-          })
+          explore.openOrSelectSheetView(
+            selectedNode.type,
+            getEntityTypeLabel(document, selectedNode.type),
+          )
         } else {
-          explore.clearActiveMode()
+          explore.selectView(GRAPH_VIEW_ID)
         }
         event.preventDefault()
         return
       }
       if (selectedNode && isEntityNode(selectedNode)) {
-        explore.setUnfoldedNode(null)
-        explore.setActiveMode({
-          kind: 'sheet',
-          entityType: selectedNode.type,
-          sortKey: null,
-          sortDir: 'asc',
-          groupBy: null,
-          alignNeighbors: false,
-          filterQuery: '',
-          compactMatches: false,
-          rollups: [],
-          visibleKeys: null,
-        })
+        explore.openOrSelectSheetView(
+          selectedNode.type,
+          getEntityTypeLabel(document, selectedNode.type),
+        )
         event.preventDefault()
         return
       }
@@ -264,8 +264,23 @@ export function useMindMapKeyboard({
         explore.activeMode.mode === 'paths' &&
         explore.activeMode.seedIds.length >= 2
       ) {
+        const docForPaths =
+          explore.applyViewFilterInInspection &&
+          (explore.hiddenTypes.size > 0 || explore.hiddenEdgeLabels.size > 0)
+            ? {
+                ...document,
+                nodes: document.nodes.filter(
+                  (node) =>
+                    !explore.hiddenTypes.has(node.type) ||
+                    explore.revealOverrideNodeIds.has(node.id),
+                ),
+                edges: document.edges.filter(
+                  (edge) => !explore.hiddenEdgeLabels.has(edge.label ?? ''),
+                ),
+              }
+            : document
         const count = findAllSimplePaths(
-          document,
+          docForPaths,
           explore.activeMode.seedIds[0],
           explore.activeMode.seedIds[1],
           {

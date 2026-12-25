@@ -38,6 +38,7 @@ import {
   type EntityNodeType,
   type MindMapDocument,
   type MindMapNode,
+  type NodeType,
 } from '../../graph/model'
 import { getEntityTypeConfig, getNodeSpec } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
@@ -57,7 +58,10 @@ import { getFocusedNodeId, getSelectedNodeIds, selectionOf } from '../../graph/s
 import { useEventCallback } from '../../hooks/use-event-callback'
 import type { RowAnchorY } from '../edges/anchors'
 import type { Aperture } from '../edges/layout-helpers'
-import { getSummonCandidates } from '../explore/explore-helpers'
+import {
+  getEntityTypeLabel,
+  getSummonCandidates,
+} from '../explore/explore-helpers'
 import type {
   CompareDiffKey,
   RowAnchorsChangeHandler,
@@ -73,6 +77,7 @@ import type {
 } from '../overlays/draw-world-chrome'
 import { createHitRegistry } from '../overlays/hit-registry'
 import {
+  GRAPH_VIEW_ID,
   resolveCurtainMode,
   useExploreStore,
   type ExploreMode,
@@ -97,6 +102,8 @@ const COLLAPSED_HEADER_GAP = 12
 const DEFAULT_APERTURE_HALF_SIZE = 80
 const MIN_APERTURE_HALF_SIZE = 40
 const MAX_APERTURE_HALF_SIZE = 180
+const EMPTY_TYPE_SET: ReadonlySet<NodeType> = new Set()
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
 export function isProxyNodeId(id: string): boolean {
   return id.startsWith(PROXY_ID_PREFIX)
@@ -416,6 +423,11 @@ export function useExploreController({
   const focusBehavior = useSettings((settings) => settings.focusBehavior)
 
   const activeMode = useExploreStore((s) => s.activeMode)
+  const activeInspection = useExploreStore((s) => s.activeInspection)
+  const applyViewFilterInInspection = useExploreStore(
+    (s) => s.applyViewFilterInInspection,
+  )
+  const revealOverrideNodeIds = useExploreStore((s) => s.revealOverrideNodeIds)
   const unfoldedNodeId = useExploreStore((s) => s.unfoldedNodeId)
   const activeLens = useExploreStore((s) => s.activeLens)
   const hiddenTypes = useExploreStore((s) => s.hiddenTypes)
@@ -430,6 +442,18 @@ export function useExploreController({
   const curtainMode = useExploreStore((s) => s.curtainMode)
   const edgeLabelMode = useExploreStore((s) => s.edgeLabelMode)
   const semanticEdgeStyles = useExploreStore((s) => s.semanticEdgeStyles)
+
+  // Trace and Paths default to the Full Unfiltered Graph for safety unless
+  // the user explicitly opts into applying the active view's filters.
+  const isUnfilteredRibbon =
+    activeInspection?.kind === 'ribbon' && !applyViewFilterInInspection
+  const effectiveHiddenTypes = isUnfilteredRibbon ? EMPTY_TYPE_SET : hiddenTypes
+  const effectiveHiddenEdgeLabels = isUnfilteredRibbon
+    ? EMPTY_STRING_SET
+    : hiddenEdgeLabels
+  const effectiveHideUnconnected = isUnfilteredRibbon
+    ? false
+    : hideUnconnectedByFilter
 
   const [rollupPopover, setRollupPopover] =
     useState<RollupPopoverAnchor | null>(null)
@@ -553,6 +577,26 @@ export function useExploreController({
   // positions never re-triggers spatial layout computation in an infinite loop.
   const dataKey = useMemo(() => computeDocumentDataKey(map), [map])
   const modeKey = useMemo(() => serializeModeKey(activeMode), [activeMode])
+  const ribbonFilterKey = useMemo(() => {
+    if (activeMode?.kind !== 'ribbon') return ''
+    if (
+      effectiveHiddenTypes.size === 0 &&
+      effectiveHiddenEdgeLabels.size === 0
+    ) {
+      return 'full'
+    }
+    return [
+      'filtered',
+      [...effectiveHiddenTypes].sort().join(','),
+      [...effectiveHiddenEdgeLabels].sort().join(','),
+      [...revealOverrideNodeIds].sort().join(','),
+    ].join('|')
+  }, [
+    activeMode?.kind,
+    effectiveHiddenTypes,
+    effectiveHiddenEdgeLabels,
+    revealOverrideNodeIds,
+  ])
 
   // Helper to measure a node's size for spatial layouts without reading refs during render.
   const createLayoutSizeOf = useCallback(
@@ -584,6 +628,7 @@ export function useExploreController({
   const modeComputation = useMemo(() => {
     void dataKey
     void modeKey
+    void ribbonFilterKey
     const doc = store.getState().graph.document
     const sizeOf = createLayoutSizeOf(doc, activeMode)
 
@@ -784,13 +829,27 @@ export function useExploreController({
         }
       }
     } else if (activeMode?.kind === 'ribbon') {
+      const docForRibbon: MindMapDocument =
+        effectiveHiddenTypes.size > 0 || effectiveHiddenEdgeLabels.size > 0
+          ? {
+              ...doc,
+              nodes: doc.nodes.filter(
+                (node) =>
+                  !effectiveHiddenTypes.has(node.type) ||
+                  revealOverrideNodeIds.has(node.id),
+              ),
+              edges: doc.edges.filter(
+                (edge) => !effectiveHiddenEdgeLabels.has(edge.label ?? ''),
+              ),
+            }
+          : doc
       let activePaths: GraphPath[] = []
       const nodeIds = new Set<string>(activeMode.seedIds)
       const edgeIds = new Set<string>()
 
       if (activeMode.mode === 'paths' && activeMode.seedIds.length >= 2) {
         const allPaths = findAllSimplePaths(
-          doc,
+          docForRibbon,
           activeMode.seedIds[0],
           activeMode.seedIds[1],
           { maxHops: activeMode.maxHops, directed: activeMode.directed },
@@ -810,14 +869,18 @@ export function useExploreController({
           activeMode.direction === 'downstream'
             ? Number.isFinite(activeMode.maxHops)
               ? getMultiHopNeighborhood(
-                  doc,
+                  docForRibbon,
                   activeMode.seedIds,
                   activeMode.maxHops,
                   activeMode.direction === 'upstream' ? 'in' : 'out',
                 )
-              : traceDirectional(doc, activeMode.seedIds[0], activeMode.direction)
+              : traceDirectional(
+                  docForRibbon,
+                  activeMode.seedIds[0],
+                  activeMode.direction,
+                )
             : getMultiHopNeighborhood(
-                doc,
+                docForRibbon,
                 activeMode.seedIds,
                 activeMode.maxHops,
                 'both',
@@ -825,7 +888,7 @@ export function useExploreController({
         for (const nid of traceRes.nodeIds) nodeIds.add(nid)
         for (const eid of traceRes.edgeIds) edgeIds.add(eid)
         activePaths = buildTracePaths(
-          doc,
+          docForRibbon,
           activeMode.seedIds,
           traceRes.hopByNodeId,
           traceRes.edgeIds,
@@ -838,7 +901,7 @@ export function useExploreController({
         for (const extraId of activeMode.extraNodeIds) {
           nodeIds.add(extraId)
         }
-        for (const edge of doc.edges) {
+        for (const edge of docForRibbon.edges) {
           if (nodeIds.has(edge.from.nodeId) && nodeIds.has(edge.to.nodeId)) {
             edgeIds.add(edge.id)
           }
@@ -848,7 +911,7 @@ export function useExploreController({
           const extras: GraphPath[] = []
           for (const extraId of activeMode.extraNodeIds) {
             if (inPaths.has(extraId)) continue
-            const hostEdge = doc.edges.find(
+            const hostEdge = docForRibbon.edges.find(
               (e) =>
                 (e.from.nodeId === extraId && inPaths.has(e.to.nodeId)) ||
                 (e.to.nodeId === extraId && inPaths.has(e.from.nodeId)),
@@ -942,7 +1005,17 @@ export function useExploreController({
       ribbonActiveEdgeIds,
       corralGeometry,
     }
-  }, [activeMode, dataKey, modeKey, store, createLayoutSizeOf])
+  }, [
+    activeMode,
+    dataKey,
+    modeKey,
+    ribbonFilterKey,
+    effectiveHiddenTypes,
+    effectiveHiddenEdgeLabels,
+    revealOverrideNodeIds,
+    store,
+    createLayoutSizeOf,
+  ])
 
   const selectedIds = useMemo(() => getSelectedNodeIds(selection), [selection])
   const hasFocusLayout =
@@ -1053,7 +1126,7 @@ export function useExploreController({
     }
 
     if (modeComputation.positions) {
-      const shiftKey = `${modeKey}::${dataKey}`
+      const shiftKey = `${modeKey}::${dataKey}::${ribbonFilterKey}`
       if (lastAppliedShiftKeyRef.current === shiftKey) return
       ensureSnapshot()
       wasSpatialShiftActiveRef.current = true
@@ -1137,6 +1210,7 @@ export function useExploreController({
     modeComputation.frameBounds,
     modeKey,
     dataKey,
+    ribbonFilterKey,
     frameModeKey,
     store,
     run,
@@ -1221,7 +1295,6 @@ export function useExploreController({
     const ids = new Set<string>()
     for (const item of report.missingProperties) ids.add(item.nodeId)
     for (const item of report.brokenLinks) ids.add(item.nodeId)
-    for (const item of report.singleThreaded) ids.add(item.nodeId)
     return ids.size > 0 ? ids : null
   }, [activeMode?.kind, map])
 
@@ -1229,10 +1302,10 @@ export function useExploreController({
   // compare.hideUnrelated, pivot off-stage, and sheet compactMatches).
   const { visibleNodeIds, visibleRealNodes } = useMemo(() => {
     let connectedToVisibleEdge: Set<string> | null = null
-    if (hideUnconnectedByFilter && hiddenEdgeLabels.size > 0) {
+    if (effectiveHideUnconnected && effectiveHiddenEdgeLabels.size > 0) {
       connectedToVisibleEdge = new Set<string>()
       for (const edge of map.edges) {
-        if (hiddenEdgeLabels.has(edge.label ?? '')) continue
+        if (effectiveHiddenEdgeLabels.has(edge.label ?? '')) continue
         connectedToVisibleEdge.add(edge.from.nodeId)
         connectedToVisibleEdge.add(edge.to.nodeId)
       }
@@ -1251,7 +1324,7 @@ export function useExploreController({
     const sheetHidden = modeComputation.sheetHiddenIds
 
     const hasFilter =
-      hiddenTypes.size > 0 ||
+      effectiveHiddenTypes.size > 0 ||
       connectedToVisibleEdge !== null ||
       focusVisibleNodeIds !== null ||
       compareHidden !== null ||
@@ -1268,9 +1341,16 @@ export function useExploreController({
     const ids = new Set<string>()
     const filtered: MindMapNode[] = []
     for (const node of map.nodes) {
-      if (hiddenTypes.has(node.type)) continue
+      const isRevealOverride = revealOverrideNodeIds.has(node.id)
+      if (!isRevealOverride && effectiveHiddenTypes.has(node.type)) continue
       if (focusVisibleNodeIds && !focusVisibleNodeIds.has(node.id)) continue
-      if (connectedToVisibleEdge && !connectedToVisibleEdge.has(node.id)) continue
+      if (
+        !isRevealOverride &&
+        connectedToVisibleEdge &&
+        !connectedToVisibleEdge.has(node.id)
+      ) {
+        continue
+      }
       if (compareHidden && !compareHidden.has(node.id)) continue
       if (pivotVisible && !pivotVisible.has(node.id)) continue
       if (sheetHidden && sheetHidden.has(node.id)) continue
@@ -1285,9 +1365,10 @@ export function useExploreController({
   }, [
     map.nodes,
     map.edges,
-    hiddenTypes,
-    hideUnconnectedByFilter,
-    hiddenEdgeLabels,
+    effectiveHiddenTypes,
+    effectiveHideUnconnected,
+    effectiveHiddenEdgeLabels,
+    revealOverrideNodeIds,
     focusVisibleNodeIds,
     activeMode,
     modeComputation.compareGeometry,
@@ -1415,14 +1496,23 @@ export function useExploreController({
       ) {
         return modeComputation.compareGeometry.activeIds
       }
-      if (activeMode?.kind === 'axis' && modeComputation.axisActiveIds) {
-        return modeComputation.axisActiveIds
-      }
       if (activeMode?.kind === 'corral' && modeComputation.corralGeometry) {
         return modeComputation.corralGeometry.activeIds
       }
-      if (lensMatches) {
+      if (lensMatches && activeInspection === null) {
+        if (activeMode?.kind === 'axis' && modeComputation.axisActiveIds) {
+          const intersected = new Set<string>()
+          for (const id of lensMatches.nodeIds) {
+            if (modeComputation.axisActiveIds.has(id)) {
+              intersected.add(id)
+            }
+          }
+          return intersected
+        }
         return lensMatches.nodeIds
+      }
+      if (activeMode?.kind === 'axis' && modeComputation.axisActiveIds) {
+        return modeComputation.axisActiveIds
       }
       return null
     })()
@@ -1443,6 +1533,7 @@ export function useExploreController({
   }, [
     hoveredProvenance,
     activeMode,
+    activeInspection,
     modeComputation.gravityGeometry,
     modeComputation.ribbonActiveNodeIds,
     modeComputation.compareGeometry,
@@ -1791,21 +1882,15 @@ export function useExploreController({
             explore.activeMode?.kind === 'sheet' &&
             explore.activeMode.entityType === worldHit.entityType
           ) {
-            explore.clearActiveMode()
+            explore.selectView(GRAPH_VIEW_ID)
           } else {
-            explore.setUnfoldedNode(null)
-            explore.setActiveMode({
-              kind: 'sheet',
-              entityType: worldHit.entityType,
-              sortKey: null,
-              sortDir: 'asc',
-              groupBy: null,
-              alignNeighbors: false,
-              filterQuery: '',
-              compactMatches: false,
-              rollups: [],
-              visibleKeys: null,
-            })
+            explore.openOrSelectSheetView(
+              worldHit.entityType,
+              getEntityTypeLabel(
+                store.getState().graph.document,
+                worldHit.entityType,
+              ),
+            )
           }
           return true
         }
@@ -2006,7 +2091,7 @@ export function useExploreController({
         heightOf,
         widthOf,
         focalNodeId,
-        hiddenEdgeLabels,
+        hiddenEdgeLabels: effectiveHiddenEdgeLabels,
         matchIds: modeComputation.gravityMatchIds,
         workingSetIds: workingSetIds.size > 0 ? workingSetIds : null,
         hygieneIds,
@@ -2019,7 +2104,7 @@ export function useExploreController({
       selectedIds,
       heightOf,
       widthOf,
-      hiddenEdgeLabels,
+      effectiveHiddenEdgeLabels,
       modeComputation.gravityMatchIds,
       workingSetIds,
       hygieneIds,
@@ -2086,7 +2171,7 @@ export function useExploreController({
     resolvedCurtainMode,
     edgeLabelMode,
     semanticEdgeStyles,
-    hiddenEdgeLabels,
+    hiddenEdgeLabels: effectiveHiddenEdgeLabels,
     forcedHighlightedEdgeIds,
     getDragActiveNodeIds,
     compareBottomPortNodeIds: modeComputation.compareBottomPortNodeIds,
