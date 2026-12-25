@@ -212,15 +212,10 @@ export function computeSheetColumnsLayout(
     const isGrid = !isUnfolded && config.gridTypes?.has(entityType)
     const placeBody = (width: number, stride: number, across: number) => {
       const gap = isGrid ? GRID_GAP : isUnfolded ? SHEET_ROW_GAP : CARD_ROW_GAP
-      function placeRows(
-        nodes: MindMapNode[],
-        top: number,
-        left = x,
-        columns = across,
-      ) {
+      function placeRows(nodes: MindMapNode[], top: number, left = x) {
         let bottom = top
         nodes.forEach((node, index) => {
-          const column = index % columns
+          const column = index % across
           if (column === 0 && index > 0) top = bottom + gap
           positions.set(node.id, { x: left + column * stride, y: top })
           bottom = Math.max(bottom, top + sizeOf(node).height)
@@ -258,83 +253,29 @@ export function computeSheetColumnsLayout(
 
         const orderedKeys = sortAxisLabels([...buckets.keys()], groupByKey)
         bands = []
-        // A two-card group is narrower than two separately padded groups.
-        // Track actual occupied spans so later rows can safely mix both.
-        const groupWidth = (span: number) => span * stride + GRID_GAP
-        const maxRight =
-          x + across * groupWidth(1) + (across - 1) * GRID_GROUP_GAP
-        const starts = new Set([x])
-        const occupied = new Map<string, Rect>()
-        const firstTop = y
-        let usedWidth = 0
+        const padding = isGrid ? GRID_GAP : 0
+        const groupGap = isGrid ? GRID_GROUP_GAP : BAND_GAP
         for (const key of orderedKeys) {
           const list = buckets.get(key) ?? []
           const aggregateText = summarizeGroupCurrency(list, aggKey)
-          let rect: Rect
-          if (isGrid) {
-            // Keep four cards in a square and let five fit beside a singleton.
-            const compact =
-              list.length === 4 || (list.length === 5 && orderedKeys.length > 1)
-            const span = Math.min(across, compact ? 2 : list.length)
-            const panelWidth = groupWidth(span)
-            let left = x
-            let top = Infinity
-            for (const candidate of starts) {
-              if (candidate + panelWidth > maxRight) continue
-              let available = firstTop
-              for (const panel of occupied.values()) {
-                if (
-                  candidate >= panel.x + panel.width + GRID_GROUP_GAP ||
-                  candidate + panelWidth + GRID_GROUP_GAP <= panel.x
-                )
-                  continue
-                available = Math.max(
-                  available,
-                  panel.y + panel.height + GRID_GROUP_GAP,
-                )
-              }
-              if (available < top || (available === top && candidate < left)) {
-                left = candidate
-                top = available
-              }
-            }
-            const bottom =
-              placeRows(
-                list,
-                top + BAND_HEADER_H + GRID_GAP,
-                left + GRID_GAP,
-                span,
-              ) + GRID_GAP
-            rect = {
-              x: left,
-              y: top,
-              width: panelWidth,
-              height: bottom - top,
-            }
-            starts.add(left + panelWidth + GRID_GROUP_GAP)
-            occupied.set(`${left}:${span}`, rect)
-            usedWidth = Math.max(usedWidth, left - x + rect.width)
-            y = Math.max(y, bottom)
-          } else {
-            const bottom = placeRows(list, y + BAND_HEADER_H + SHEET_ROW_GAP)
-            rect = { x, y, width, height: bottom - y }
-            y = bottom + BAND_GAP
-          }
+          if (bands.length) y += groupGap
+          const top = y
+          const rowTop =
+            top + BAND_HEADER_H + (isGrid ? GRID_GAP : SHEET_ROW_GAP)
+          y = placeRows(list, rowTop, x + padding) + padding
           bands.push({
             label: key,
             value: key === 'Unset' ? null : key,
-            rect,
+            rect: { x, y: top, width, height: y - top },
             ...(isGrid ? { framed: true } : {}),
             count: list.length,
             ...(aggregateText ? { aggregateText } : {}),
           })
         }
-        if (isGrid) width = usedWidth
-        else if (orderedKeys.length > 0) y -= BAND_GAP
       } else {
         y = placeRows(sortedNodes, y)
       }
-      return { bottom: y, bands, width }
+      return { bottom: y, bands }
     }
 
     if (!isUnfolded) {
@@ -350,11 +291,9 @@ export function computeSheetColumnsLayout(
         : 1
       const gap = isGrid ? GRID_GAP : CARD_ROW_GAP
       const stride = cardWidth + gap
-      const { bottom, bands, width } = placeBody(
-        across * stride - gap,
-        stride,
-        across,
-      )
+      const width =
+        across * stride - gap + (isGrid && groupByKey ? 2 * GRID_GAP : 0)
+      const { bottom, bands } = placeBody(width, stride, across)
       const header: SheetColumnHeader = {
         entityType,
         label: typeLabel,

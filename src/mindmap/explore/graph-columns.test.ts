@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { createCrmNetworkDocument } from '../../graph/presets/crm-network'
 import { createSystemArchitectureDocument } from '../../graph/presets/system-architecture'
-import { intersects } from '../../graph/geometry'
 import { computeGraphColumns } from './graph-columns'
 
 const sizeOf = () => ({ width: 232, height: 36 })
@@ -36,9 +35,8 @@ describe('Graph columns', () => {
       )
       for (const band of header.bands!) {
         const { x, y, height, width } = band.rect
-        if (view === 'grid')
-          expect(width).toBeLessThanOrEqual(header.rect.width)
-        else expect(width).toBe(header.rect.width)
+        expect(width).toBe(header.rect.width)
+        expect(x).toBe(header.rect.x)
         expect(
           points.filter(
             (p) =>
@@ -52,7 +50,7 @@ describe('Graph columns', () => {
     },
   )
 
-  test('Service runtime groups pack together with even insets and clear taller cards', () => {
+  test('Service runtime groups stack vertically at full width regardless of card count', () => {
     const doc = createSystemArchitectureDocument()
     const type = 'entity:service'
     const layout = computeGraphColumns(
@@ -66,25 +64,22 @@ describe('Graph columns', () => {
     const header = layout.headers.find((entry) => entry.entityType === type)!
     const groups = header.bands!
     expect(groups.map((b) => b.count)).toEqual([1, 5, 1, 4, 3])
-    const [elixir, go, python, rust] = groups.map((b) => b.rect)
-    expect(elixir.width).toBe(232 + 24)
-    expect(go.y).toBe(elixir.y)
-    expect(go.x - elixir.x - elixir.width).toBe(24)
-    expect(python.y - elixir.y - elixir.height).toBe(24)
-    expect(rust.width).toBe(2 * 232 + 12 + 24)
+    expect(header.rect.width).toBe(3 * 232 + 2 * 12 + 24)
+    for (const [i, { rect }] of groups.entries()) {
+      expect(rect.x).toBe(header.rect.x)
+      expect(rect.width).toBe(header.rect.width)
+      if (i > 0) {
+        const previous = groups[i - 1].rect
+        expect(rect.y - previous.y - previous.height).toBe(24)
+      }
+    }
+    const go = groups[1].rect
     const point = (id: string) => layout.positions.get(id)!
     expect(point('svc-auth')).toEqual({ x: go.x + 12, y: go.y + 30 + 12 })
     expect(point('svc-users').x - point('svc-auth').x).toBe(232 + 12)
-    expect(point('svc-inventory').y - point('svc-auth').y).toBe(64 + 12)
+    expect(point('svc-inventory').x + 232).toBe(go.x + go.width - 12)
+    expect(point('svc-shipping').y - point('svc-auth').y).toBe(64 + 12)
     expect(go.y + go.height - point('svc-analytics').y).toBe(36 + 12)
-    for (const [i, group] of groups.entries()) {
-      expect(group.rect.x + group.rect.width).toBeLessThanOrEqual(
-        header.rect.x + header.rect.width,
-      )
-      for (const other of groups.slice(i + 1)) {
-        expect(intersects(group.rect, other.rect)).toBe(false)
-      }
-    }
   })
 
   test('independent tables, a grid, and an explicit ungrouped list share the canvas', () => {
