@@ -1,6 +1,9 @@
 import type { Point } from '../../geometry'
+import { isEntityNode } from '../../graph/model'
 import * as ops from '../../graph/operations'
+import { findAllSimplePaths } from '../../graph/queries'
 import { getSelectedNodeIds } from '../../graph/state'
+import { useExploreStore } from '../state/explore'
 import { useMindMapStore } from '../state/store'
 
 const ARROWS: Record<string, Point> = {
@@ -17,6 +20,13 @@ type Options = {
   revealSelection: () => void
   onOpenHelp: () => void
   onOpenSettings: () => void
+  onCompare: (nodeIds: readonly string[]) => void
+  onUnrollRibbon: () => void
+  onExpandHops: (
+    seedIds: readonly string[],
+    hops: 1 | 2 | 3,
+    direction: 'in' | 'out' | 'both',
+  ) => void
 }
 
 /** The mind map's keys. Those it doesn't handle are left to the canvas. */
@@ -26,50 +36,274 @@ export function useMindMapKeyboard({
   revealSelection,
   onOpenHelp,
   onOpenSettings,
+  onCompare,
+  onUnrollRibbon,
+  onExpandHops,
 }: Options) {
   const store = useMindMapStore()
 
   const onKeyDown = (event: KeyboardEvent) => {
     const { graph, run } = store.getState()
-    const { selection } = graph
+    const { document, selection } = graph
+    const explore = useExploreStore.getState()
+    const lower = event.key.toLowerCase()
 
-    if (event.key === 'Escape' && cancelConnection()) {
-      event.preventDefault()
+    // Stepwise Escape unwind (works regardless of selection state).
+    if (event.key === 'Escape') {
+      if (cancelConnection()) {
+        event.preventDefault()
+        return
+      }
+      if (explore.summon !== null) {
+        explore.closeSummon()
+        event.preventDefault()
+        return
+      }
+      if (explore.pulledProxyIds.length > 0) {
+        explore.clearProxies()
+        event.preventDefault()
+        return
+      }
+      if (explore.unfoldedNodeId !== null) {
+        explore.setUnfoldedNode(null)
+        event.preventDefault()
+        return
+      }
+      if (explore.activeMode !== null) {
+        explore.clearActiveMode()
+        explore.setHygieneOpen(false)
+        event.preventDefault()
+        return
+      }
+      if (explore.activeLens !== null) {
+        explore.setActiveLens(null)
+        event.preventDefault()
+        return
+      }
+      if (explore.workingSetIds.size > 0) {
+        explore.clearWorkingSet()
+        event.preventDefault()
+        return
+      }
+      if (selection) {
+        run(ops.select(null))
+        event.preventDefault()
+        return
+      }
       return
     }
+
+    // Command / Ctrl chords
     if (event.ctrlKey || event.metaKey) {
       if (event.key === ',') {
         onOpenSettings()
         event.preventDefault()
         return
       }
-      if (event.key.toLowerCase() !== 'a' || event.shiftKey) return
-      run(ops.selectAll())
-      event.preventDefault()
+      if (lower === 'k' && !event.shiftKey) {
+        explore.openCommand('search')
+        event.preventDefault()
+        return
+      }
+      if (lower === 'n' && event.shiftKey) {
+        explore.openCommand('capture')
+        event.preventDefault()
+        return
+      }
+      if (lower === 'a' && !event.shiftKey) {
+        run(ops.selectAll())
+        event.preventDefault()
+        return
+      }
       return
     }
+
     if (event.key === '?') {
       onOpenHelp()
       event.preventDefault()
       return
     }
-    if (!selection) return
 
-    if (event.key === 'Escape') {
-      run(ops.select(null))
+    const selectedIds = getSelectedNodeIds(selection)
+    const id = selectedIds.at(-1)
+
+    // Alt+Left / Alt+Right traverses incoming/outgoing connected neighbors along edges.
+    if (
+      event.altKey &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+      id
+    ) {
+      const hiddenLabels = explore.hiddenEdgeLabels
+      const neighbors: string[] = []
+      for (const edge of document.edges) {
+        if (hiddenLabels.size > 0 && hiddenLabels.has(edge.label ?? '')) continue
+        if (event.key === 'ArrowLeft' && edge.to.nodeId === id) {
+          if (!visibleNodeIds || visibleNodeIds.has(edge.from.nodeId)) {
+            neighbors.push(edge.from.nodeId)
+          }
+        } else if (event.key === 'ArrowRight' && edge.from.nodeId === id) {
+          if (!visibleNodeIds || visibleNodeIds.has(edge.to.nodeId)) {
+            neighbors.push(edge.to.nodeId)
+          }
+        }
+      }
+      if (neighbors.length > 0) {
+        run(ops.selectNodes([neighbors[0]]))
+        revealSelection()
+        event.preventDefault()
+      }
+      return
+    }
+
+    if (event.altKey) return
+
+    // Global / Canvas-first single-key shortcuts (work with or without selection)
+    if (lower === 'm' && !event.repeat) {
+      if (selectedIds.length >= 2 && selectedIds.length <= 5) {
+        onCompare(selectedIds)
+      } else {
+        explore.setRadarMode(explore.radarMode === 'open' ? 'closed' : 'open')
+      }
       event.preventDefault()
       return
     }
+
+    if (lower === 'u' && !event.repeat) {
+      if (explore.activeMode?.kind === 'ribbon' || selectedIds.length === 2) {
+        onUnrollRibbon()
+        event.preventDefault()
+      }
+      return
+    }
+
+    if (lower === 't' && !event.repeat) {
+      const selectedNode = id
+        ? document.nodes.find((node) => node.id === id)
+        : undefined
+      if (explore.activeMode?.kind === 'sheet') {
+        const currentType = explore.activeMode.entityType
+        if (
+          selectedNode &&
+          isEntityNode(selectedNode) &&
+          selectedNode.type !== currentType
+        ) {
+          explore.setActiveMode({
+            kind: 'sheet',
+            entityType: selectedNode.type,
+            sortKey: null,
+            sortDir: 'asc',
+            groupBy: null,
+            alignNeighbors: false,
+            filterQuery: '',
+            compactMatches: false,
+            rollups: [],
+            visibleKeys: null,
+          })
+        } else {
+          explore.clearActiveMode()
+        }
+        event.preventDefault()
+        return
+      }
+      if (selectedNode && isEntityNode(selectedNode)) {
+        explore.setUnfoldedNode(null)
+        explore.setActiveMode({
+          kind: 'sheet',
+          entityType: selectedNode.type,
+          sortKey: null,
+          sortDir: 'asc',
+          groupBy: null,
+          alignNeighbors: false,
+          filterQuery: '',
+          compactMatches: false,
+          rollups: [],
+          visibleKeys: null,
+        })
+        event.preventDefault()
+        return
+      }
+    }
+
+    if (event.key === '[' || event.key === ']') {
+      const dir = event.key === '[' ? -1 : 1
+      if (explore.activeMode?.kind === 'gravity') {
+        explore.setActiveMode((prev) => {
+          if (prev?.kind !== 'gravity') return prev
+          const nextDepth = Math.max(
+            0,
+            Math.min(3, prev.hopDepth + dir),
+          ) as 0 | 1 | 2 | 3
+          return { ...prev, hopDepth: nextDepth }
+        })
+        event.preventDefault()
+        return
+      }
+      if (
+        explore.activeMode?.kind === 'ribbon' &&
+        explore.activeMode.mode === 'paths' &&
+        explore.activeMode.seedIds.length >= 2
+      ) {
+        const count = findAllSimplePaths(
+          document,
+          explore.activeMode.seedIds[0],
+          explore.activeMode.seedIds[1],
+          {
+            maxHops: explore.activeMode.maxHops,
+            directed: explore.activeMode.directed,
+          },
+        ).length
+        if (count > 1) {
+          explore.setActiveMode((prev) =>
+            prev?.kind === 'ribbon'
+              ? {
+                  ...prev,
+                  activePathIndex: (prev.activePathIndex + dir + count) % count,
+                }
+              : prev,
+          )
+        }
+        event.preventDefault()
+        return
+      }
+      if (selectedIds.length > 0) {
+        onExpandHops(selectedIds, 1, dir < 0 ? 'in' : 'out')
+        event.preventDefault()
+        return
+      }
+      return
+    }
+
+    if (!selection) return
+
     if (event.key === 'Delete' || event.key === 'Backspace') {
       if (!event.repeat) run(ops.deleteSelection())
       event.preventDefault()
       return
     }
 
-    // With several nodes selected, arrows continue from the latest one.
-    const selectedIds = getSelectedNodeIds(selection)
-    const id = selectedIds.at(-1)
     if (!id) return
+
+    if (lower === 'i' && !event.repeat && selectedIds.length === 1) {
+      const node = document.nodes.find((candidate) => candidate.id === id)
+      if (node && isEntityNode(node)) {
+        explore.toggleUnfoldedNode(id)
+        event.preventDefault()
+      }
+      return
+    }
+
+    if (lower === 'c' && !event.repeat && selectedIds.length === 1) {
+      explore.openSummon({ sourceId: id, portId: 'right', direction: 'out' })
+      event.preventDefault()
+      return
+    }
+
+    if (lower === 'p' && !event.repeat && selectedIds.length > 0) {
+      explore.togglePinNodes(selectedIds)
+      event.preventDefault()
+      return
+    }
+
     // Adding applies to one node, and once per key press.
     const canAdd = selectedIds.length === 1 && !event.repeat
 
@@ -98,7 +332,14 @@ export function useMindMapKeyboard({
     const { graph, run } = store.getState()
     const selectedIds = getSelectedNodeIds(graph.selection)
     if (selectedIds.length !== 1) return
-    if (run(ops.edit(selectedIds[0]))) revealSelection()
+    const id = selectedIds[0]
+    const node = graph.document.nodes.find((candidate) => candidate.id === id)
+    if (!node) return
+    if (isEntityNode(node)) {
+      useExploreStore.getState().toggleUnfoldedNode(id)
+    } else if (run(ops.edit(id))) {
+      revealSelection()
+    }
   }
 
   return { onKeyDown, onSpaceTap }

@@ -1,5 +1,6 @@
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
 const MOD = isMac ? '⌘' : 'Ctrl'
+const ALT = isMac ? '⌥' : 'Alt'
 
 export type Shortcut = { action: string; keys: string[] }
 
@@ -12,10 +13,26 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     shortcuts: [
       { action: 'Add Child', keys: ['Tab'] },
       { action: 'Add Sibling', keys: ['Enter'] },
-      { action: 'Edit', keys: ['Space'] },
+      { action: 'Unfold Focus Card or Edit', keys: ['Space'] },
       { action: 'Select Nearest Node', keys: ['←', '↑', '↓', '→'] },
+      { action: 'Traverse Connected Neighbors', keys: [ALT, '←', '→'] },
       { action: 'Delete', keys: [isMac ? '⌫' : 'Delete'] },
-      { action: 'Deselect', keys: ['Esc'] },
+      { action: 'Unwind Mode or Deselect', keys: ['Esc'] },
+    ],
+  },
+  {
+    title: 'Canvas & Graph',
+    shortcuts: [
+      { action: 'Search or Query Graph', keys: [MOD, 'K'] },
+      { action: 'Quick Capture Entity', keys: [MOD, 'Shift', 'N'] },
+      { action: 'Hold for X-Ray Aperture', keys: ['X'] },
+      { action: 'Toggle Focus Card', keys: ['I'] },
+      { action: 'Toggle Graph Sheet', keys: ['T'] },
+      { action: 'Summon and Connect', keys: ['C'] },
+      { action: 'Pin to Working Set', keys: ['P'] },
+      { action: 'Compare Selection or Toggle Radar', keys: ['M'] },
+      { action: 'Unroll or Fold Path Ribbon', keys: ['U'] },
+      { action: 'Step Hops or Cycle Paths', keys: ['[', ']'] },
     ],
   },
   {

@@ -3,34 +3,52 @@ import { GRID_SIZE } from '../../canvas/grid'
 import type { CanvasPointerEvents } from '../../canvas/hooks/use-canvas-pointer'
 import type { CanvasHandle } from '../../canvas/types'
 import type { Point } from '../../geometry'
-import type { HeightOf } from '../../graph/layout'
+import type { HeightOf, WidthOf } from '../../graph/layout'
 import type { NodeType } from '../../graph/model'
 import * as ops from '../../graph/operations'
 import { getSelectedNodeIds } from '../../graph/state'
+import type { RowAnchorY } from '../edges/anchors'
 import type { Hovered } from '../edges/highlight'
 import { findEdgeAt } from '../edges/hit-test'
 import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
+import { isProxyNodeId, stripProxyNodeId } from './use-explore-controller'
 
 const snap = (value: number) => Math.round(value / GRID_SIZE) * GRID_SIZE
 
 type Options = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
+  widthOf?: WidthOf
   /** The type of node to add. */
   activeType: NodeType
   /** Null when every node is visible. */
   visibleNodeIds: ReadonlySet<string> | null
+  hiddenEdgeLabels?: ReadonlySet<string>
+  rowAnchorY?: RowAnchorY
+  compareBottomPortNodeIds?: ReadonlySet<string> | null
+  timelineArcNodeIds?: ReadonlySet<string> | null
   onHoverChange: (hovered: Hovered) => void
+  /** Optional intercept for double-clicking empty canvas space (e.g. inside an Axis lane). */
+  onDoubleClickEmpty?: (point: Point) => boolean
+  /** Optional jump handler when clicking a Telescope Pull proxy card. */
+  onJumpToNode?: (nodeId: string) => void
 }
 
 /** Turns canvas clicks and drags into graph operations. */
 export function useMindMapPointer({
   canvasRef,
   heightOf,
+  widthOf,
   activeType,
   visibleNodeIds,
+  hiddenEdgeLabels,
+  rowAnchorY,
+  compareBottomPortNodeIds,
+  timelineArcNodeIds,
   onHoverChange,
+  onDoubleClickEmpty,
+  onJumpToNode,
 }: Options): Required<CanvasPointerEvents> {
   const store = useMindMapStore()
   /** Nodes that stay selected while dragging a selection box. */
@@ -55,20 +73,29 @@ export function useMindMapPointer({
       point,
       canvasRef.current?.getZoom() ?? 1,
       heightOf,
+      {
+        hiddenEdgeLabels,
+        widthOf,
+        rowAnchorY,
+        compareBottomPortNodeIds,
+        timelineArcNodeIds,
+      },
     )
   }
 
   return {
     onItemMove: (id, x, y) => {
+      if (isProxyNodeId(id)) return
       const { snapToGrid } = useSettings.getState()
       run(
         snapToGrid ? ops.moveNode(id, snap(x), snap(y)) : ops.moveNode(id, x, y),
       )
     },
     onHover: (nodeId, point) => {
-      const edge = nodeId || !point ? undefined : getEdgeAt(point)
-      const next: Hovered = nodeId
-        ? { kind: 'node', id: nodeId }
+      const normalizedNodeId = nodeId ? stripProxyNodeId(nodeId) : null
+      const edge = normalizedNodeId || !point ? undefined : getEdgeAt(point)
+      const next: Hovered = normalizedNodeId
+        ? { kind: 'node', id: normalizedNodeId }
         : edge
           ? { kind: 'edge', id: edge.id }
           : null
@@ -78,6 +105,7 @@ export function useMindMapPointer({
       onHoverChange(next)
     },
     onItemPress: (id, additive) => {
+      if (isProxyNodeId(id)) return
       if (additive) {
         run(ops.toggleNode(id))
       } else if (!getSelectedIds().includes(id)) {
@@ -85,6 +113,12 @@ export function useMindMapPointer({
       }
     },
     onItemClick: (id, additive) => {
+      if (isProxyNodeId(id)) {
+        const realId = stripProxyNodeId(id)
+        run(ops.selectNodes([realId]))
+        onJumpToNode?.(realId)
+        return
+      }
       // Pressing a selected node keeps the group, in case it's dragged.
       if (!additive) run(ops.selectNodes([id]))
     },
@@ -106,8 +140,15 @@ export function useMindMapPointer({
     },
     onDoubleClick: (nodeId, point) => {
       if (nodeId) {
+        if (isProxyNodeId(nodeId)) {
+          const realId = stripProxyNodeId(nodeId)
+          run(ops.selectNodes([realId]))
+          onJumpToNode?.(realId)
+          return
+        }
         run(ops.edit(nodeId))
       } else if (!getEdgeAt(point)) {
+        if (onDoubleClickEmpty?.(point)) return
         run(ops.addNodeAt(point, activeType))
       }
     },

@@ -10,10 +10,15 @@ import { useGraph } from '../state/store'
 export function useEdgeFlow(
   canvasRef: RefObject<CanvasHandle | null>,
   hovered: Hovered,
+  forcedHighlightedEdgeIds?: ReadonlySet<string> | null,
 ) {
   const offsetRef = useRef(0)
   const hasHighlights = useGraph(({ document, selection }) =>
-    document.edges.some(createHighlightTest(selection, hovered)),
+    document.edges.some(
+      createHighlightTest(selection, hovered, {
+        forcedEdgeIds: forcedHighlightedEdgeIds,
+      }),
+    ),
   )
 
   useEffect(() => {

@@ -8,6 +8,7 @@ import { DEFAULT_LAYOUT, type LayoutType } from '../../graph/layouts'
 import { classifyNeighbors } from '../../graph/layouts/focus'
 import type { EdgeType, MindMapDocument } from '../../graph/model'
 import * as ops from '../../graph/operations'
+import { useExploreStore } from '../state/explore'
 import { useMindMapStore } from '../state/store'
 
 export type FocusSnapshot = {
@@ -50,6 +51,10 @@ export function useLayoutShift({
   /** Arranges every node with a layout, clears any focus snapshot, and fits the map. */
   const arrange = useCallback(
     (layout: LayoutType, options?: { instant?: boolean }) => {
+      const explore = useExploreStore.getState()
+      explore.clearActiveMode()
+      explore.setUnfoldedNode(null)
+      explore.setHygieneOpen(false)
       focusSnapshotRef.current = null
       store.getState().run(ops.shiftLayout({ kind: 'arrange', layout }))
       showAll(options)
@@ -107,6 +112,7 @@ export function useLayoutShift({
   const loadDocument = useCallback(
     (document: MindMapDocument, edgeType: EdgeType) => {
       const { run } = store.getState()
+      useExploreStore.getState().resetExplore()
       focusSnapshotRef.current = null
       run(ops.loadDocument(document))
       run(ops.shiftLayout({ kind: 'arrange', layout: DEFAULT_LAYOUT }))

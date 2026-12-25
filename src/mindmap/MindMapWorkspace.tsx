@@ -6,22 +6,40 @@ import {
   type RefObject,
 } from 'react'
 import type { CanvasHandle } from '../canvas/types'
-import type { HeightOf } from '../graph/layout'
+import { boundsOf } from '../graph/geometry'
+import { getNodeRect, type HeightOf } from '../graph/layout'
 import type { NodeType } from '../graph/model'
 import { DEFAULT_NODE_TYPE } from '../graph/node-types'
+import * as ops from '../graph/operations'
 import { GRAPH_PRESETS } from '../graph/presets'
+import { getMultiHopNeighborhood } from '../graph/queries'
+import { getSelectedNodeIds } from '../graph/state'
 import { EmptyHint } from './EmptyHint'
 import { EntityTypesSheet } from './entity-types/EntityTypesSheet'
+import {
+  ActiveModeStrip,
+  CommandQueryDialog,
+  SelectionDock,
+  SummonStrip,
+} from './explore'
 import { useLayoutShift, type FocusSnapshot } from './hooks/use-layout-shift'
 import { MindMapCanvas } from './MindMapCanvas'
+import { FullNotesDialog } from './nodes/entity/FullNotesDialog'
+import { SpatialRadar } from './radar/SpatialRadar'
 import { SettingsSheet } from './settings/SettingsSheet'
 import { ShortcutsDialog } from './shortcuts/ShortcutsDialog'
+import { useExploreStore } from './state/explore'
 import { useSettings } from './state/settings'
-import { useEntityTypes } from './state/store'
+import { useEntityTypes, useMindMapStore } from './state/store'
 import { EdgeLabelField } from './toolbar/EdgeLabelField'
+import { EdgesControl } from './toolbar/EdgesControl'
+import { HygieneButton } from './toolbar/HygieneButton'
 import { LayoutMenu } from './toolbar/LayoutMenu'
+import { LensesMenu } from './toolbar/LensesMenu'
 import { NodeTypeBar } from './toolbar/NodeTypeBar'
 import { PresetSelect } from './toolbar/PresetSelect'
+import { RelationsPopover } from './toolbar/RelationsPopover'
+import { SearchButton } from './toolbar/SearchButton'
 
 type Props = {
   canvasRef: RefObject<CanvasHandle | null>
@@ -38,8 +56,10 @@ export function MindMapWorkspace({
   heightOf,
   initialPresetId,
 }: Props) {
+  const store = useMindMapStore()
   const entityTypes = useEntityTypes()
   const focusSnapshotRef = useRef<FocusSnapshot | null>(null)
+  const radarRepaintRef = useRef<(() => void) | null>(null)
   const { loadDocument, showAll } = useLayoutShift({
     canvasRef,
     heightOf,
@@ -65,6 +85,129 @@ export function MindMapWorkspace({
   const openSettings = useCallback(() => setIsSettingsOpen(true), [])
   const openTypes = useCallback(() => setIsTypesOpen(true), [])
 
+  const registerRadarRepaint = useCallback((fn: () => void) => {
+    radarRepaintRef.current = fn
+  }, [])
+
+  const handleCameraChange = useCallback(() => {
+    radarRepaintRef.current?.()
+  }, [])
+
+  const revealNode = useCallback(
+    (nodeId: string) => {
+      const node = store
+        .getState()
+        .graph.document.nodes.find((candidate) => candidate.id === nodeId)
+      if (node) canvasRef.current?.reveal(getNodeRect(node, heightOf))
+    },
+    [store, canvasRef, heightOf],
+  )
+
+  const handleTrace = useCallback(
+    (nodeId: string, direction: 'upstream' | 'downstream') => {
+      const explore = useExploreStore.getState()
+      explore.setUnfoldedNode(null)
+      explore.setActiveMode({
+        kind: 'ribbon',
+        seedIds: [nodeId],
+        mode: 'trace',
+        direction,
+        maxHops: Number.POSITIVE_INFINITY,
+        directed: true,
+        activePathIndex: 0,
+        showAllPaths: true,
+        extraNodeIds: new Set(),
+        isUnrolled: false,
+      })
+    },
+    [],
+  )
+
+  const handleFindPaths = useCallback((fromId: string, toId: string) => {
+    const explore = useExploreStore.getState()
+    explore.setUnfoldedNode(null)
+    explore.setActiveMode({
+      kind: 'ribbon',
+      seedIds: [fromId, toId],
+      mode: 'paths',
+      direction: 'both',
+      maxHops: 6,
+      directed: false,
+      activePathIndex: 0,
+      showAllPaths: false,
+      extraNodeIds: new Set(),
+      isUnrolled: false,
+    })
+  }, [])
+
+  const handleUnrollRibbon = useCallback(() => {
+    const explore = useExploreStore.getState()
+    if (explore.activeMode?.kind === 'ribbon') {
+      explore.setActiveMode((prev) =>
+        prev?.kind === 'ribbon'
+          ? { ...prev, isUnrolled: !prev.isUnrolled }
+          : prev,
+      )
+      return
+    }
+    const sel = getSelectedNodeIds(store.getState().graph.selection)
+    if (sel.length === 2) {
+      explore.setUnfoldedNode(null)
+      explore.setActiveMode({
+        kind: 'ribbon',
+        seedIds: [sel[0], sel[1]],
+        mode: 'paths',
+        direction: 'both',
+        maxHops: 6,
+        directed: false,
+        activePathIndex: 0,
+        showAllPaths: false,
+        extraNodeIds: new Set(),
+        isUnrolled: true,
+      })
+    }
+  }, [store])
+
+  const handleCompare = useCallback((nodeIds: readonly string[]) => {
+    if (nodeIds.length < 2) return
+    const explore = useExploreStore.getState()
+    explore.setUnfoldedNode(null)
+    explore.setActiveMode({
+      kind: 'compare',
+      nodeIds: nodeIds.slice(0, 5),
+      depth: 1,
+      hideUnrelated: false,
+    })
+  }, [])
+
+  const handleExpandHops = useCallback(
+    (
+      seedIds: readonly string[],
+      hops: 1 | 2 | 3,
+      direction: 'in' | 'out' | 'both',
+      verbs?: readonly string[],
+    ) => {
+      const { graph, run } = store.getState()
+      const result = getMultiHopNeighborhood(
+        graph.document,
+        seedIds,
+        hops,
+        direction,
+        verbs,
+      )
+      const ids = [...result.nodeIds]
+      if (ids.length === 0) return
+      run(ops.selectNodes(ids))
+      const rects = graph.document.nodes
+        .filter((node) => result.nodeIds.has(node.id))
+        .map((node) => getNodeRect(node, heightOf))
+      if (rects.length > 0) {
+        canvasRef.current?.reveal(boundsOf(rects))
+      }
+    },
+    [store, canvasRef, heightOf],
+  )
+
   // Runs after the canvas has set up its camera.
   useLayoutEffect(() => showAll({ instant: true }), [showAll])
 
@@ -89,6 +232,11 @@ export function MindMapWorkspace({
         activeType={activeType}
         onOpenHelp={openHelp}
         onOpenSettings={openSettings}
+        onRevealNode={revealNode}
+        onCompare={handleCompare}
+        onUnrollRibbon={handleUnrollRibbon}
+        onExpandHops={handleExpandHops}
+        onCameraChange={handleCameraChange}
       />
 
       <div className="pointer-events-none fixed top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-1.5">
@@ -104,10 +252,34 @@ export function MindMapWorkspace({
             heightOf={heightOf}
             focusSnapshotRef={focusSnapshotRef}
           />
+          <EdgesControl />
+          <RelationsPopover />
+          <LensesMenu />
         </div>
-        <EdgeLabelField />
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          <HygieneButton />
+          <SearchButton />
+          <EdgeLabelField />
+        </div>
       </div>
 
+      <ActiveModeStrip onToggleRibbonUnroll={handleUnrollRibbon} />
+      <SelectionDock
+        onRevealNode={revealNode}
+        onTrace={handleTrace}
+        onFindPaths={handleFindPaths}
+        onUnrollRibbon={handleUnrollRibbon}
+        onCompare={handleCompare}
+        onExpandHops={handleExpandHops}
+      />
+      <SummonStrip onCommitted={revealNode} />
+      <CommandQueryDialog onRevealNode={revealNode} />
+      <FullNotesDialog onJumpToNode={revealNode} />
+      <SpatialRadar
+        canvasRef={canvasRef}
+        heightOf={heightOf}
+        onRegisterRepaint={registerRadarRepaint}
+      />
       <EntityTypesSheet open={isTypesOpen} onOpenChange={setIsTypesOpen} />
       <ShortcutsDialog open={isHelpOpen} onOpenChange={setIsHelpOpen} />
       <SettingsSheet open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />

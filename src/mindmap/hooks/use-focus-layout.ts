@@ -10,6 +10,8 @@ type Options = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
   focusSnapshotRef: RefObject<FocusSnapshot | null>
+  /** When true, spatial explore modes own layout & focus snapshots. */
+  disabled?: boolean
 }
 
 /**
@@ -21,6 +23,7 @@ export function useFocusLayout({
   canvasRef,
   heightOf,
   focusSnapshotRef,
+  disabled = false,
 }: Options) {
   const nodes = useGraph((graph) => graph.document.nodes)
   const edges = useGraph((graph) => graph.document.edges)
@@ -36,7 +39,7 @@ export function useFocusLayout({
 
   const selectedIds = getSelectedNodeIds(selection)
   const focusedId =
-    focusBehavior === 'relayout' && selectedIds.length === 1
+    !disabled && focusBehavior === 'relayout' && selectedIds.length === 1
       ? selectedIds[0]
       : null
 
@@ -59,12 +62,14 @@ export function useFocusLayout({
   )
 
   useLayoutEffect(() => {
+    if (disabled) return
     if (!focusedId) {
       restoreFocus()
       return
     }
     focus(focusedId, { scatterOthers: !focusHideOthers })
   }, [
+    disabled,
     focusedId,
     focusBehavior,
     focusHideOthers,
