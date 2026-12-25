@@ -10,13 +10,12 @@ import {
   type Ref,
 } from 'react'
 import { MinusIcon, PlusIcon } from '../components/ui/icons'
+import type { Point, Rect } from '../geometry'
 import {
   panBy,
   screenToWorld,
   zoomTo,
   type Camera,
-  type Point,
-  type Rect,
 } from './camera'
 import { supportsHtmlInCanvas } from './html-in-canvas'
 import { ToolbarButton } from './ToolbarButton'

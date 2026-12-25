@@ -5,16 +5,14 @@ import {
   type PointerEvent,
 } from 'react'
 import { cn } from '../components/ui/cn'
+import type { MindMapNode, NodeType, Port } from '../graph/model'
+import { getNodeSpec } from '../graph/node-types'
+import * as ops from '../graph/operations'
+import { getSelectedNodeIds } from '../graph/state'
 import { getNodeColor } from './appearance'
 import { AppearancePopover } from './AppearancePopover'
-import { getNodeSpec, type NodeContentProps } from './node-types'
-import type {
-  MindMapNode,
-  NodeAppearance,
-  NodeData,
-  NodeType,
-  Port,
-} from './types'
+import { getNodeView, type NodeContentProps } from './node-views'
+import { useGraph, useRun } from './store'
 
 /**
  * Transparent space around a node. Items are drawn clipped to their box, so
@@ -24,18 +22,8 @@ export const NODE_GUTTER = 12
 
 type Props = {
   node: MindMapNode
-  isSelected: boolean
-  /** The only selected node. It takes focus and shows its ports. */
-  isActive: boolean
-  isEditing: boolean
   /** An edge being dragged would connect to this node. */
   isDropTarget: boolean
-  onChange: (data: NodeData) => void
-  onAppearanceChange: (change: Partial<NodeAppearance>) => void
-  onAppearanceOpen: () => void
-  onStopEditing: () => void
-  /** Stops editing and restores the data from before. */
-  onCancelEditing: () => void
   onAddChild: () => void
   onPortPointerDown: (port: Port, event: PointerEvent<HTMLElement>) => void
 }
@@ -47,21 +35,25 @@ const insideGutter = (fraction: number) =>
 /** The frame, icon, ports and editing behavior shared by every node type. */
 export function NodeView({
   node,
-  isSelected,
-  isActive,
-  isEditing,
   isDropTarget,
-  onChange,
-  onAppearanceChange,
-  onAppearanceOpen,
-  onStopEditing,
-  onCancelEditing,
   onAddChild,
   onPortPointerDown,
 }: Props) {
-  const spec = getNodeSpec(node.type)
+  const { id } = node
+  const isSelected = useGraph(({ selection }) =>
+    getSelectedNodeIds(selection).includes(id),
+  )
+  /** The only selected node. It takes focus and shows its ports. */
+  const isActive = useGraph(({ selection }) => {
+    const ids = getSelectedNodeIds(selection)
+    return ids.length === 1 && ids[0] === id
+  })
+  const isEditing = useGraph(({ editing }) => editing?.id === id)
+  const run = useRun()
+  const { size, ports } = getNodeSpec(node.type)
+  const view = getNodeView(node.type)
   // `type` and `data` always match, but TypeScript can't track that here.
-  const Content = spec.Content as ComponentType<NodeContentProps<NodeType>>
+  const Content = view.Content as ComponentType<NodeContentProps<NodeType>>
   const color = getNodeColor(node.appearance)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -80,18 +72,18 @@ export function NodeView({
       ref={ref}
       role="group"
       aria-roledescription="mind map node"
-      aria-label={spec.getLabel(node.data)}
+      aria-label={view.getLabel(node.data)}
       tabIndex={-1}
       className="group relative outline-none"
       style={{
-        width: spec.size.width + NODE_GUTTER * 2,
+        width: size.width + NODE_GUTTER * 2,
         padding: NODE_GUTTER,
       }}
       onKeyDown={(event) => {
         if (!isEditing || event.nativeEvent.isComposing) return
         if (event.key === 'Escape') {
           event.preventDefault()
-          onCancelEditing()
+          run(ops.cancelEditing(id))
         } else if (event.key === 'Tab' && !event.shiftKey) {
           event.preventDefault()
           onAddChild()
@@ -103,7 +95,7 @@ export function NodeView({
           document.hasFocus() &&
           !event.currentTarget.contains(event.relatedTarget)
         ) {
-          onStopEditing()
+          run(ops.stopEditing(id))
         }
       }}
     >
@@ -126,21 +118,23 @@ export function NodeView({
         )}
         <AppearancePopover
           appearance={node.appearance}
-          onChange={onAppearanceChange}
-          onOpen={onAppearanceOpen}
+          onChange={(change) => run(ops.setAppearance(id, change))}
+          onOpen={() => {
+            if (!isSelected) run(ops.selectNodes([id]))
+          }}
           nodeRef={ref}
         />
         <div className="min-w-0 flex-1">
           <Content
             data={node.data}
             isEditing={isEditing}
-            onChange={onChange}
-            onDone={onStopEditing}
+            onChange={(data) => run(ops.setData(id, data))}
+            onDone={() => run(ops.stopEditing(id))}
           />
         </div>
       </div>
 
-      {spec.ports.map((port) => (
+      {ports.map((port) => (
         <button
           key={port.id}
           type="button"

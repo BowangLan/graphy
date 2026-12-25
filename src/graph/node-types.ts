@@ -1,28 +1,17 @@
-import type { ComponentType } from 'react'
+import type { Point, Size } from '../geometry'
 import type { IconName } from '../icons/names'
-import { TextNode } from './TextNode'
-import type { MindMapNode, NodeDataMap, NodeType, Port } from './types'
-
-export type NodeContentProps<T extends NodeType> = {
-  data: NodeDataMap[T]
-  isEditing: boolean
-  /** Called on every change. Escape restores the data from before the edit. */
-  onChange: (data: NodeDataMap[T]) => void
-  onDone: () => void
-}
+import type { MindMapNode, NodeDataMap, NodeType, Port } from './model'
 
 export type NodeSpec<T extends NodeType> = {
   /** Width is fixed. Height is the starting point and grows with content. */
-  size: { width: number; height: number }
+  size: Size
   ports: readonly Port[]
   /** The icon new nodes start with. */
   icon: IconName
   createData: () => NodeDataMap[T]
-  /** Accessible name. */
-  getLabel: (data: NodeDataMap[T]) => string
-  /** Shown to the right of the icon. */
-  Content: ComponentType<NodeContentProps<T>>
 }
+
+export const DEFAULT_NODE_TYPE: NodeType = 'text'
 
 export const LEFT_RIGHT_PORTS: readonly Port[] = [
   {
@@ -45,8 +34,6 @@ const nodeTypes: { [T in NodeType]: NodeSpec<T> } = {
     ports: LEFT_RIGHT_PORTS,
     icon: 'text',
     createData: () => ({ text: '' }),
-    getLabel: (data) => data.text || 'Empty node',
-    Content: TextNode,
   },
 }
 
@@ -55,14 +42,16 @@ export function getNodeSpec<T extends NodeType>(type: T): NodeSpec<T> {
 }
 
 export function createNode(
+  id: string,
   type: NodeType,
-  position: { x: number; y: number },
+  { x, y }: Point,
 ): MindMapNode {
   const { icon, createData } = getNodeSpec(type)
   return {
-    id: crypto.randomUUID(),
+    id,
     type,
-    ...position,
+    x,
+    y,
     appearance: { colorMode: 'none', color: 'blue', icon },
     data: createData(),
   }

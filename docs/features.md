@@ -119,22 +119,34 @@ Delete and Escape also work on a selected edge.
 
 ## Extending the mind map
 
-The code is in [`src/mindmap`](../src/mindmap). A map is plain JSON (`MindMapDocument`), and each node and edge has a `type` that looks up its behavior.
+A map is plain JSON (`MindMapDocument`), and each node and edge has a `type` that looks up its behavior. The code has two parts:
+
+- [`src/graph`](../src/graph) is the engine: the data model, layout and every operation. It has no React, Zustand or browser code, which the linter enforces, so its tests run on their own.
+- [`src/mindmap`](../src/mindmap) is the UI. It turns input into operations and draws the result. A [Zustand](https://zustand.docs.pmnd.rs) store per map holds the current state ([`store.ts`](../src/mindmap/store.ts)).
+
+**Add an operation**
+
+1. Write a function that returns an `Operation` in [`src/graph/operations`](../src/graph/operations). An operation is an [Effect](https://effect.website) that takes the current state and returns the next one, or fails with a typed error, which leaves the map as it was. It can build on other operations: `yield* addNode(node)(state)`.
+2. If it's in a new file, export that from [`index.ts`](../src/graph/operations/index.ts).
+3. Test it next to the code with `makeTestGraph` from [`testing.ts`](../src/graph/testing.ts), which supplies predictable IDs and node heights.
+4. Call it from a component: `run(ops.yourOperation(...))`, with `run` from `useRun`. The store needs no changes.
+
+Anything an operation needs from outside, such as new IDs or rendered heights, comes from `GraphEnvironment` in [`operation.ts`](../src/graph/operation.ts).
 
 **Add a node type**
 
-1. Add its data shape to `NodeDataMap` in [`types.ts`](../src/mindmap/types.ts).
+1. Add its data shape to `NodeDataMap` in [`model.ts`](../src/graph/model.ts).
 2. Write a component that shows and edits that data, like [`TextNode.tsx`](../src/mindmap/TextNode.tsx).
-3. Add its spec (size, ports, starting icon and data, label, component) in [`node-types.ts`](../src/mindmap/node-types.ts). TypeScript reports an error until you do.
+3. Add its spec (size, ports, starting icon and data) in [`node-types.ts`](../src/graph/node-types.ts), and its label and component in [`node-views.ts`](../src/mindmap/node-views.ts). TypeScript reports an error until you do both.
 
-Selection, dragging, ports, color, icon, Tab and Escape work for every type. New nodes are always text for now: `DEFAULT_NODE_TYPE` in [`MindMap.tsx`](../src/mindmap/MindMap.tsx) sets this, so choosing a type needs its own UI.
+Selection, dragging, ports, color, icon, Tab and Escape work for every type. New nodes are always text for now: `DEFAULT_NODE_TYPE` in [`node-types.ts`](../src/graph/node-types.ts) sets this, so choosing a type needs its own UI.
 
 **Add connection points:** give the node type its own `ports` list. A port has a position on the node and a direction that edges leave in, so it can go on any side.
 
-**Add an edge type:** extend `EdgeType` in [`types.ts`](../src/mindmap/types.ts) and add its path in [`edge-types.ts`](../src/mindmap/edge-types.ts). Drawing and click detection both use that path.
+**Add an edge type:** extend `EdgeType` in [`model.ts`](../src/graph/model.ts) and add its path in [`edge-types.ts`](../src/mindmap/edge-types.ts). Drawing and click detection both use that path.
 
 **Swap the icon library:** change [`src/icons/library.ts`](../src/icons/library.ts), the only file that imports it. It maps our icon names to the library's components, and TypeScript reports any that are missing. Maps store our names, so they keep working.
 
 **Add an icon:** add a name and label in [`src/icons/names.ts`](../src/icons/names.ts), then its drawing in `library.ts`.
 
-**Add a node color:** add it to `NODE_COLORS` in [`appearance.ts`](../src/mindmap/appearance.ts) and a matching `--color-node-*` token in [`index.css`](../src/index.css).
+**Add a node color:** add it to `NODE_COLORS` in [`model.ts`](../src/graph/model.ts) and a matching `--color-node-*` token in [`index.css`](../src/index.css).

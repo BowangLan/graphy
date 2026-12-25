@@ -7,6 +7,33 @@
   },
   "overrides": [
     {
+      "files": ["src/graph/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "react",
+                  "react-dom",
+                  "zustand",
+                  "**/canvas/**",
+                  "**/components/**",
+                  "**/icons/Icon",
+                  "**/icons/library",
+                  "**/mindmap/**",
+                  "**/routes/**"
+                ],
+                "message": "The graph engine must run without the UI. Take what it needs through GraphEnvironment."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": ["error", "crypto", "document", "window"]
+      }
+    },
+    {
       "files": ["src/routes/**"],
       "rules": { "react/only-export-components": "off" }
     }

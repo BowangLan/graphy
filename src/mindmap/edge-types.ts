@@ -1,5 +1,5 @@
-import type { Anchor } from './geometry'
-import type { EdgeType } from './types'
+import type { Anchor } from '../graph/geometry'
+import type { EdgeType } from '../graph/model'
 
 export type EdgeSpec = {
   /** World-space path, used for both drawing and hit testing. */

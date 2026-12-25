@@ -1,16 +1,4 @@
-import type { NodeAppearance, NodeColor } from './types'
-
-/** Each has a matching --color-node-* token in index.css. */
-export const NODE_COLORS = [
-  'red',
-  'orange',
-  'yellow',
-  'green',
-  'teal',
-  'blue',
-  'purple',
-  'pink',
-] as const
+import type { NodeAppearance, NodeColor } from '../graph/model'
 
 export const getColorValue = (color: NodeColor) => `var(--color-node-${color})`
 

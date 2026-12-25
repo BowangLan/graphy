@@ -1,10 +1,9 @@
-import type { Point } from '../canvas/camera'
+import type { Point } from '../geometry'
 import type { IconName } from '../icons/names'
-import type { NODE_COLORS } from './appearance'
 
 /**
  * The data each node type stores. To add a node type, add an entry here and
- * a matching spec in node-types.ts.
+ * a matching spec in node-types.ts. Its component goes in mindmap/node-views.ts.
  */
 export type NodeDataMap = {
   text: { text: string }
@@ -12,6 +11,18 @@ export type NodeDataMap = {
 
 export type NodeType = keyof NodeDataMap
 export type NodeData = NodeDataMap[NodeType]
+
+/** Each has a matching --color-node-* token in index.css. */
+export const NODE_COLORS = [
+  'red',
+  'orange',
+  'yellow',
+  'green',
+  'teal',
+  'blue',
+  'purple',
+  'pink',
+] as const
 
 export type NodeColor = (typeof NODE_COLORS)[number]
 
@@ -51,7 +62,7 @@ export type Port = {
 
 export type EdgeEnd = { nodeId: string; portId: string }
 
-/** To add an edge type, extend this and add a spec in edge-types.ts. */
+/** To add an edge type, extend this and add a spec in mindmap/edge-types.ts. */
 export type EdgeType = 'curve'
 
 /** Runs from parent to child. */

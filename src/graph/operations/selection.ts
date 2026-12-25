@@ -1,0 +1,95 @@
+import { Effect } from 'effect'
+import type { Point, Rect } from '../../geometry'
+import { findInDirection, intersects } from '../geometry'
+import { getNodeRect } from '../layout'
+import type { Selection } from '../model'
+import {
+  findNode,
+  GraphEnvironment,
+  type NodeNotFound,
+  type Operation,
+} from '../operation'
+import { getParentEdge, getSelectedNodeIds, selectionOf } from '../state'
+
+/** Also stops editing. */
+export const select =
+  (selection: Selection): Operation =>
+  (state) =>
+    Effect.succeed({ ...state, selection, editing: null })
+
+export const selectNodes = (ids: readonly string[]) => select(selectionOf(ids))
+
+export const selectAll = (): Operation => (state) =>
+  selectNodes(state.document.nodes.map(({ id }) => id))(state)
+
+/** Adds a node to the selection, or removes it. */
+export const toggleNode = (id: string): Operation<NodeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    yield* findNode(state.document, id)
+    const ids = getSelectedNodeIds(state.selection)
+    return yield* selectNodes(
+      ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id],
+    )(state)
+  })
+
+/** Selects every node the rect touches, after the ones in `baseIds`. */
+export const selectInRect = (
+  rect: Rect,
+  baseIds: readonly string[] = [],
+): Operation =>
+  Effect.fnUntraced(function* (state) {
+    const { heightOf } = yield* GraphEnvironment
+    const hits = state.document.nodes
+      .filter(
+        (node) =>
+          !baseIds.includes(node.id) &&
+          intersects(rect, getNodeRect(node, heightOf)),
+      )
+      .map(({ id }) => id)
+    return yield* selectNodes([...baseIds, ...hits])(state)
+  })
+
+/** Moves the selection to the nearest node, from the latest selected one. */
+export const selectInDirection = (direction: Point): Operation =>
+  Effect.fnUntraced(function* (state) {
+    const { heightOf } = yield* GraphEnvironment
+    const candidates = state.document.nodes.map((node) => ({
+      id: node.id,
+      rect: getNodeRect(node, heightOf),
+    }))
+    const latestId = getSelectedNodeIds(state.selection).at(-1)
+    const from = candidates.find(({ id }) => id === latestId)
+    const next = from && findInDirection(from.rect, candidates, direction)
+    return next ? yield* selectNodes([next.id])(state) : state
+  })
+
+/** Selects the parent after deleting a single node. */
+export const deleteSelection = (): Operation => (state) => {
+  const { document, selection } = state
+  const { nodes, edges } = document
+  if (!selection) return Effect.succeed(state)
+  if (selection.kind === 'edge') {
+    return Effect.succeed({
+      document: {
+        nodes,
+        edges: edges.filter((edge) => edge.id !== selection.id),
+      },
+      selection: null,
+      editing: null,
+    })
+  }
+  const { ids } = selection
+  const removed = new Set(ids)
+  const parentId =
+    ids.length === 1 && getParentEdge(document, ids[0])?.from.nodeId
+  return Effect.succeed({
+    document: {
+      nodes: nodes.filter((node) => !removed.has(node.id)),
+      edges: edges.filter(
+        (edge) => !removed.has(edge.from.nodeId) && !removed.has(edge.to.nodeId),
+      ),
+    },
+    selection: parentId ? selectionOf([parentId]) : null,
+    editing: null,
+  })
+}

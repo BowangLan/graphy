@@ -1,4 +1,4 @@
-export type Point = { x: number; y: number }
+import type { Point } from '../geometry'
 
 /** Maps world to screen (CSS px): screen = world * zoom + (x, y). */
 export type Camera = { x: number; y: number; zoom: number }
@@ -27,5 +27,3 @@ export function zoomTo(camera: Camera, zoom: number, anchor: Point): Camera {
     zoom: next,
   }
 }
-
-export type Rect = { x: number; y: number; width: number; height: number }

@@ -1,5 +1,5 @@
-import type { Point, Rect } from '../canvas/camera'
-import type { Port } from './types'
+import type { Point, Rect, Size } from '../geometry'
+import type { Port } from './model'
 
 /** A port's resolved world position. */
 export type Anchor = { point: Point; direction: Point }
@@ -10,6 +10,12 @@ const NODE_GAP = 16
 export const center = (rect: Rect): Point => ({
   x: rect.x + rect.width / 2,
   y: rect.y + rect.height / 2,
+})
+
+/** Top-left corner that centers a size on `point`. */
+export const centerOn = (size: Size, point: Point): Point => ({
+  x: point.x - size.width / 2,
+  y: point.y - size.height / 2,
 })
 
 export function contains(rect: Rect, point: Point) {
@@ -63,7 +69,7 @@ export function nearestPort(
 
 /** Top-left corner that puts a port at `point`. */
 export function placeByPort(
-  size: { width: number; height: number },
+  size: Size,
   port: Port,
   point: Point,
 ): Point {

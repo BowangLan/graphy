@@ -5,10 +5,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '../components/ui/popover'
+import { NODE_COLORS } from '../graph/model'
+import type { ColorMode, NodeAppearance } from '../graph/model'
 import { Icon } from '../icons/Icon'
 import { ICON_LABELS, ICON_NAMES } from '../icons/names'
-import { NODE_COLORS, getColorValue, getNodeColor } from './appearance'
-import type { ColorMode, NodeAppearance } from './types'
+import { getColorValue, getNodeColor } from './appearance'
 
 const MODES: { value: ColorMode; label: string }[] = [
   { value: 'none', label: 'None' },

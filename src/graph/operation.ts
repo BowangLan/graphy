@@ -1,0 +1,61 @@
+import { Context, Data, Effect } from 'effect'
+import type { HeightOf } from './layout'
+import type { MindMapDocument, MindMapNode } from './model'
+import type { GraphState } from './state'
+
+/** What the graph needs from outside. Tests provide their own. */
+export class GraphEnvironment extends Context.Service<
+  GraphEnvironment,
+  {
+    /** Returns a new unique ID on each call. */
+    readonly createId: () => string
+    readonly heightOf: HeightOf
+  }
+>()('graphy/GraphEnvironment') {}
+
+export class NodeNotFound extends Data.TaggedError('NodeNotFound')<{
+  id: string
+}> {}
+
+export class PortNotFound extends Data.TaggedError('PortNotFound')<{
+  nodeId: string
+  portId: string
+}> {}
+
+export class ConnectionRejected extends Data.TaggedError('ConnectionRejected')<{
+  reason: 'same-node' | 'already-connected'
+}> {}
+
+export type GraphError = NodeNotFound | PortNotFound | ConnectionRejected
+
+/**
+ * Computes the next state, or fails with the reason the change isn't possible.
+ * Returns the same state object when there's nothing to change. Must be
+ * synchronous. To build on another operation, call it with the current state:
+ * `yield* addNode(node)(state)`.
+ */
+export type Operation<E extends GraphError = never> = (
+  state: GraphState,
+) => Effect.Effect<GraphState, E, GraphEnvironment>
+
+export function findNode({ nodes }: MindMapDocument, id: string) {
+  const node = nodes.find((candidate) => candidate.id === id)
+  return node ? Effect.succeed(node) : Effect.fail(new NodeNotFound({ id }))
+}
+
+export function updateNodes(
+  state: GraphState,
+  ids: ReadonlySet<string>,
+  update: (node: MindMapNode) => MindMapNode,
+): GraphState {
+  const { document } = state
+  return {
+    ...state,
+    document: {
+      ...document,
+      nodes: document.nodes.map((node) =>
+        ids.has(node.id) ? update(node) : node,
+      ),
+    },
+  }
+}
