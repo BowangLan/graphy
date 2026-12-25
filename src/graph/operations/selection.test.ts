@@ -2,13 +2,16 @@ import { expect, test } from 'vitest'
 import { makeTestGraph, testEdge, testNode } from '../testing'
 import { getFocusedNodeId } from '../state'
 import { edit } from './editing'
+import { addChild } from './growth'
 import {
   deleteSelection,
+  moveSelectionTo,
   select,
   selectAll,
   selectInDirection,
   selectInRect,
   selectNodes,
+  toggleFocus,
   toggleNode,
 } from './selection'
 
@@ -69,11 +72,11 @@ test('selectInRect never focuses a node, but clicking it afterwards does', () =>
   const onlyB = { x: 310, y: 0, width: 10, height: 10 }
   const nothing = { x: 0, y: -900, width: 1, height: 1 }
   const graph = chain()
-  expect(getFocusedNodeId(graph.run(selectInRect(onlyB)).selection)).toBeNull()
+  expect(getFocusedNodeId(graph.run(selectInRect(onlyB)).selection, true)).toBeNull()
   // Extending with an empty box keeps it unfocused.
   const { selection } = graph.run(selectInRect(nothing, ['b']))
   expect(selection).toEqual(boxSelected('b'))
-  expect(getFocusedNodeId(graph.run(selectNodes(['b'])).selection)).toBe('b')
+  expect(getFocusedNodeId(graph.run(selectNodes(['b'])).selection, true)).toBe('b')
 })
 
 test('selectInRect keeps a focused node focused until the box adds another', () => {
@@ -82,10 +85,10 @@ test('selectInRect keeps a focused node focused until the box adds another', () 
   const graph = chain()
   graph.run(selectNodes(['a']))
   const empty = graph.run(selectInRect(nothing, ['a']))
-  expect(getFocusedNodeId(empty.selection)).toBe('a')
+  expect(getFocusedNodeId(empty.selection, true)).toBe('a')
   graph.run(selectInRect(onlyB, ['a']))
   const shrunk = graph.run(selectInRect(nothing, ['a']))
-  expect(getFocusedNodeId(shrunk.selection)).toBeNull()
+  expect(getFocusedNodeId(shrunk.selection, true)).toBeNull()
 })
 
 test('selectInRect uses rendered heights', () => {
@@ -142,4 +145,43 @@ test('deleteSelection changes nothing without a selection', () => {
   const graph = chain()
   const before = graph.run(select(null))
   expect(graph.run(deleteSelection())).toBe(before)
+})
+
+test('toggleFocus focuses a single node without focus on select, and back', () => {
+  const graph = chain()
+  graph.run(selectNodes(['b']))
+  expect(getFocusedNodeId(graph.state.selection, false)).toBeNull()
+  graph.run(toggleFocus())
+  expect(getFocusedNodeId(graph.state.selection, false)).toBe('b')
+  graph.run(toggleFocus())
+  expect(graph.state.selection).toEqual(nodesSelected('b'))
+})
+
+test('toggleFocus needs exactly one node', () => {
+  const graph = chain()
+  const several = graph.run(selectAll())
+  expect(graph.run(toggleFocus())).toBe(several)
+  const none = graph.run(select(null))
+  expect(graph.run(toggleFocus())).toBe(none)
+})
+
+test.each([
+  ['clicking it again', moveSelectionTo('a')],
+  ['an arrow key', selectInDirection({ x: 1, y: 0 })],
+  ['editing', edit('a')],
+  ['adding a child', addChild('a')],
+])('focus is kept by %s', (_, operation) => {
+  const graph = chain()
+  graph.run(selectNodes(['a']), toggleFocus(), operation)
+  expect(getFocusedNodeId(graph.state.selection, false)).not.toBeNull()
+})
+
+test.each([
+  ['selecting another node', selectNodes(['b'])],
+  ['adding to the selection', toggleNode('b')],
+  ['deselecting', select(null)],
+])('focus ends by %s', (_, operation) => {
+  const graph = chain()
+  graph.run(selectNodes(['a']), toggleFocus(), operation)
+  expect(getFocusedNodeId(graph.state.selection, false)).toBeNull()
 })

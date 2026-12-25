@@ -15,9 +15,9 @@ type Options = {
 }
 
 /**
- * Applies the focus layout, camera framing, and node visibility filter when
- * `focusBehavior` is `'relayout'` and a single node is selected, except with a
- * selection box. Restores the pre-select layout and camera when deselected.
+ * Applies the focus layout, camera framing, and node visibility filter around
+ * the focused node (see `getFocusedNodeId`). Restores the earlier layout and
+ * camera when no node is focused.
  */
 export function useFocusLayout({
   canvasRef,
@@ -37,10 +37,9 @@ export function useFocusLayout({
     focusSnapshotRef,
   })
 
-  const focusedId =
-    !disabled && focusBehavior === 'relayout'
-      ? getFocusedNodeId(selection)
-      : null
+  const focusedId = disabled
+    ? null
+    : getFocusedNodeId(selection, focusBehavior === 'relayout')
 
   const visibleNodeIds = useMemo<ReadonlySet<string> | null>(() => {
     if (!focusedId || !focusHideOthers) return null

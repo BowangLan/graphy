@@ -17,7 +17,7 @@ import { getNodeRect, type HeightOf } from '../graph/layout'
 import type { EntityNode, MindMapNode, NodeType } from '../graph/model'
 import { createNode, getNodeSpec } from '../graph/node-types'
 import * as ops from '../graph/operations'
-import { getSelectedNodeIds } from '../graph/state'
+import { getFocusedNodeId, getSelectedNodeIds } from '../graph/state'
 import { drawApertureFrame, drawEdges } from './edges/draw-edges'
 import type { Hovered } from './edges/highlight'
 import { MatrixConnectPopover, RollupPopover } from './explore'
@@ -126,8 +126,10 @@ export const MindMapCanvas = memo(function MindMapCanvas({
 
   /** Pans to the selected node. Call it after an operation that selects one. */
   const revealSelection = useCallback(() => {
-    if (useSettings.getState().focusBehavior === 'relayout') return
     const { document, selection: curSelection } = store.getState().graph
+    // The focus layout frames the node itself.
+    const focusOnSelect = useSettings.getState().focusBehavior === 'relayout'
+    if (getFocusedNodeId(curSelection, focusOnSelect)) return
     const id = getSelectedNodeIds(curSelection).at(-1)
     const node = document.nodes.find((candidate) => candidate.id === id)
     if (node) {

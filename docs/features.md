@@ -94,6 +94,7 @@ Click **Layout** in the top toolbar to arrange every node:
 | ---------------------- | --------------------------- | ---------------------- | ---------------------- |
 | Tab                    | Add a child                 | Finish and add a child | Move to the next control |
 | Enter                  | Add a sibling               | Finish                 | –                      |
+| Ctrl/Cmd+Enter         | Start or leave the focus layout | Finish             | –                      |
 | Space (tap)            | Edit                        | Type a space           | –                      |
 | Shift+Enter            | –                           | New line               | –                      |
 | Arrow keys             | Select the nearest node that way | Move the cursor   | Pan                    |
@@ -105,6 +106,7 @@ To see these in the app, press ? or click the keyboard button in the bottom-righ
 Delete and Escape also work on a selected edge.
 
 - Adding a sibling to a node without a parent adds another unconnected node below it.
+- Ctrl/Cmd+Enter works when the focus node behavior is Highlight, with one node selected. The focus layout follows the arrow keys and nodes you add. Press it again or press Escape to go back to the earlier layout with the node still selected; another Escape deselects it. Clicking another node or empty canvas also goes back. It does nothing while an explore mode or an unfolded card is open.
 - Holding Space and dragging pans, with or without a node selected. Only a tap starts editing.
 
 ## Canvas

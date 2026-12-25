@@ -4,6 +4,7 @@ import * as ops from '../../graph/operations'
 import { findAllSimplePaths } from '../../graph/queries'
 import { getSelectedNodeIds } from '../../graph/state'
 import { useExploreStore } from '../state/explore'
+import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
 
 const ARROWS: Record<string, Point> = {
@@ -75,6 +76,16 @@ export function useMindMapKeyboard({
         event.preventDefault()
         return
       }
+      // Leave a focus layout started with Ctrl/Cmd+Enter, but stay selected.
+      if (
+        selection?.kind === 'nodes' &&
+        selection.focused &&
+        useSettings.getState().focusBehavior === 'highlight'
+      ) {
+        run(ops.toggleFocus())
+        event.preventDefault()
+        return
+      }
       if (explore.activeLens !== null) {
         explore.setActiveLens(null)
         event.preventDefault()
@@ -115,6 +126,16 @@ export function useMindMapKeyboard({
         event.preventDefault()
         return
       }
+      if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+        // Explore modes and unfolded cards own the layout while they're open.
+        const canFocus =
+          useSettings.getState().focusBehavior === 'highlight' &&
+          explore.activeMode === null &&
+          explore.unfoldedNodeId === null
+        if (canFocus && !event.repeat) run(ops.toggleFocus())
+        event.preventDefault()
+        return
+      }
       return
     }
 
@@ -148,7 +169,7 @@ export function useMindMapKeyboard({
         }
       }
       if (neighbors.length > 0) {
-        run(ops.selectNodes([neighbors[0]]))
+        run(ops.moveSelectionTo(neighbors[0]))
         revealSelection()
         event.preventDefault()
       }

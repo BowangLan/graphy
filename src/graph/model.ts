@@ -166,8 +166,9 @@ export type MindMapDocument = {
 /**
  * One edge, or any number of nodes in the order they were selected. `boxed`
  * means a selection box picked the nodes, which never triggers the focus layout.
+ * `focused` asks for the focus layout around a single node, whatever the settings.
  */
 export type Selection =
-  | { kind: 'nodes'; ids: readonly string[]; boxed?: true }
+  | { kind: 'nodes'; ids: readonly string[]; boxed?: true; focused?: true }
   | { kind: 'edge'; id: string }
   | null

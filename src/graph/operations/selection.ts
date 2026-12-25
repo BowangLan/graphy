@@ -9,7 +9,12 @@ import {
   type NodeNotFound,
   type Operation,
 } from '../operation'
-import { getParentEdge, getSelectedNodeIds, selectionOf } from '../state'
+import {
+  getParentEdge,
+  getSelectedNodeIds,
+  moveSelection,
+  selectionOf,
+} from '../state'
 
 /** Also stops editing. */
 export const select =
@@ -18,6 +23,24 @@ export const select =
     Effect.succeed({ ...state, selection, editing: null })
 
 export const selectNodes = (ids: readonly string[]) => select(selectionOf(ids))
+
+/** Selects one node, keeping the focus layout if it was asked for. */
+export const moveSelectionTo =
+  (id: string): Operation =>
+  (state) =>
+    select(moveSelection(state.selection, id))(state)
+
+/** Asks for the focus layout around the only selected node, or leaves it. */
+export const toggleFocus = (): Operation => (state) => {
+  const { selection } = state
+  if (selection?.kind !== 'nodes' || selection.ids.length !== 1) {
+    return Effect.succeed(state)
+  }
+  const { ids, focused } = selection
+  return select(
+    focused ? selectionOf(ids) : { kind: 'nodes', ids, focused: true },
+  )(state)
+}
 
 export const selectAll = (): Operation => (state) =>
   selectNodes(state.document.nodes.map(({ id }) => id))(state)
@@ -79,7 +102,7 @@ export const selectInDirection = (
     const latestId = getSelectedNodeIds(state.selection).at(-1)
     const from = candidates.find(({ id }) => id === latestId)
     const next = from && findInDirection(from.rect, candidates, direction)
-    return next ? yield* selectNodes([next.id])(state) : state
+    return next ? yield* moveSelectionTo(next.id)(state) : state
   })
 
 /** Selects the parent after deleting a single node. */

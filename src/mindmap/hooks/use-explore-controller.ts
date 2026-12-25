@@ -946,7 +946,7 @@ export function useExploreController({
 
   const selectedIds = useMemo(() => getSelectedNodeIds(selection), [selection])
   const hasFocusLayout =
-    focusBehavior === 'relayout' && getFocusedNodeId(selection) !== null
+    getFocusedNodeId(selection, focusBehavior === 'relayout') !== null
 
   // Pure planned width lookup (safe during render / useMemo, zero ref reads).
   const plannedWidthOf = useCallback<WidthOf>(

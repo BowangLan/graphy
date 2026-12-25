@@ -94,15 +94,15 @@ export const NodeView = memo(function NodeView({
     const ids = getSelectedNodeIds(selection)
     return ids.length === 1 && ids[0] === id
   })
-  /** Like `isActive`, but not when a selection box picked the node. */
+  const focusOnSelect = useSettings(
+    (settings) => settings.focusBehavior === 'relayout',
+  )
+  /** The node the focus layout centers on. */
   const isLayoutFocused = useGraph(
-    ({ selection }) => getFocusedNodeId(selection) === id,
+    ({ selection }) => getFocusedNodeId(selection, focusOnSelect) === id,
   )
   const isEditing = useGraph(({ editing }) => editing?.id === id)
-  const expandOnFocus = useSettings(
-    (settings) =>
-      settings.focusBehavior === 'relayout' && settings.focusExpandNode,
-  )
+  const expandOnFocus = useSettings((settings) => settings.focusExpandNode)
 
   // Narrow explore store slices so unrelated mode updates never re-render this node.
   const isUnfolded = useExploreStore((state) => state.unfoldedNodeId === id)

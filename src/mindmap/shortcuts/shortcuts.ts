@@ -13,6 +13,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     shortcuts: [
       { action: 'Add Child', keys: ['Tab'] },
       { action: 'Add Sibling', keys: ['Enter'] },
+      { action: 'Toggle Focus Layout', keys: [MOD, 'Enter'] },
       { action: 'Unfold Focus Card or Edit', keys: ['Space'] },
       { action: 'Select Nearest Node', keys: ['←', '↑', '↓', '→'] },
       { action: 'Traverse Connected Neighbors', keys: [ALT, '←', '→'] },

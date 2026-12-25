@@ -7,7 +7,7 @@ import {
   type NodeData,
 } from '../model'
 import { findNode, updateNodes, type NodeNotFound, type Operation } from '../operation'
-import { getSelectedNodeIds, selectionOf, type GraphState } from '../state'
+import { getSelectedNodeIds, moveSelection, type GraphState } from '../state'
 
 /** The nodes a change to one node applies to: its whole group if selected. */
 function getAffectedIds({ selection }: GraphState, id: string) {
@@ -18,14 +18,14 @@ function getAffectedIds({ selection }: GraphState, id: string) {
 /** Adds a node, optionally under a parent, and starts editing it. */
 export const addNode =
   (node: MindMapNode, edge?: MindMapEdge): Operation =>
-  ({ document }) =>
+  ({ document, selection }) =>
     Effect.succeed({
       document: {
         ...document,
         nodes: [...document.nodes, node],
         edges: edge ? [...document.edges, edge] : document.edges,
       },
-      selection: selectionOf([node.id]),
+      selection: moveSelection(selection, node.id),
       editing: { id: node.id, original: node.data },
     })
 

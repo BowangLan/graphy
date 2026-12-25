@@ -34,11 +34,23 @@ export function getSelectedNodeIds(selection: Selection): readonly string[] {
   return selection?.kind === 'nodes' ? selection.ids : []
 }
 
+/** Selects one node, keeping the focus layout if it was asked for. */
+export function moveSelection(selection: Selection, id: string): Selection {
+  return selection?.kind === 'nodes' && selection.focused
+    ? { kind: 'nodes', ids: [id], focused: true }
+    : selectionOf([id])
+}
+
 /**
- * The node the focus layout centers on: the only selected one, unless a
- * selection box picked it.
+ * The node the focus layout centers on, which is always the only selected one.
+ * With `focusOnSelect`, any single node counts unless a selection box picked it.
+ * Without, only one the focus layout was asked for.
  */
-export function getFocusedNodeId(selection: Selection): string | null {
-  if (selection?.kind !== 'nodes' || selection.boxed) return null
-  return selection.ids.length === 1 ? selection.ids[0] : null
+export function getFocusedNodeId(
+  selection: Selection,
+  focusOnSelect: boolean,
+): string | null {
+  if (selection?.kind !== 'nodes' || selection.ids.length !== 1) return null
+  const isFocused = selection.focused || (focusOnSelect && !selection.boxed)
+  return isFocused ? selection.ids[0] : null
 }

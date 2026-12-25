@@ -120,7 +120,7 @@ export function useMindMapPointer({
         return
       }
       // Pressing a selected node keeps the group, in case it's dragged.
-      if (!additive) run(ops.selectNodes([id]))
+      if (!additive) run(ops.moveSelectionTo(id))
     },
     onMarqueeStart: (additive) => {
       marqueeBaseRef.current = additive ? getSelectedIds() : []

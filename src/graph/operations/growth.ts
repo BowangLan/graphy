@@ -31,7 +31,7 @@ import {
   type NodeNotFound,
   type Operation,
 } from '../operation'
-import { getParentEdge, selectionOf } from '../state'
+import { getParentEdge, moveSelection } from '../state'
 import { createEdge, orderEnds } from './edges'
 import { addNode } from './nodes'
 
@@ -241,7 +241,7 @@ export const createEntityAndConnect = (
         nodes: [...state.document.nodes, node],
         edges: [...state.document.edges, edge],
       },
-      selection: selectionOf([node.id]),
+      selection: moveSelection(state.selection, node.id),
       editing: options.label.trim()
         ? null
         : { id: node.id, original: node.data },

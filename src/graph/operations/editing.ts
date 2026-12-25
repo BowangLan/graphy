@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { findNode, type NodeNotFound, type Operation } from '../operation'
-import { selectionOf } from '../state'
+import { moveSelection } from '../state'
 import { setData } from './nodes'
 
 export const edit = (id: string): Operation<NodeNotFound> =>
@@ -10,7 +10,7 @@ export const edit = (id: string): Operation<NodeNotFound> =>
     if (state.editing?.id === id) return state
     return {
       ...state,
-      selection: selectionOf([id]),
+      selection: moveSelection(state.selection, id),
       editing: { id, original: node.data },
     }
   })
