@@ -25,7 +25,7 @@ import {
   type Anchor,
 } from './geometry'
 import { createNode, getNodeSpec } from './node-types'
-import { NodeView, PORT_GUTTER } from './NodeView'
+import { NODE_GUTTER, NodeView } from './NodeView'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import {
   createEdge,
@@ -98,7 +98,7 @@ export function MindMap({
       x: node.x,
       y: node.y,
       width: size.width,
-      height: measured?.height || size.height,
+      height: measured ? measured.height - NODE_GUTTER * 2 : size.height,
     }
   }, [])
 
@@ -383,8 +383,8 @@ export function MindMap({
 
   const items = map.nodes.map((node) => ({
     id: node.id,
-    x: node.x - PORT_GUTTER,
-    y: node.y,
+    x: node.x - NODE_GUTTER,
+    y: node.y - NODE_GUTTER,
     content: (
       <NodeView
         node={node}
@@ -393,6 +393,14 @@ export function MindMap({
         isEditing={editing?.id === node.id}
         isDropTarget={dropTargetId === node.id}
         onChange={(data) => dispatch({ type: 'set-data', id: node.id, data })}
+        onAppearanceChange={(change) =>
+          dispatch({ type: 'set-appearance', id: node.id, change })
+        }
+        onAppearanceOpen={() => {
+          if (!selectedIds.includes(node.id)) {
+            dispatch({ type: 'select', selection: selectNodes([node.id]) })
+          }
+        }}
         onStopEditing={() => dispatch({ type: 'stop-editing', id: node.id })}
         onCancelEditing={() =>
           dispatch({ type: 'stop-editing', id: node.id, revert: true })
@@ -411,7 +419,12 @@ export function MindMap({
         ref={canvasRef}
         items={items}
         onItemMove={(id, x, y) =>
-          dispatch({ type: 'move-node', id, x: x + PORT_GUTTER, y })
+          dispatch({
+            type: 'move-node',
+            id,
+            x: x + NODE_GUTTER,
+            y: y + NODE_GUTTER,
+          })
         }
         onItemPress={(id, additive) => {
           if (additive) {

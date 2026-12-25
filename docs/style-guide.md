@@ -22,6 +22,7 @@ Dark only. There is no light theme.
 
 - Use them as utilities: `bg-surface`, `border-border`, `text-muted`.
 - Stay monochrome. Use color only when it carries meaning, such as an error or a data series.
+- People can color nodes with the `node-*` tokens (red, orange, yellow, green, teal, blue, purple, pink). Keep these to map content, not the interface.
 - The primary action is inverted: `bg-foreground text-background`. Use at most one per view.
 
 ## Shape and depth
@@ -53,6 +54,7 @@ Medium density, on Tailwind's 4px scale.
 
 - Idle controls are `text-muted`; on hover they become `bg-hover text-foreground`.
 - Keep motion short: color changes use `transition-colors`, popups fade in 150ms, and sheets slide in 200ms. Turn movement off with `motion-reduce`.
+- Selected nodes get a 1px `foreground` outline, 2px outside the border, so the node's own color stays visible.
 - Focus rings are set globally, inset by 2px. Use `focus-visible:outline-offset-2` on light fills, where an inset ring wouldn't show.
 - Give icon-only buttons an `aria-label`.
 
@@ -60,7 +62,7 @@ Medium density, on Tailwind's 4px scale.
 
 Shared components are in [`src/components/ui`](../src/components/ui), built on [Base UI](https://base-ui.com). Run the app and open `/components` to see them all. Use these before writing new ones.
 
-- Controls: Button, Input, Textarea, Select, Checkbox, RadioGroup, Switch, Slider. Wrap inputs and selects in a Field for a label, description, or error.
+- Controls: Button, Input, Textarea, Select, Checkbox, RadioGroup, ChoiceGroup, Switch, Slider. Wrap inputs and selects in a Field for a label, description, or error.
 - Layout and overlays: Dialog, Sheet, Popover, Menu, Tooltip, Tabs, Card, Separator, Kbd.
 - Triggers take a Button through `render`: `<DialogTrigger render={<Button />}>Open</DialogTrigger>`.
 - On the canvas, dragging a control inside an item won't move the item. For a custom control, add `data-canvas-interactive`.

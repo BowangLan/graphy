@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { MindMap } from '../mindmap/MindMap'
+import { createNode } from '../mindmap/node-types'
 import type { MindMapDocument } from '../mindmap/types'
 
 export const Route = createFileRoute('/')({
@@ -10,10 +11,7 @@ export const Route = createFileRoute('/')({
 const NEW_DOCUMENT: MindMapDocument = {
   nodes: [
     {
-      id: 'root',
-      type: 'text',
-      x: -100,
-      y: -23,
+      ...createNode('text', { x: -100, y: -23 }),
       data: { text: 'Central idea' },
     },
   ],

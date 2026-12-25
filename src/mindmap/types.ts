@@ -1,4 +1,6 @@
 import type { Point } from '../canvas/camera'
+import type { IconName } from '../icons/names'
+import type { NODE_COLORS } from './appearance'
 
 /**
  * The data each node type stores. To add a node type, add an entry here and
@@ -11,6 +13,19 @@ export type NodeDataMap = {
 export type NodeType = keyof NodeDataMap
 export type NodeData = NodeDataMap[NodeType]
 
+export type NodeColor = (typeof NODE_COLORS)[number]
+
+/** Where a node shows its color. The icon takes it too, except in 'none'. */
+export type ColorMode = 'none' | 'left' | 'all'
+
+/** How a node looks, whatever its type. */
+export type NodeAppearance = {
+  colorMode: ColorMode
+  /** Kept while the mode is 'none', so switching back restores it. */
+  color: NodeColor
+  icon: IconName
+}
+
 /** A union discriminated by `type`, so checking it narrows `data`. */
 export type MindMapNode<T extends NodeType = NodeType> = {
   [K in T]: {
@@ -19,6 +34,7 @@ export type MindMapNode<T extends NodeType = NodeType> = {
     /** World coordinates of the top-left corner. */
     x: number
     y: number
+    appearance: NodeAppearance
     data: NodeDataMap[K]
   }
 }[T]

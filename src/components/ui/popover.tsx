@@ -13,12 +13,15 @@ type Props = Pick<
   'side' | 'align' | 'sideOffset'
 > & {
   title?: ReactNode
+  /** Where focus goes on close. Defaults to the trigger. */
+  finalFocus?: ComponentProps<typeof Base.Popup>['finalFocus']
   className?: string
   children: ReactNode
 }
 
 export function PopoverContent({
   title,
+  finalFocus,
   className,
   children,
   sideOffset = 4,
@@ -28,6 +31,7 @@ export function PopoverContent({
     <Base.Portal>
       <Base.Positioner sideOffset={sideOffset} className="z-50" {...position}>
         <Base.Popup
+          finalFocus={finalFocus}
           className={cn(popup, 'flex w-72 flex-col gap-4 p-4', className)}
         >
           {title && <Base.Title className="font-medium">{title}</Base.Title>}

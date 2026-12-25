@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { NodeContentProps } from './node-types'
 
-const text = 'block w-full px-4 py-3 text-sm wrap-break-word whitespace-pre-wrap'
+const text = 'block w-full py-3 pr-3 pl-1 text-sm wrap-break-word whitespace-pre-wrap'
 
 export function TextNode({
   data,

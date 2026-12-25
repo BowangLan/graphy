@@ -15,6 +15,16 @@
   --color-muted: #a1a1a1;
   --color-danger: #ff6166;
 
+  /* Node colors, listed in src/mindmap/appearance.ts. */
+  --color-node-red: #ff6166;
+  --color-node-orange: #ff9a45;
+  --color-node-yellow: #e8c547;
+  --color-node-green: #62c073;
+  --color-node-teal: #2ec4b6;
+  --color-node-blue: #52a8ff;
+  --color-node-purple: #bf7af0;
+  --color-node-pink: #f76fa3;
+
   /* Square corners everywhere: removes the rounded-sm…4xl utilities. */
   --radius-*: initial;
 }

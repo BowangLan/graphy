@@ -3,6 +3,7 @@ import type {
   MindMapDocument,
   MindMapEdge,
   MindMapNode,
+  NodeAppearance,
   NodeData,
   Selection,
 } from './types'
@@ -20,6 +21,12 @@ export type MindMapAction =
   /** Moves the rest of the selection along if the node is part of it. */
   | { type: 'move-node'; id: string; x: number; y: number }
   | { type: 'set-data'; id: string; data: NodeData }
+  /** Applies to the rest of the selection if the node is part of it. */
+  | {
+      type: 'set-appearance'
+      id: string
+      change: Partial<NodeAppearance>
+    }
   | { type: 'connect'; edge: MindMapEdge }
   | { type: 'select'; selection: Selection }
   | { type: 'toggle-node'; id: string }
@@ -42,6 +49,12 @@ export function selectNodes(ids: readonly string[]): Selection {
 
 export function getSelectedNodeIds(selection: Selection): readonly string[] {
   return selection?.kind === 'nodes' ? selection.ids : []
+}
+
+/** The nodes an action on one node applies to: its whole group if selected. */
+function getAffectedIds(selection: Selection, id: string) {
+  const selected = getSelectedNodeIds(selection)
+  return new Set(selected.includes(id) ? selected : [id])
 }
 
 function setData(
@@ -83,10 +96,7 @@ export function reducer(
       if (!dragged) return state
       const dx = action.x - dragged.x
       const dy = action.y - dragged.y
-      const selected = getSelectedNodeIds(selection)
-      const moving = new Set(
-        selected.includes(dragged.id) ? selected : [dragged.id],
-      )
+      const moving = getAffectedIds(selection, dragged.id)
       return {
         ...state,
         document: {
@@ -102,6 +112,24 @@ export function reducer(
 
     case 'set-data':
       return { ...state, document: setData(document, action.id, action.data) }
+
+    case 'set-appearance': {
+      const affected = getAffectedIds(selection, action.id)
+      return {
+        ...state,
+        document: {
+          ...document,
+          nodes: nodes.map((node) =>
+            affected.has(node.id)
+              ? {
+                  ...node,
+                  appearance: { ...node.appearance, ...action.change },
+                }
+              : node,
+          ),
+        },
+      }
+    }
 
     case 'connect': {
       const { from, to } = action.edge

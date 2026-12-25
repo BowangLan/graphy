@@ -15,6 +15,17 @@ What Graphy does today, grouped by area. Each area lists the requirements it mee
 - Delete a node to remove it and its edges. Its children stay, and its parent is selected.
 - Nodes have a fixed width. Text wraps and the node grows taller.
 
+### Color and icon
+
+**Requirements:** three color modes per node, and an icon on every node that can be changed by clicking it. The icon library can be swapped.
+
+- Click a node's icon to change its icon and color.
+- Color modes: none, left border, or all borders.
+- The icon is the same size as the node's text and takes the node's color. With no color it's muted.
+- There are eight colors and 40 icons. Picking a color on an uncolored node turns on the left border.
+- With several nodes selected, a change made from any of them applies to all.
+- New nodes start uncolored, with the text icon.
+
 ### Selecting several nodes
 
 **Requirements:** dragging on the canvas selects multiple nodes.
@@ -94,7 +105,7 @@ Delete and Escape also work on a selected edge.
 **Requirements:** dark mode, Geist, a Vercel-like style with square corners, and basic control and layout components.
 
 - Dark theme only, with colors and type defined as tokens.
-- Controls: Button, Input, Textarea, Select, Checkbox, RadioGroup, Switch, Slider, Field.
+- Controls: Button, Input, Textarea, Select, Checkbox, RadioGroup, ChoiceGroup, Switch, Slider, Field.
 - Layout and overlays: Dialog, Sheet, Popover, Menu, Tooltip, Tabs, Card, Separator, Kbd.
 - `/components` shows them all.
 
@@ -114,10 +125,16 @@ The code is in [`src/mindmap`](../src/mindmap). A map is plain JSON (`MindMapDoc
 
 1. Add its data shape to `NodeDataMap` in [`types.ts`](../src/mindmap/types.ts).
 2. Write a component that shows and edits that data, like [`TextNode.tsx`](../src/mindmap/TextNode.tsx).
-3. Add its spec (size, ports, starting data, label, component) in [`node-types.ts`](../src/mindmap/node-types.ts). TypeScript reports an error until you do.
+3. Add its spec (size, ports, starting icon and data, label, component) in [`node-types.ts`](../src/mindmap/node-types.ts). TypeScript reports an error until you do.
 
-Selection, dragging, ports, Tab and Escape work for every type. New nodes are always text for now: `DEFAULT_NODE_TYPE` in [`MindMap.tsx`](../src/mindmap/MindMap.tsx) sets this, so choosing a type needs its own UI.
+Selection, dragging, ports, color, icon, Tab and Escape work for every type. New nodes are always text for now: `DEFAULT_NODE_TYPE` in [`MindMap.tsx`](../src/mindmap/MindMap.tsx) sets this, so choosing a type needs its own UI.
 
 **Add connection points:** give the node type its own `ports` list. A port has a position on the node and a direction that edges leave in, so it can go on any side.
 
 **Add an edge type:** extend `EdgeType` in [`types.ts`](../src/mindmap/types.ts) and add its path in [`edge-types.ts`](../src/mindmap/edge-types.ts). Drawing and click detection both use that path.
+
+**Swap the icon library:** change [`src/icons/library.ts`](../src/icons/library.ts), the only file that imports it. It maps our icon names to the library's components, and TypeScript reports any that are missing. Maps store our names, so they keep working.
+
+**Add an icon:** add a name and label in [`src/icons/names.ts`](../src/icons/names.ts), then its drawing in `library.ts`.
+
+**Add a node color:** add it to `NODE_COLORS` in [`appearance.ts`](../src/mindmap/appearance.ts) and a matching `--color-node-*` token in [`index.css`](../src/index.css).

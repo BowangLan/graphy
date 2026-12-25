@@ -26,6 +26,7 @@ export type CanvasItem = {
   /** World coordinates of the top-left corner. */
   x: number
   y: number
+  /** Ignores the pointer except where it sets `pointer-events-auto`. */
   content: ReactNode
 }
 
@@ -570,7 +571,7 @@ export function InfiniteCanvas({
             }}
             drawable=""
             data-item-id={item.id}
-            className="w-max"
+            className="pointer-events-none w-max"
           >
             {item.content}
           </div>

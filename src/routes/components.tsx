@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
+import { ChoiceGroup } from '../components/ui/choice-group'
 import { Checkbox } from '../components/ui/checkbox'
 import {
   Dialog,
@@ -52,6 +53,7 @@ const FONTS = [
 const SIDES = ['left', 'right', 'top', 'bottom'] as const
 
 function Components() {
+  const [align, setAlign] = useState<'left' | 'right'>('left')
   const [font, setFont] = useState<(typeof FONTS)[number]['value'] | null>(null)
 
   return (
@@ -111,6 +113,17 @@ function Components() {
             ]}
           />
           <Slider label="Opacity" defaultValue={60} className="sm:col-span-2" />
+          <ChoiceGroup
+            label="Align"
+            options={[
+              { value: 'left', label: 'Left' },
+              { value: 'right', label: 'Right' },
+            ]}
+            value={align}
+            onValueChange={setAlign}
+            className="grid grid-cols-2"
+            optionClassName="border-border data-checked:border-foreground"
+          />
         </div>
       </Section>
 
