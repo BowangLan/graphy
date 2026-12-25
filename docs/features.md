@@ -68,6 +68,8 @@ What Graphy does today, grouped by area. Each area lists the requirements it mee
 | Delete or Backspace    | Delete                      | Delete text            | –                      |
 | Escape                 | Deselect                    | Undo this edit         | –                      |
 
+To see these in the app, press ? or click the keyboard button in the bottom-right toolbar.
+
 Delete and Escape also work on a selected edge.
 
 - Adding a sibling to a node without a parent adds another unconnected node below it.
@@ -93,7 +95,7 @@ Delete and Escape also work on a selected edge.
 
 - Dark theme only, with colors and type defined as tokens.
 - Controls: Button, Input, Textarea, Select, Checkbox, RadioGroup, Switch, Slider, Field.
-- Layout and overlays: Dialog, Sheet, Popover, Menu, Tooltip, Tabs, Card, Separator.
+- Layout and overlays: Dialog, Sheet, Popover, Menu, Tooltip, Tabs, Card, Separator, Kbd.
 - `/components` shows them all.
 
 ## Not supported yet

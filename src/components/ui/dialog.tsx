@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Dialog as Base } from '@base-ui/react/dialog'
 import { Button } from './button'
 import { cn } from './cn'
@@ -17,6 +17,8 @@ export type DialogContentProps = {
   description?: ReactNode
   /** Actions, aligned to the end. */
   footer?: ReactNode
+  /** Where focus goes on close. Defaults to the trigger. */
+  finalFocus?: ComponentProps<typeof Base.Popup>['finalFocus']
   className?: string
   children?: ReactNode
 }
@@ -39,13 +41,17 @@ export function DialogPanel({
   title,
   description,
   footer,
+  finalFocus,
   className,
   children,
 }: DialogContentProps) {
   return (
     <Base.Portal>
       <Base.Backdrop className={cn('fixed inset-0 z-50 bg-black/70', fade)} />
-      <Base.Popup className={cn('fixed z-50 flex flex-col', className)}>
+      <Base.Popup
+        finalFocus={finalFocus}
+        className={cn('fixed z-50 flex flex-col', className)}
+      >
         <header className="flex items-start justify-between gap-4 p-6 pb-4">
           <div className="flex min-w-0 flex-col gap-2">
             <Base.Title className="text-base font-semibold">{title}</Base.Title>

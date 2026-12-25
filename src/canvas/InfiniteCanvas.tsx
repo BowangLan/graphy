@@ -9,9 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { Button } from '../components/ui/button'
 import { MinusIcon, PlusIcon } from '../components/ui/icons'
-import { Tooltip } from '../components/ui/tooltip'
 import {
   panBy,
   screenToWorld,
@@ -21,6 +19,7 @@ import {
   type Rect,
 } from './camera'
 import { supportsHtmlInCanvas } from './html-in-canvas'
+import { ToolbarButton } from './ToolbarButton'
 
 export type CanvasItem = {
   id: string
@@ -63,6 +62,8 @@ type Props = {
   onSpaceTap?: () => void
   /** Draws between the grid and the items, in world coordinates. */
   drawUnderlay?: (ctx: CanvasRenderingContext2D) => void
+  /** ToolbarButtons to show after the zoom controls. */
+  toolbar?: ReactNode
 }
 
 type Drag = {
@@ -112,6 +113,7 @@ export function InfiniteCanvas({
   onKeyDown: onKeyDownProp,
   onSpaceTap,
   drawUnderlay,
+  toolbar,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -585,55 +587,28 @@ export function InfiniteCanvas({
       )}
 
       <div className="absolute right-6 bottom-6 flex items-center divide-x divide-border border border-border bg-surface">
-        <ZoomButton
+        <ToolbarButton
           label="Zoom out"
           onClick={() => zoomFromCenter((z) => z / ZOOM_STEP)}
         >
           <MinusIcon />
-        </ZoomButton>
-        <ZoomButton
+        </ToolbarButton>
+        <ToolbarButton
           label="Reset zoom to 100%"
           className="w-16 font-normal tabular-nums"
           onClick={() => zoomFromCenter(() => 1)}
         >
           {Math.round(zoom * 100)}%
-        </ZoomButton>
-        <ZoomButton
+        </ToolbarButton>
+        <ToolbarButton
           label="Zoom in"
           onClick={() => zoomFromCenter((z) => z * ZOOM_STEP)}
         >
           <PlusIcon />
-        </ZoomButton>
+        </ToolbarButton>
+        {toolbar}
       </div>
     </div>
-  )
-}
-
-function ZoomButton({
-  label,
-  className,
-  onClick,
-  children,
-}: {
-  label: string
-  className?: string
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <Tooltip label={label}>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        className={className}
-        // Keep mouse clicks from taking focus, so Space and arrows still pan.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={onClick}
-      >
-        {children}
-      </Button>
-    </Tooltip>
   )
 }
 

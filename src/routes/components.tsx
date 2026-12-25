@@ -11,6 +11,7 @@ import {
 } from '../components/ui/dialog'
 import { Field } from '../components/ui/field'
 import { PlusIcon } from '../components/ui/icons'
+import { Kbd } from '../components/ui/kbd'
 import { Input, Textarea } from '../components/ui/input'
 import {
   Menu,
@@ -178,6 +179,7 @@ function Components() {
           <TabsList>
             <Tab value="card">Card</Tab>
             <Tab value="separator">Separator</Tab>
+            <Tab value="kbd">Kbd</Tab>
           </TabsList>
           <TabPanel value="card">
             <Card className="text-sm text-muted">A bordered surface.</Card>
@@ -185,6 +187,12 @@ function Components() {
           <TabPanel value="separator">
             <div className="flex h-5 items-center gap-4 text-sm text-muted">
               Left <Separator orientation="vertical" /> Right
+            </div>
+          </TabPanel>
+          <TabPanel value="kbd">
+            <div className="flex gap-1">
+              <Kbd>Shift</Kbd>
+              <Kbd>Enter</Kbd>
             </div>
           </TabPanel>
         </Tabs>

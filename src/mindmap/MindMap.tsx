@@ -8,6 +8,8 @@ import {
 } from 'react'
 import type { Point, Rect } from '../canvas/camera'
 import { InfiniteCanvas, type CanvasHandle } from '../canvas/InfiniteCanvas'
+import { ToolbarButton } from '../canvas/ToolbarButton'
+import { KeyboardIcon } from '../components/ui/icons'
 import { edgeTypes } from './edge-types'
 import {
   center,
@@ -24,6 +26,7 @@ import {
 } from './geometry'
 import { createNode, getNodeSpec } from './node-types'
 import { NodeView, PORT_GUTTER } from './NodeView'
+import { ShortcutsDialog } from './ShortcutsDialog'
 import {
   createEdge,
   getParentEdge,
@@ -84,6 +87,7 @@ export function MindMap({
   const connectionRef = useRef<{ from: EdgeEnd; pointer: Point } | null>(null)
   const cancelConnectionRef = useRef<(() => void) | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const [isHelpOpen, setIsHelpOpen] = useState(false)
 
   useEffect(() => () => cancelConnectionRef.current?.(), [])
 
@@ -312,6 +316,11 @@ export function MindMap({
       event.preventDefault()
       return
     }
+    if (event.key === '?') {
+      setIsHelpOpen(true)
+      event.preventDefault()
+      return
+    }
     if (!selection) return
 
     if (event.key === 'Escape') {
@@ -445,7 +454,16 @@ export function MindMap({
         onKeyDown={onKeyDown}
         onSpaceTap={onSpaceTap}
         drawUnderlay={drawEdges}
+        toolbar={
+          <ToolbarButton
+            label="Keyboard shortcuts"
+            onClick={() => setIsHelpOpen(true)}
+          >
+            <KeyboardIcon />
+          </ToolbarButton>
+        }
       />
+      <ShortcutsDialog open={isHelpOpen} onOpenChange={setIsHelpOpen} />
       {map.nodes.length === 0 && (
         <p className="pointer-events-none fixed inset-0 flex items-center justify-center text-sm text-muted">
           Double-click to add a node

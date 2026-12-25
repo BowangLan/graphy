@@ -33,6 +33,12 @@ export const CloseIcon = (props: SVGProps<SVGSVGElement>) => (
   </Icon>
 )
 
+export const KeyboardIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M1.75 3.75h12.5v8.5H1.75zM4 6.5h1M7.5 6.5h1M11 6.5h1M5 9.75h6" />
+  </Icon>
+)
+
 export const MinusIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}>
     <path d="M3 8h10" />
