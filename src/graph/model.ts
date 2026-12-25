@@ -11,6 +11,7 @@ export type EntityProperty = {
 export type EntityNodeData = {
   label: string
   properties: EntityProperty[]
+  notes?: string
 }
 
 /**

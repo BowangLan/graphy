@@ -10,9 +10,9 @@ import {
   findNode,
   findPort,
   GraphEnvironment,
+  PortNotFound,
   type NodeNotFound,
   type Operation,
-  type PortNotFound,
 } from '../operation'
 
 export const createEdge = (
@@ -57,6 +57,7 @@ export const setEdgeLabel = (
 export const connect = (
   from: EdgeEnd,
   to: EdgeEnd,
+  label?: string,
 ): Operation<NodeNotFound | ConnectionRejected> =>
   Effect.fnUntraced(function* (state) {
     const { document } = state
@@ -74,7 +75,14 @@ export const connect = (
       return yield* new ConnectionRejected({ reason: 'already-connected' })
     }
     const { createId, getDefaults } = yield* GraphEnvironment
-    const edge = createEdge(createId(), getDefaults().edgeType, from, to)
+    const trimmed = label?.trim() || undefined
+    const edge = createEdge(
+      createId(),
+      getDefaults().edgeType,
+      from,
+      to,
+      trimmed,
+    )
     return {
       ...state,
       document: { ...document, edges: [...document.edges, edge] },
@@ -105,6 +113,7 @@ export const connectAt = (
   start: EdgeEnd,
   nodeId: string,
   point: Point,
+  label?: string,
 ): Operation<NodeNotFound | PortNotFound | ConnectionRejected> =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
@@ -120,5 +129,80 @@ export const connectAt = (
       nodeId,
       portId: port.id,
     })
-    return yield* connect(from, to)(state)
+    return yield* connect(from, to, label)(state)
+  })
+
+/** Connects two nodes using their default output -> input ports. */
+export const connectNodes = (
+  fromNodeId: string,
+  toNodeId: string,
+  label?: string,
+): Operation<NodeNotFound | PortNotFound | ConnectionRejected> =>
+  Effect.fnUntraced(function* (state) {
+    const fromNode = yield* findNode(state.document, fromNodeId)
+    const toNode = yield* findNode(state.document, toNodeId)
+    const outPort = getNodeSpec(fromNode.type).ports.find(
+      ({ role }) => role === 'output',
+    )
+    if (!outPort) {
+      return yield* new PortNotFound({ nodeId: fromNodeId, portId: 'output' })
+    }
+    const inPort = getNodeSpec(toNode.type).ports.find(
+      ({ role }) => role === 'input',
+    )
+    if (!inPort) {
+      return yield* new PortNotFound({ nodeId: toNodeId, portId: 'input' })
+    }
+    return yield* connect(
+      { nodeId: fromNodeId, portId: outPort.id },
+      { nodeId: toNodeId, portId: inPort.id },
+      label,
+    )(state)
+  })
+
+/** Reverses an edge's direction while keeping output -> input port roles valid. */
+export const reverseEdge = (
+  edgeId: string,
+): Operation<EdgeNotFound | NodeNotFound | PortNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const { document } = state
+    const existing = document.edges.find((edge) => edge.id === edgeId)
+    if (!existing) {
+      return yield* new EdgeNotFound({ id: edgeId })
+    }
+    const newFromNode = yield* findNode(document, existing.to.nodeId)
+    const newToNode = yield* findNode(document, existing.from.nodeId)
+    const outPort = getNodeSpec(newFromNode.type).ports.find(
+      ({ role }) => role === 'output',
+    )
+    if (!outPort) {
+      return yield* new PortNotFound({
+        nodeId: newFromNode.id,
+        portId: 'output',
+      })
+    }
+    const inPort = getNodeSpec(newToNode.type).ports.find(
+      ({ role }) => role === 'input',
+    )
+    if (!inPort) {
+      return yield* new PortNotFound({
+        nodeId: newToNode.id,
+        portId: 'input',
+      })
+    }
+    return {
+      ...state,
+      document: {
+        ...document,
+        edges: document.edges.map((edge) =>
+          edge.id === edgeId
+            ? {
+                ...edge,
+                from: { nodeId: newFromNode.id, portId: outPort.id },
+                to: { nodeId: newToNode.id, portId: inPort.id },
+              }
+            : edge,
+        ),
+      },
+    }
   })

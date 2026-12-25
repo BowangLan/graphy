@@ -11,6 +11,9 @@ import {
 import { getEndAnchor, getNodeRect } from '../layout'
 import type {
   EdgeEnd,
+  EntityNode,
+  EntityNodeType,
+  EntityProperty,
   EntityTypeConfig,
   NodeType,
 } from '../model'
@@ -28,7 +31,7 @@ import {
   type NodeNotFound,
   type Operation,
 } from '../operation'
-import { getParentEdge } from '../state'
+import { getParentEdge, selectionOf } from '../state'
 import { createEdge, orderEnds } from './edges'
 import { addNode } from './nodes'
 
@@ -154,4 +157,93 @@ export const addSibling = (
     return yield* addNode(
       yield* createTypedNode(nodeType, position, entityTypes),
     )(state)
+  })
+
+/**
+ * Creates a new entity node with label/properties and connects it to `sourceId`
+ * in the requested direction (`'out'`: source -> new, `'in'`: new -> source)
+ * with an optional relationship label.
+ */
+export const createEntityAndConnect = (
+  sourceId: string,
+  direction: 'out' | 'in',
+  options: {
+    type: EntityNodeType
+    label: string
+    properties?: EntityProperty[]
+    edgeLabel?: string
+    position?: Point
+  },
+): Operation<NodeNotFound | PortNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const { createId, heightOf, getDefaults } = yield* GraphEnvironment
+    const { nodes, entityTypes } = state.document
+    const sourceNode = yield* findNode(state.document, sourceId)
+    const requiredRole = direction === 'out' ? 'output' : 'input'
+    const sourcePort = getNodeSpec(sourceNode.type).ports.find(
+      ({ role }) => role === requiredRole,
+    )
+    if (!sourcePort) {
+      return yield* new PortNotFound({
+        nodeId: sourceId,
+        portId: requiredRole,
+      })
+    }
+
+    const targetSpec = getNodeSpec(options.type, entityTypes)
+    const targetPort = facingPort(
+      getMatchingPorts(targetSpec.ports, sourcePort),
+      sourcePort.direction,
+    )
+
+    let position = options.position
+    if (!position) {
+      const anchor = getAnchor(getNodeRect(sourceNode, heightOf), sourcePort)
+      const rawPos = placeByPort(targetSpec.size, targetPort, levelOut(anchor))
+      position = findFreePosition(
+        { ...rawPos, ...targetSpec.size },
+        nodes.map((node) => getNodeRect(node, heightOf)),
+        sourcePort.direction,
+      )
+    }
+
+    const baseNode = (yield* createTypedNode(
+      options.type,
+      position,
+      entityTypes,
+    )) as EntityNode
+    const node: EntityNode = {
+      ...baseNode,
+      data: {
+        label: options.label,
+        properties: options.properties
+          ? options.properties.map((prop) => ({ ...prop }))
+          : [],
+      },
+    }
+
+    const { from, to } = orderEnds(
+      { nodeId: sourceId, portId: sourcePort.id },
+      sourcePort,
+      { nodeId: node.id, portId: targetPort.id },
+    )
+    const edge = createEdge(
+      createId(),
+      getDefaults().edgeType,
+      from,
+      to,
+      options.edgeLabel?.trim() || undefined,
+    )
+
+    return {
+      document: {
+        ...state.document,
+        nodes: [...state.document.nodes, node],
+        edges: [...state.document.edges, edge],
+      },
+      selection: selectionOf([node.id]),
+      editing: options.label.trim()
+        ? null
+        : { id: node.id, original: node.data },
+    }
   })

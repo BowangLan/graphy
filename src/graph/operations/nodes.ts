@@ -1,5 +1,11 @@
 import { Effect } from 'effect'
-import type { MindMapEdge, MindMapNode, NodeAppearance, NodeData } from '../model'
+import {
+  isEntityNode,
+  type MindMapEdge,
+  type MindMapNode,
+  type NodeAppearance,
+  type NodeData,
+} from '../model'
 import { findNode, updateNodes, type NodeNotFound, type Operation } from '../operation'
 import { getSelectedNodeIds, selectionOf, type GraphState } from '../state'
 
@@ -63,4 +69,117 @@ export const setAppearance = (
       ...node,
       appearance: { ...node.appearance, ...change },
     }))
+  })
+
+function applyEntityProperty(
+  node: MindMapNode,
+  key: string,
+  value: string,
+): MindMapNode {
+  if (!isEntityNode(node)) return node
+  const index = node.data.properties.findIndex((prop) => prop.key === key)
+  if (index !== -1) {
+    if (node.data.properties[index].value === value) return node
+    const properties = node.data.properties.map((prop, i) =>
+      i === index ? { ...prop, value } : prop,
+    )
+    return { ...node, data: { ...node.data, properties } }
+  }
+  return {
+    ...node,
+    data: {
+      ...node.data,
+      properties: [...node.data.properties, { key, value }],
+    },
+  }
+}
+
+/** Sets or updates a single key-value property on an entity node. */
+export const setEntityProperty = (
+  id: string,
+  key: string,
+  value: string,
+): Operation<NodeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const node = yield* findNode(state.document, id)
+    const trimmedKey = key.trim()
+    if (!trimmedKey || !isEntityNode(node)) return state
+    const updated = applyEntityProperty(node, trimmedKey, value)
+    if (updated === node) return state
+    return updateNodes(state, new Set([id]), () => updated)
+  })
+
+/** Removes a key-value property from an entity node. */
+export const removeEntityProperty = (
+  id: string,
+  key: string,
+): Operation<NodeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const node = yield* findNode(state.document, id)
+    if (!isEntityNode(node)) return state
+    if (!node.data.properties.some((prop) => prop.key === key)) return state
+    return updateNodes(state, new Set([id]), (candidate) =>
+      isEntityNode(candidate)
+        ? {
+            ...candidate,
+            data: {
+              ...candidate.data,
+              properties: candidate.data.properties.filter(
+                (prop) => prop.key !== key,
+              ),
+            },
+          }
+        : candidate,
+    )
+  })
+
+/** Sets or updates a property across multiple entity nodes in one atomic step. */
+export const batchSetProperty = (
+  ids: readonly string[],
+  key: string,
+  value: string,
+): Operation<NodeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const trimmedKey = key.trim()
+    if (!trimmedKey || ids.length === 0) return state
+    const targetIds = new Set<string>()
+    for (const id of ids) {
+      yield* findNode(state.document, id)
+      targetIds.add(id)
+    }
+    let changed = false
+    const nextNodes = state.document.nodes.map((node) => {
+      if (!targetIds.has(node.id)) return node
+      const updated = applyEntityProperty(node, trimmedKey, value)
+      if (updated !== node) changed = true
+      return updated
+    })
+    if (!changed) return state
+    return {
+      ...state,
+      document: { ...state.document, nodes: nextNodes },
+    }
+  })
+
+/** Sets or clears freeform markdown/plain notes on an entity node. */
+export const setEntityNotes = (
+  id: string,
+  notes: string,
+): Operation<NodeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const node = yield* findNode(state.document, id)
+    if (!isEntityNode(node)) return state
+    const nextNotes = notes.length > 0 ? notes : undefined
+    if (node.data.notes === nextNotes) return state
+    return updateNodes(state, new Set([id]), (candidate) => {
+      if (!isEntityNode(candidate)) return candidate
+      const nextData =
+        nextNotes !== undefined
+          ? { ...candidate.data, notes: nextNotes }
+          : {
+              label: candidate.data.label,
+              properties: candidate.data.properties,
+            }
+      return { ...candidate, data: nextData }
+    })
   })

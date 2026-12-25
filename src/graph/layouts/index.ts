@@ -15,3 +15,12 @@ export const layouts: Record<LayoutType, Layout> = {
   cloud: cloudLayout,
   columns: columnsLayout,
 }
+
+export * from './axis'
+export * from './compare'
+export * from './corral'
+export * from './gravity'
+export * from './part-waters'
+export * from './path-ribbon'
+export * from './pivot-matrix'
+export * from './sheet-columns'
