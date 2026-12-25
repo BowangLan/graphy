@@ -16,9 +16,9 @@ import {
 import { scatterAround } from './shared'
 
 const LANE_GAP = 32
-const LANE_PAD_X = 20
-const LANE_HEADER_H = 48
-const LANE_PAD_BOTTOM = 20
+/** Inset of a lane's header text and of its nodes, on every side. */
+export const LANE_PAD = 12
+export const LANE_HEADER_H = 40
 const NODE_GAP = 16
 const RAIL_GAP = 120
 const RAIL_PAD = 18
@@ -127,12 +127,12 @@ export function computeAxisLayout(
     return {
       key,
       list,
-      width: maxW + LANE_PAD_X * 2,
-      height: LANE_HEADER_H + Math.max(contentH, 48) + LANE_PAD_BOTTOM,
+      width: maxW + LANE_PAD * 2,
+      height: LANE_HEADER_H + contentH + LANE_PAD * 2,
     }
   })
 
-  const maxLaneHeight = Math.max(...laneSpecs.map((s) => s.height), 160)
+  const maxLaneHeight = Math.max(...laneSpecs.map((s) => s.height), 0)
   const totalLanesWidth =
     laneSpecs.reduce((sum, s) => sum + s.width, 0) +
     Math.max(0, laneSpecs.length - 1) * LANE_GAP
@@ -151,11 +151,10 @@ export function computeAxisLayout(
     }
     stageRects.push(rect)
 
-    let cursorY = laneTop + LANE_HEADER_H
+    let cursorY = laneTop + LANE_HEADER_H + LANE_PAD
     for (const node of spec.list) {
       const size = sizeOf(node)
-      const x = cursorX + (spec.width - size.width) / 2
-      positions.set(node.id, { x, y: cursorY })
+      positions.set(node.id, { x: cursorX + LANE_PAD, y: cursorY })
       cursorY += size.height + NODE_GAP
     }
 

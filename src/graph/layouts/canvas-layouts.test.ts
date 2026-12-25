@@ -4,6 +4,8 @@ import { intersects } from '../geometry'
 import { findNodeAt, getEndAnchor, getNodeRect } from '../layout'
 import {
   computeAxisLayout,
+  LANE_HEADER_H,
+  LANE_PAD,
   computeCompareLayout,
   computeCorralLayout,
   computeGravityLayout,
@@ -166,6 +168,31 @@ describe('spatial layouts', () => {
     expect(geometry.leftRailRect).toBeDefined()
     expect(geometry.rightRailRect).toBeDefined()
     expectNoNodeOverlaps(kg, positions)
+  })
+
+  test('computeAxisLayout insets nodes equally on every side of a lane', () => {
+    const sys = createSystemArchitectureDocument()
+    const { positions, geometry } = computeAxisLayout(
+      sys,
+      { entityType: 'entity:service', propertyKey: 'runtime' },
+      defaultSizeOf,
+    )
+    const nodeById = new Map(sys.nodes.map((node) => [node.id, node]))
+    const bottomGaps = geometry.lanes.map(({ rect, nodeIds }) => {
+      const rects = nodeIds.map((id) => ({
+        ...positions.get(id)!,
+        ...defaultSizeOf(nodeById.get(id)!),
+      }))
+      for (const node of rects) {
+        expect(node.x - rect.x).toBe(LANE_PAD)
+        expect(rect.x + rect.width - node.x - node.width).toBe(LANE_PAD)
+      }
+      expect(rects[0].y - rect.y - LANE_HEADER_H).toBe(LANE_PAD)
+      const last = rects[rects.length - 1]
+      return rect.y + rect.height - last.y - last.height
+    })
+    // Lanes share the height of the tallest, which fits its nodes exactly.
+    expect(Math.min(...bottomGaps)).toBe(LANE_PAD)
   })
 
   test('computeGravityLayout frames matched nodes + hops and scatters non-matches', () => {

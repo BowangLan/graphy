@@ -2,7 +2,11 @@ import type { GetPosition } from '../../canvas/motion'
 import type { Point, Rect } from '../../geometry'
 import { contains } from '../../graph/geometry'
 import type { HeightOf, WidthOf } from '../../graph/layout'
-import type { AxisGeometry } from '../../graph/layouts/axis'
+import {
+  LANE_HEADER_H,
+  LANE_PAD,
+  type AxisGeometry,
+} from '../../graph/layouts/axis'
 import type { CompareGeometry } from '../../graph/layouts/compare'
 import type { CorralGeometry } from '../../graph/layouts/corral'
 import type { GravityGeometry } from '../../graph/layouts/gravity'
@@ -816,7 +820,7 @@ function drawAxisChrome(
     })
 
     // 0px square lane header bar
-    const headerH = 40
+    const headerH = LANE_HEADER_H
     const headerRect: Rect = {
       x: lane.rect.x,
       y: lane.rect.y,
@@ -833,7 +837,7 @@ function drawAxisChrome(
     ctx.textBaseline = 'middle'
 
     // Right side: count + rollup + counterfactual delta
-    let rightX = headerRect.x + headerRect.width - 10
+    let rightX = headerRect.x + headerRect.width - LANE_PAD
     ctx.font = `500 11px ${tokens.fontFamily}`
     ctx.textAlign = 'right'
 
@@ -866,10 +870,10 @@ function drawAxisChrome(
     ctx.font = `600 12px ${tokens.fontFamily}`
     ctx.fillStyle = tokens.foreground
     ctx.textAlign = 'left'
-    const maxLabelW = Math.max(0, rightX - (headerRect.x + 10))
+    const maxLabelW = Math.max(0, rightX - (headerRect.x + LANE_PAD))
     ctx.fillText(
       truncateText(ctx, lane.label, maxLabelW),
-      headerRect.x + 10,
+      headerRect.x + LANE_PAD,
       headerRect.y + headerH / 2 + 0.5,
     )
     ctx.restore()
@@ -877,9 +881,9 @@ function drawAxisChrome(
     // Dashed drop slot when dragging a node into this target lane.
     if (isTarget) {
       const dropRect: Rect = {
-        x: lane.rect.x + 16,
-        y: lane.rect.y + lane.rect.height - 54,
-        width: Math.max(40, lane.rect.width - 32),
+        x: lane.rect.x + LANE_PAD,
+        y: lane.rect.y + lane.rect.height - LANE_PAD - 40,
+        width: Math.max(40, lane.rect.width - LANE_PAD * 2),
         height: 40,
       }
       drawCrispRect(ctx, dropRect, {
