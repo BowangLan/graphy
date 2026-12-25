@@ -6,7 +6,7 @@ import {
 } from 'react'
 import { cn } from '../components/ui/cn'
 import type { MindMapNode, NodeType, Port } from '../graph/model'
-import { getNodeSpec } from '../graph/node-types'
+import { getEntityTypeConfig, getNodeSpec } from '../graph/node-types'
 import * as ops from '../graph/operations'
 import { getSelectedNodeIds } from '../graph/state'
 import { getNodeColor } from './appearance'
@@ -19,6 +19,8 @@ import { useGraph, useRun } from './store'
  * this leaves room for ports and the selection outline. It ignores the pointer.
  */
 export const NODE_GUTTER = 12
+
+const EMPTY_ENTITY_TYPES: readonly never[] = []
 
 type Props = {
   node: MindMapNode
@@ -40,6 +42,9 @@ export function NodeView({
   onPortPointerDown,
 }: Props) {
   const { id } = node
+  const entityTypes =
+    useGraph(({ document }) => document.entityTypes) ?? EMPTY_ENTITY_TYPES
+  const entityType = getEntityTypeConfig(entityTypes, node.type)
   const isSelected = useGraph(({ selection }) =>
     getSelectedNodeIds(selection).includes(id),
   )
@@ -50,7 +55,7 @@ export function NodeView({
   })
   const isEditing = useGraph(({ editing }) => editing?.id === id)
   const run = useRun()
-  const { size, ports } = getNodeSpec(node.type)
+  const { size, ports } = getNodeSpec(node.type, entityTypes)
   const view = getNodeView(node.type)
   // `type` and `data` always match, but TypeScript can't track that here.
   const Content = view.Content as ComponentType<NodeContentProps<NodeType>>
@@ -71,8 +76,8 @@ export function NodeView({
     <div
       ref={ref}
       role="group"
-      aria-roledescription="mind map node"
-      aria-label={view.getLabel(node.data)}
+      aria-roledescription="graph node"
+      aria-label={view.getLabel(node.data as never, entityType)}
       tabIndex={-1}
       className="group relative outline-none"
       style={{
@@ -117,8 +122,11 @@ export function NodeView({
           />
         )}
         <AppearancePopover
+          nodeType={node.type}
+          entityTypes={entityTypes}
           appearance={node.appearance}
           onChange={(change) => run(ops.setAppearance(id, change))}
+          onTypeChange={(type) => run(ops.setNodeType(id, type))}
           onOpen={() => {
             if (!isSelected) run(ops.selectNodes([id]))
           }}
@@ -127,6 +135,7 @@ export function NodeView({
         <div className="min-w-0 flex-1">
           <Content
             data={node.data}
+            entityType={entityType}
             isEditing={isEditing}
             onChange={(data) => run(ops.setData(id, data))}
             onDone={() => run(ops.stopEditing(id))}

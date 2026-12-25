@@ -12,11 +12,12 @@ function getAffectedIds({ selection }: GraphState, id: string) {
 /** Adds a node, optionally under a parent, and starts editing it. */
 export const addNode =
   (node: MindMapNode, edge?: MindMapEdge): Operation =>
-  ({ document: { nodes, edges } }) =>
+  ({ document }) =>
     Effect.succeed({
       document: {
-        nodes: [...nodes, node],
-        edges: edge ? [...edges, edge] : edges,
+        ...document,
+        nodes: [...document.nodes, node],
+        edges: edge ? [...document.edges, edge] : document.edges,
       },
       selection: selectionOf([node.id]),
       editing: { id: node.id, original: node.data },

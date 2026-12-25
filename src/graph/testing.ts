@@ -1,5 +1,5 @@
 import { Context, Effect } from 'effect'
-import type { MindMapEdge, MindMapNode } from './model'
+import type { EntityTypeConfig, MindMapEdge, MindMapNode } from './model'
 import { createNode } from './node-types'
 import {
   GraphEnvironment,
@@ -30,11 +30,13 @@ export const testEdge = (parentId: string, childId: string): MindMapEdge =>
  * 'new-1', 'new-2' and so on. Nodes have their type's height unless given one.
  */
 export function makeTestGraph({
+  entityTypes,
   nodes = [],
   edges = [],
   heights = {},
   defaults = {},
 }: {
+  entityTypes?: EntityTypeConfig[]
   nodes?: MindMapNode[]
   edges?: MindMapEdge[]
   heights?: Record<string, number>
@@ -48,7 +50,11 @@ export function makeTestGraph({
       getDefaults: () => ({ nodeColor: null, edgeType: 'curve', ...defaults }),
     }),
   )
-  let state = createGraphState({ nodes, edges })
+  let state = createGraphState({
+    ...(entityTypes ? { entityTypes } : {}),
+    nodes,
+    edges,
+  })
 
   return {
     get state() {

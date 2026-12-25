@@ -1,16 +1,59 @@
 import type { Point } from '../geometry'
 import type { IconName } from '../icons/names'
 
+/** A key-value property stored on an entity node. */
+export type EntityProperty = {
+  key: string
+  value: string
+}
+
+/** Data stored by any dynamic entity node. */
+export type EntityNodeData = {
+  label: string
+  properties: EntityProperty[]
+}
+
 /**
- * The data each node type stores. To add a node type, add an entry here and
- * a matching spec in node-types.ts. Its component goes in mindmap/node-views.ts.
+ * Built-in node types and the data each stores. To add a built-in node type,
+ * add an entry here, a matching spec in node-types.ts, and a view in
+ * mindmap/node-views.ts.
  */
-export type NodeDataMap = {
+export type BuiltInNodeDataMap = {
   text: { text: string }
 }
 
-export type NodeType = keyof NodeDataMap
-export type NodeData = NodeDataMap[NodeType]
+/** Alias kept for backwards compatibility. */
+export type NodeDataMap = BuiltInNodeDataMap
+
+export type BuiltInNodeType = keyof BuiltInNodeDataMap
+
+/** Dynamic entity node types use the `entity:` prefix so they never collide with built-ins. */
+export type EntityNodeType = `entity:${string}`
+
+export type NodeType = BuiltInNodeType | EntityNodeType
+
+export type NodeDataFor<T extends NodeType> = T extends BuiltInNodeType
+  ? BuiltInNodeDataMap[T]
+  : EntityNodeData
+
+export type NodeData = BuiltInNodeDataMap[BuiltInNodeType] | EntityNodeData
+
+export function isEntityNodeType(type: NodeType): type is EntityNodeType {
+  return type.startsWith('entity:')
+}
+
+export function isEntityNode(node: MindMapNode): node is EntityNode {
+  return isEntityNodeType(node.type)
+}
+
+export function createEntityNodeType(slug: string): EntityNodeType {
+  const normalized = slug
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return `entity:${normalized || 'entity'}`
+}
 
 /** Each has a matching --color-node-* token in index.css. */
 export const NODE_COLORS = [
@@ -37,8 +80,16 @@ export type NodeAppearance = {
   icon: IconName
 }
 
-/** A union discriminated by `type`, so checking it narrows `data`. */
-export type MindMapNode<T extends NodeType = NodeType> = {
+/** Schema definition for a dynamic entity type in a graph document. */
+export type EntityTypeConfig = {
+  type: EntityNodeType
+  label: string
+  icon: IconName
+  color: NodeColor
+  colorMode: ColorMode
+}
+
+export type BuiltInNode<T extends BuiltInNodeType = BuiltInNodeType> = {
   [K in T]: {
     id: string
     type: K
@@ -46,9 +97,24 @@ export type MindMapNode<T extends NodeType = NodeType> = {
     x: number
     y: number
     appearance: NodeAppearance
-    data: NodeDataMap[K]
+    data: BuiltInNodeDataMap[K]
   }
 }[T]
+
+export type EntityNode<T extends EntityNodeType = EntityNodeType> = {
+  id: string
+  type: T
+  /** World coordinates of the top-left corner. */
+  x: number
+  y: number
+  appearance: NodeAppearance
+  data: EntityNodeData
+}
+
+/** A union discriminated by `type`, so checking it narrows `data`. */
+export type MindMapNode<T extends NodeType = NodeType> =
+  | (T extends BuiltInNodeType ? BuiltInNode<T> : never)
+  | (T extends EntityNodeType ? EntityNode<T> : never)
 
 /** A place on a node where edges attach. */
 export type Port = {
@@ -67,16 +133,20 @@ export const EDGE_TYPES = ['curve', 'straight', 'elbow'] as const
 
 export type EdgeType = (typeof EDGE_TYPES)[number]
 
-/** Runs from parent to child. */
+/** Runs from parent/source to child/target. */
 export type MindMapEdge = {
   id: string
   type: EdgeType
   from: EdgeEnd
   to: EdgeEnd
+  /** Optional relationship label (e.g. WORKS_AT, DEPENDS_ON). */
+  label?: string
 }
 
 /** Plain JSON, so it can be saved as is. */
 export type MindMapDocument = {
+  /** Dynamic entity types configured for this graph. */
+  entityTypes?: EntityTypeConfig[]
   nodes: MindMapNode[]
   edges: MindMapEdge[]
 }

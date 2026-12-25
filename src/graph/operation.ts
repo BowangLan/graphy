@@ -34,7 +34,25 @@ export class ConnectionRejected extends Data.TaggedError('ConnectionRejected')<{
   reason: 'same-node' | 'already-connected'
 }> {}
 
-export type GraphError = NodeNotFound | PortNotFound | ConnectionRejected
+export class EdgeNotFound extends Data.TaggedError('EdgeNotFound')<{
+  id: string
+}> {}
+
+export class EntityTypeNotFound extends Data.TaggedError('EntityTypeNotFound')<{
+  type: string
+}> {}
+
+export class EntityTypeExists extends Data.TaggedError('EntityTypeExists')<{
+  type: string
+}> {}
+
+export type GraphError =
+  | NodeNotFound
+  | PortNotFound
+  | ConnectionRejected
+  | EdgeNotFound
+  | EntityTypeNotFound
+  | EntityTypeExists
 
 /**
  * Computes the next state, or fails with the reason the change isn't possible.

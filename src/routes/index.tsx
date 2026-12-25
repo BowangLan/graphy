@@ -1,23 +1,19 @@
 import { createFileRoute } from '@tanstack/react-router'
-import type { MindMapDocument } from '../graph/model'
-import { createNode } from '../graph/node-types'
+import { DEFAULT_PRESET_ID, GRAPH_PRESETS } from '../graph/presets'
 import { MindMap } from '../mindmap/MindMap'
 
 export const Route = createFileRoute('/')({
   component: Home,
 })
 
-// Centered on the world origin, where the canvas starts.
-const NEW_DOCUMENT: MindMapDocument = {
-  nodes: [
-    {
-      ...createNode(crypto.randomUUID(), 'text', { x: -100, y: -23 }),
-      data: { text: 'Central idea' },
-    },
-  ],
-  edges: [],
-}
+const INITIAL_PRESET = GRAPH_PRESETS[0]
+const INITIAL_DOCUMENT = INITIAL_PRESET.createDocument()
 
 function Home() {
-  return <MindMap initialDocument={NEW_DOCUMENT} />
+  return (
+    <MindMap
+      initialDocument={INITIAL_DOCUMENT}
+      initialPresetId={DEFAULT_PRESET_ID}
+    />
+  )
 }

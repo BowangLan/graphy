@@ -6,6 +6,7 @@ import type { EdgeEnd, EdgeType, MindMapEdge } from '../model'
 import { getNodeSpec } from '../node-types'
 import {
   ConnectionRejected,
+  EdgeNotFound,
   findNode,
   GraphEnvironment,
   type NodeNotFound,
@@ -17,7 +18,35 @@ export const createEdge = (
   type: EdgeType,
   from: EdgeEnd,
   to: EdgeEnd,
-): MindMapEdge => ({ id, type, from, to })
+  label?: string,
+): MindMapEdge =>
+  label ? { id, type, from, to, label } : { id, type, from, to }
+
+/** Sets or clears an edge's relationship label. */
+export const setEdgeLabel = (
+  id: string,
+  label: string,
+): Operation<EdgeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const { document } = state
+    if (!document.edges.some((edge) => edge.id === id)) {
+      return yield* new EdgeNotFound({ id })
+    }
+    const trimmed = label.trim()
+    return {
+      ...state,
+      document: {
+        ...document,
+        edges: document.edges.map((edge) =>
+          edge.id === id
+            ? trimmed
+              ? { ...edge, label: trimmed }
+              : { id: edge.id, type: edge.type, from: edge.from, to: edge.to }
+            : edge,
+        ),
+      },
+    }
+  })
 
 /** Two nodes can share only one edge, whichever way it runs. */
 export const connect = (

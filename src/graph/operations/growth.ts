@@ -9,7 +9,12 @@ import {
   placeByPort,
 } from '../geometry'
 import { getEndAnchor, getNodeRect } from '../layout'
-import type { EdgeEnd, MindMapNode } from '../model'
+import type {
+  EdgeEnd,
+  EntityTypeConfig,
+  MindMapNode,
+  NodeType,
+} from '../model'
 import { createNode, DEFAULT_NODE_TYPE, getNodeSpec } from '../node-types'
 import {
   findNode,
@@ -22,8 +27,6 @@ import { getParentEdge } from '../state'
 import { createEdge } from './edges'
 import { addNode } from './nodes'
 
-// Every operation here adds a node of the default type and starts editing it.
-
 const findPort = (node: MindMapNode, portId: string) => {
   const port = getNodeSpec(node.type).ports.find(({ id }) => id === portId)
   return port
@@ -31,17 +34,27 @@ const findPort = (node: MindMapNode, portId: string) => {
     : Effect.fail(new PortNotFound({ nodeId: node.id, portId }))
 }
 
-const createDefaultNode = Effect.fnUntraced(function* (position: Point) {
+const createTypedNode = Effect.fnUntraced(function* (
+  type: NodeType,
+  position: Point,
+  entityTypes?: readonly EntityTypeConfig[],
+) {
   const { createId, getDefaults } = yield* GraphEnvironment
   const { nodeColor } = getDefaults()
-  return createNode(createId(), DEFAULT_NODE_TYPE, position, nodeColor)
+  return createNode(createId(), type, position, nodeColor, entityTypes)
 })
 
 /** Adds an unconnected node centered on `point`. */
-export const addNodeAt = (point: Point): Operation =>
+export const addNodeAt = (
+  point: Point,
+  type: NodeType = DEFAULT_NODE_TYPE,
+): Operation =>
   Effect.fnUntraced(function* (state) {
-    const position = centerOn(getNodeSpec(DEFAULT_NODE_TYPE).size, point)
-    return yield* addNode(yield* createDefaultNode(position))(state)
+    const { entityTypes } = state.document
+    const position = centerOn(getNodeSpec(type, entityTypes).size, point)
+    return yield* addNode(
+      yield* createTypedNode(type, position, entityTypes),
+    )(state)
   })
 
 /**
@@ -51,15 +64,19 @@ export const addNodeAt = (point: Point): Operation =>
 export const addConnectedNode = (
   from: EdgeEnd,
   point: Point,
-  { avoidOverlap = false } = {},
+  {
+    avoidOverlap = false,
+    type,
+  }: { avoidOverlap?: boolean; type?: NodeType } = {},
 ): Operation<NodeNotFound | PortNotFound> =>
   Effect.fnUntraced(function* (state) {
     const { createId, heightOf, getDefaults } = yield* GraphEnvironment
-    const { nodes } = state.document
+    const { nodes, entityTypes } = state.document
     const parent = yield* findNode(state.document, from.nodeId)
     const { direction } = yield* findPort(parent, from.portId)
 
-    const { size, ports } = getNodeSpec(DEFAULT_NODE_TYPE)
+    const nodeType = type ?? parent.type
+    const { size, ports } = getNodeSpec(nodeType, entityTypes)
     const port = facingPort(ports, direction)
     let position = placeByPort(size, port, point)
     if (avoidOverlap) {
@@ -69,7 +86,7 @@ export const addConnectedNode = (
         direction,
       )
     }
-    const node = yield* createDefaultNode(position)
+    const node = yield* createTypedNode(nodeType, position, entityTypes)
     const to = { nodeId: node.id, portId: port.id }
     const edge = createEdge(createId(), getDefaults().edgeType, from, to)
     return yield* addNode(node, edge)(state)
@@ -82,6 +99,7 @@ export const addConnectedNode = (
 export const addChild = (
   parentId: string,
   portId?: string,
+  type?: NodeType,
 ): Operation<NodeNotFound | PortNotFound> =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
@@ -99,18 +117,20 @@ export const addChild = (
     return yield* addConnectedNode(
       { nodeId: parentId, portId: port.id },
       levelOut(anchor),
-      { avoidOverlap: true },
+      { avoidOverlap: true, type },
     )(state)
   })
 
 /** Adds a node under the same parent. The sibling of a root is another root. */
 export const addSibling = (
   id: string,
+  type?: NodeType,
 ): Operation<NodeNotFound | PortNotFound> =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
     const { document } = state
     const node = yield* findNode(document, id)
+    const nodeType = type ?? node.type
     const parentEdge = getParentEdge(document, id)
     if (parentEdge) {
       const to = getEndAnchor(document, parentEdge.to, heightOf)
@@ -118,12 +138,16 @@ export const addSibling = (
       // Starts on top of this node, then slides to the next free spot.
       return yield* addConnectedNode(parentEdge.from, to.point, {
         avoidOverlap: true,
+        type: nodeType,
       })(state)
     }
+    const { entityTypes } = document
     const position = findFreePosition(
-      { x: node.x, y: node.y, ...getNodeSpec(DEFAULT_NODE_TYPE).size },
+      { x: node.x, y: node.y, ...getNodeSpec(nodeType, entityTypes).size },
       document.nodes.map((other) => getNodeRect(other, heightOf)),
       { x: 1, y: 0 },
     )
-    return yield* addNode(yield* createDefaultNode(position))(state)
+    return yield* addNode(
+      yield* createTypedNode(nodeType, position, entityTypes),
+    )(state)
   })

@@ -1,6 +1,7 @@
 /** Every operation, for use as `ops.moveNode(...)`. */
 export * from './edges'
 export * from './editing'
+export * from './entities'
 export * from './growth'
 export * from './nodes'
 export * from './selection'

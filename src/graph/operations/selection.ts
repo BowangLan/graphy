@@ -71,7 +71,7 @@ export const deleteSelection = (): Operation => (state) => {
   if (selection.kind === 'edge') {
     return Effect.succeed({
       document: {
-        nodes,
+        ...document,
         edges: edges.filter((edge) => edge.id !== selection.id),
       },
       selection: null,
@@ -84,6 +84,7 @@ export const deleteSelection = (): Operation => (state) => {
     ids.length === 1 && getParentEdge(document, ids[0])?.from.nodeId
   return Effect.succeed({
     document: {
+      ...document,
       nodes: nodes.filter((node) => !removed.has(node.id)),
       edges: edges.filter(
         (edge) => !removed.has(edge.from.nodeId) && !removed.has(edge.to.nodeId),

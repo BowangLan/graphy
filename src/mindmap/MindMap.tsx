@@ -9,7 +9,11 @@ import {
 import { GRID_SIZE } from '../canvas/grid'
 import { InfiniteCanvas, type CanvasHandle } from '../canvas/InfiniteCanvas'
 import { ToolbarButton } from '../canvas/ToolbarButton'
+import { Button } from '../components/ui/button'
+import { cn } from '../components/ui/cn'
 import { KeyboardIcon, SettingsIcon } from '../components/ui/icons'
+import { Input } from '../components/ui/input'
+import { Select } from '../components/ui/select'
 import type { Point } from '../geometry'
 import {
   findNodeAt,
@@ -19,14 +23,21 @@ import {
 } from '../graph/layout'
 import type {
   EdgeEnd,
+  EntityTypeConfig,
   MindMapDocument,
   MindMapEdge,
   MindMapNode,
+  NodeType,
   Port,
 } from '../graph/model'
+import { DEFAULT_NODE_TYPE } from '../graph/node-types'
 import * as ops from '../graph/operations'
+import { GRAPH_PRESETS } from '../graph/presets'
 import { getSelectedNodeIds } from '../graph/state'
+import { Icon } from '../icons/Icon'
+import { getColorValue } from './appearance'
 import { edgeTypes } from './edge-types'
+import { EntityTypesSheet } from './EntityTypesSheet'
 import { NODE_GUTTER, NodeView } from './NodeView'
 import { useSettings } from './settings'
 import { SettingsSheet } from './SettingsSheet'
@@ -43,6 +54,12 @@ const EDGE_WIDTH = 1.5
 /** Screen pixels, so edges are as easy to hit at any zoom. */
 const EDGE_HIT_WIDTH = 12
 const CLICK_DISTANCE = 4
+const EMPTY_ENTITY_TYPES: readonly EntityTypeConfig[] = []
+
+const PRESET_OPTIONS = GRAPH_PRESETS.map((preset) => ({
+  value: preset.id,
+  label: preset.name,
+}))
 
 const ARROWS: Record<string, Point> = {
   ArrowLeft: { x: -1, y: 0 },
@@ -62,8 +79,10 @@ const hitTestContext = document.createElement('canvas').getContext('2d')!
 
 export function MindMap({
   initialDocument,
+  initialPresetId,
 }: {
   initialDocument: MindMapDocument
+  initialPresetId?: string
 }) {
   const canvasRef = useRef<CanvasHandle>(null)
   const heightOf = useCallback<HeightOf>((id) => {
@@ -77,7 +96,11 @@ export function MindMap({
   )
   return (
     <MindMapStoreContext value={store}>
-      <MindMapCanvas canvasRef={canvasRef} heightOf={heightOf} />
+      <MindMapCanvas
+        canvasRef={canvasRef}
+        heightOf={heightOf}
+        initialPresetId={initialPresetId}
+      />
     </MindMapStoreContext>
   )
 }
@@ -86,15 +109,22 @@ export function MindMap({
 function MindMapCanvas({
   canvasRef,
   heightOf,
+  initialPresetId,
 }: {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
+  initialPresetId?: string
 }) {
   const store = useMindMapStore()
   const run = useRun()
   const map = useGraph((graph) => graph.document)
+  const entityTypes = map.entityTypes ?? EMPTY_ENTITY_TYPES
   const selection = useGraph((graph) => graph.selection)
   const selectedIds = getSelectedNodeIds(selection)
+  const selectedEdge =
+    selection?.kind === 'edge'
+      ? map.edges.find((edge) => edge.id === selection.id)
+      : undefined
   const { grid, snapToGrid, scroll, edgeType } = useSettings()
   /** Nodes that stay selected while dragging a selection box. */
   const marqueeBaseRef = useRef<readonly string[]>([])
@@ -104,6 +134,19 @@ function MindMapCanvas({
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isTypesOpen, setIsTypesOpen] = useState(false)
+  const [presetId, setPresetId] = useState(
+    initialPresetId ?? GRAPH_PRESETS[0].id,
+  )
+  const [activeType, setActiveType] = useState<NodeType>(
+    () => entityTypes[0]?.type ?? DEFAULT_NODE_TYPE,
+  )
+
+  // Keep activeType valid when presets or entity types change.
+  const effectiveActiveType: NodeType =
+    activeType === 'text' || entityTypes.some((e) => e.type === activeType)
+      ? activeType
+      : (entityTypes[0]?.type ?? DEFAULT_NODE_TYPE)
 
   useEffect(() => () => cancelConnectionRef.current?.(), [])
 
@@ -128,11 +171,33 @@ function MindMapCanvas({
       ctx.lineWidth = EDGE_WIDTH
 
       for (const edge of map.edges) {
-        const path = getEdgePath(edge)
-        if (!path) continue
+        const from = getEndAnchor(map, edge.from, heightOf)
+        const to = getEndAnchor(map, edge.to, heightOf)
+        if (!from || !to) continue
+        const spec = edgeTypes[edge.type]
+        const path = spec.getPath(from, to)
         const isSelected = selection?.kind === 'edge' && selection.id === edge.id
         ctx.strokeStyle = color(isSelected ? 'foreground' : 'border-strong')
         ctx.stroke(path)
+
+        if (edge.label) {
+          const mid = spec.getMidpoint(from, to)
+          ctx.font = `500 10px ${style.fontFamily}`
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          const metrics = ctx.measureText(edge.label)
+          const padX = 5
+          const height = 18
+          const width = metrics.width + padX * 2
+          ctx.fillStyle = color('surface')
+          ctx.fillRect(mid.x - width / 2, mid.y - height / 2, width, height)
+          ctx.strokeStyle = color(isSelected ? 'foreground' : 'border')
+          ctx.lineWidth = 1
+          ctx.strokeRect(mid.x - width / 2, mid.y - height / 2, width, height)
+          ctx.fillStyle = color(isSelected ? 'foreground' : 'muted')
+          ctx.fillText(edge.label, mid.x, mid.y + 0.5)
+          ctx.lineWidth = EDGE_WIDTH
+        }
       }
 
       const connection = connectionRef.current
@@ -146,7 +211,7 @@ function MindMapCanvas({
         ctx.stroke(edgeTypes[edgeType].getPath(from, to))
       }
     },
-    [map, selection, getEdgePath, heightOf, edgeType],
+    [map, selection, heightOf, edgeType],
   )
 
   const findEdgeAt = (point: Point) => {
@@ -164,6 +229,16 @@ function MindMapCanvas({
     const id = getSelectedNodeIds(selection).at(-1)
     const node = document.nodes.find((candidate) => candidate.id === id)
     if (node) canvasRef.current?.reveal(getNodeRect(node, heightOf))
+  }
+
+  const handlePresetChange = (nextPresetId: string) => {
+    const preset = GRAPH_PRESETS.find((entry) => entry.id === nextPresetId)
+    if (!preset) return
+    const nextDoc = preset.createDocument()
+    setPresetId(nextPresetId)
+    setActiveType(nextDoc.entityTypes?.[0]?.type ?? DEFAULT_NODE_TYPE)
+    run(ops.loadDocument(nextDoc))
+    run(ops.setEdgeType(edgeType))
   }
 
   const onPortPointerDown = (
@@ -216,13 +291,19 @@ function MindMapCanvas({
         const isDrag = connectionRef.current !== null
         cancel()
         if (!isDrag) {
-          if (run(ops.addChild(node.id, port.id))) revealSelection()
+          if (run(ops.addChild(node.id, port.id, effectiveActiveType))) {
+            revealSelection()
+          }
           return
         }
         const point = canvas.toWorld(e)
         const target = findNodeAt(map, point, heightOf)
         if (!target) {
-          if (run(ops.addConnectedNode(from, point))) revealSelection()
+          if (
+            run(ops.addConnectedNode(from, point, { type: effectiveActiveType }))
+          ) {
+            revealSelection()
+          }
         } else if (target.id !== node.id) {
           run(ops.connectAt(from, target.id, point))
         }
@@ -294,7 +375,7 @@ function MindMapCanvas({
     if (nodeId) {
       run(ops.edit(nodeId))
     } else if (!findEdgeAt(point)) {
-      run(ops.addNodeAt(point))
+      run(ops.addNodeAt(point, effectiveActiveType))
     }
   }
 
@@ -375,6 +456,76 @@ function MindMapCanvas({
           </>
         }
       />
+
+      <div className="pointer-events-none fixed top-6 right-6 left-6 z-10 flex flex-wrap items-center justify-between gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <Select
+            aria-label="Graph preset"
+            options={PRESET_OPTIONS}
+            value={presetId}
+            onValueChange={handlePresetChange}
+            className="w-48"
+          />
+
+          <div className="flex flex-wrap items-center border border-border bg-surface">
+            {entityTypes.map((entity) => {
+              const isActive = effectiveActiveType === entity.type
+              const accent =
+                entity.colorMode === 'none'
+                  ? undefined
+                  : getColorValue(entity.color)
+              return (
+                <button
+                  key={entity.type}
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => setActiveType(entity.type)}
+                  title={`Double-click canvas to add ${entity.label}`}
+                  className={cn(
+                    'flex h-10 items-center gap-1.5 border-r border-border px-3 text-xs font-medium text-muted transition-colors last:border-r-0 hover:bg-hover hover:text-foreground',
+                    isActive && 'bg-hover text-foreground',
+                  )}
+                >
+                  <span
+                    className="flex shrink-0 items-center"
+                    style={{ color: accent }}
+                  >
+                    <Icon name={entity.icon} size={14} />
+                  </span>
+                  <span>{entity.label}</span>
+                </button>
+              )
+            })}
+            <Button
+              variant="ghost"
+              size="default"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setIsTypesOpen(true)}
+              className="border-l border-border px-3 text-xs"
+            >
+              <Icon name="settings" size={14} />
+              Types
+            </Button>
+          </div>
+        </div>
+
+        {selectedEdge && (
+          <div className="pointer-events-auto flex items-center gap-2 border border-border bg-surface px-3 py-1.5">
+            <span className="text-xs text-muted">Relation</span>
+            <Input
+              aria-label="Relationship label"
+              placeholder="e.g. DEPENDS_ON"
+              value={selectedEdge.label ?? ''}
+              onChange={(event) =>
+                run(ops.setEdgeLabel(selectedEdge.id, event.target.value))
+              }
+              className="h-7 w-40 px-2 text-xs"
+            />
+          </div>
+        )}
+      </div>
+
+      <EntityTypesSheet open={isTypesOpen} onOpenChange={setIsTypesOpen} />
       <ShortcutsDialog open={isHelpOpen} onOpenChange={setIsHelpOpen} />
       <SettingsSheet open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />
       {map.nodes.length === 0 && (
