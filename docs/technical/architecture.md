@@ -33,6 +33,8 @@ Inside `src/mindmap`, [`MindMap`](../../src/mindmap/MindMap.tsx) creates the sto
 
 A map is plain JSON (`MindMapDocument` in [`model.ts`](../../src/graph/model.ts)). Each node and edge has a `type` that looks up its behavior.
 
+Entity types can declare [derived attributes](../help/nodes.md#derived-attributes). The map store runs operations on `sourceDocument`, which contains the rules and manually entered data. [The projection](../../src/graph/derived-attributes.ts) supplies `graph.document` for rendering and queries. Its read-only properties carry individual names in `derivedValues` and a joined string for existing views. Use `sourceDocument` for serialization and `getEditablePropertyStats` for data-entry suggestions.
+
 ## State
 
 - A [Zustand](https://zustand.docs.pmnd.rs) store per map holds the document, the selection and the current edit ([`store.ts`](../../src/mindmap/state/store.ts)). Components read it with `useGraph` and change it with `run` from `useRun`.

@@ -1,4 +1,10 @@
-import { memo, useMemo, useState, type FormEvent, type ReactElement } from 'react'
+import {
+  memo,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactElement,
+} from 'react'
 import { Button } from '../../components/ui/button'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
@@ -7,6 +13,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '../../components/ui/popover'
+import { isDerivedKey } from '../../graph/derived-attributes'
 import { isEntityNode, type EntityNodeType } from '../../graph/model'
 import * as ops from '../../graph/operations'
 import { getTypePropertyStats } from '../../graph/queries'
@@ -44,7 +51,7 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
   const [propKey, setPropKey] = useState('')
   const [propValue, setPropValue] = useState('')
 
-  const suggestedStats = useMemo(() => {
+  const { suggestedStats, isReserved } = useMemo(() => {
     const idSet = new Set(nodeIds)
     const types = new Set<EntityNodeType>()
     for (const node of document.nodes) {
@@ -52,17 +59,21 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
         types.add(node.type)
       }
     }
+    const isReserved = (key: string) =>
+      [...types].some((type) => isDerivedKey(document, type, key))
     const merged = new Map<
       string,
       { key: string; sampleValues: string[]; count: number }
     >()
     for (const type of types) {
       for (const stat of getTypePropertyStats(document, type)) {
+        if (isReserved(stat.key)) continue
         const existing = merged.get(stat.key)
         if (existing) {
           existing.count += stat.count
           for (const v of stat.sampleValues) {
-            if (!existing.sampleValues.includes(v)) existing.sampleValues.push(v)
+            if (!existing.sampleValues.includes(v))
+              existing.sampleValues.push(v)
           }
         } else {
           merged.set(stat.key, {
@@ -73,8 +84,14 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
         }
       }
     }
-    return [...merged.values()].sort((a, b) => b.count - a.count).slice(0, 6)
+    return {
+      isReserved,
+      suggestedStats: [...merged.values()]
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 6),
+    }
   }, [document, nodeIds])
+  const reserved = isReserved(propKey)
 
   const activeKeySamples = useMemo(() => {
     const trimmed = propKey.trim().toLowerCase()
@@ -88,7 +105,7 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     const trimmedKey = propKey.trim()
-    if (!trimmedKey || nodeIds.length === 0) return
+    if (!trimmedKey || reserved || nodeIds.length === 0) return
     run(ops.batchSetProperty(nodeIds, trimmedKey, propValue.trim()))
     setPropKey('')
     setPropValue('')
@@ -133,7 +150,10 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
             </div>
           )}
 
-          <Field label="Property Key">
+          <Field
+            label="Property Key"
+            error={reserved && 'Derived attributes are read-only.'}
+          >
             <Input
               value={propKey}
               onChange={(event) => setPropKey(event.target.value)}
@@ -178,11 +198,9 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
               type="submit"
               variant="primary"
               size="small"
-              disabled={!propKey.trim() || nodeIds.length === 0}
+              disabled={!propKey.trim() || reserved || nodeIds.length === 0}
             >
-              <span className="tabular-nums">
-                Apply ({nodeIds.length})
-              </span>
+              <span className="tabular-nums">Apply ({nodeIds.length})</span>
             </Button>
           </div>
         </form>

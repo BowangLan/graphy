@@ -16,11 +16,15 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '../../../components/ui/popover'
+import { isDerivedKey } from '../../../graph/derived-attributes'
 import type { EntityNodeType } from '../../../graph/model'
 import * as ops from '../../../graph/operations'
-import { getTypePropertyStats, type PropertyStat } from '../../../graph/queries'
+import {
+  getEditablePropertyStats,
+  type PropertyStat,
+} from '../../../graph/queries'
 import { getSelectedNodeIds } from '../../../graph/state'
-import { useMindMapStore, useRun } from '../../state/store'
+import { useGraph, useMindMapStore, useRun } from '../../state/store'
 
 export type PropertyCellPopoverProps = {
   nodeId: string
@@ -79,7 +83,7 @@ export function PropertyCellPopover({
     if (nextOpen) {
       const { document, selection } = store.getState().graph
       setSnapshot({
-        stats: getTypePropertyStats(document, entityType),
+        stats: getEditablePropertyStats(document, entityType),
         selectedIds: getSelectedNodeIds(selection),
       })
       setKeyDraft(mode === 'edit' ? propertyKey : '')
@@ -101,6 +105,21 @@ export function PropertyCellPopover({
 
   const isMultiSelected =
     snapshot.selectedIds.length > 1 && snapshot.selectedIds.includes(nodeId)
+
+  const readOnly = useGraph(({ document }) =>
+    isDerivedKey(document, entityType, propertyKey),
+  )
+  const reserved = useGraph(
+    ({ document }) =>
+      open &&
+      (isDerivedKey(document, entityType, trimmedKey) ||
+        (isMultiSelected &&
+          document.nodes.some(
+            (node) =>
+              snapshot.selectedIds.includes(node.id) &&
+              isDerivedKey(document, node.type, trimmedKey),
+          ))),
+  )
 
   const keySuggestions = useMemo(() => {
     if (mode !== 'add') return []
@@ -130,7 +149,7 @@ export function PropertyCellPopover({
   }, [snapshot.stats, trimmedKey])
 
   const handleSave = () => {
-    if (!trimmedKey) return
+    if (!trimmedKey || reserved) return
     if (isMultiSelected) {
       run(ops.batchSetProperty(snapshot.selectedIds, trimmedKey, valueDraft))
     } else {
@@ -155,6 +174,18 @@ export function PropertyCellPopover({
       event.stopPropagation()
       setOpen(false)
     }
+  }
+
+  if (readOnly) {
+    return (
+      <div
+        style={triggerStyle}
+        className={triggerClassName}
+        title={`${propertyKey} · Derived · ${currentValue || '—'}`}
+      >
+        {children}
+      </div>
+    )
   }
 
   const submitLabel = isMultiSelected
@@ -188,7 +219,10 @@ export function PropertyCellPopover({
         >
           {mode === 'add' && (
             <div className="flex flex-col gap-2">
-              <Field label="Property Key">
+              <Field
+                label="Property Key"
+                error={reserved && 'Derived attributes are read-only.'}
+              >
                 <Input
                   ref={keyInputRef}
                   value={keyDraft}
@@ -290,7 +324,7 @@ export function PropertyCellPopover({
               type="button"
               variant="primary"
               size="small"
-              disabled={!trimmedKey}
+              disabled={!trimmedKey || reserved}
               onClick={handleSave}
             >
               {submitLabel}

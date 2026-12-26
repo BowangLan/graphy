@@ -1,7 +1,7 @@
 import { isEntityNode, type MindMapDocument } from '../model'
 import { getEntityTypeConfig } from '../node-types'
 import {
-  getEntityProperty,
+  findEntityProperty,
   getNodeDisplayLabel,
   parsePropertyNumber,
 } from './properties'
@@ -180,7 +180,8 @@ export function evaluateQuery(
 
   for (const node of doc.nodes) {
     const config = getEntityTypeConfig(doc.entityTypes, node.type)
-    const typeLabel = config?.label ?? (node.type === 'text' ? 'Text' : node.type)
+    const typeLabel =
+      config?.label ?? (node.type === 'text' ? 'Text' : node.type)
     const slug = node.type.startsWith('entity:')
       ? node.type.slice('entity:'.length)
       : node.type
@@ -215,8 +216,20 @@ export function evaluateQuery(
         }
 
         case 'prop': {
-          const rawVal = getEntityProperty(node, token.key)
-          if (rawVal === undefined) return false
+          const property = findEntityProperty(node, token.key)
+          if (!property || property.derivedValues?.length === 0) return false
+          const rawVal = property.value
+          if (
+            property.derivedValues &&
+            (token.op === '=' || token.op === '!=')
+          ) {
+            const matches =
+              compareStrings(rawVal, '=', token.value) ||
+              property.derivedValues.some((value) =>
+                compareStrings(value, '=', token.value),
+              )
+            return token.op === '=' ? matches : !matches
+          }
           const numActual = parsePropertyNumber(rawVal)
           const numTarget = parsePropertyNumber(token.value)
           if (numActual !== null && numTarget !== null) {

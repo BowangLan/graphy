@@ -25,9 +25,12 @@ export function EntityDetails({ typeLabel, data }: Props) {
               key={index}
               className="flex items-baseline justify-between gap-2 text-sm"
             >
-              <span className="shrink-0 text-muted">{property.key}</span>
+              <span className="shrink-0 text-muted">
+                {property.key}
+                {property.derivedValues && ' · Derived'}
+              </span>
               <span className="min-w-0 text-right wrap-break-word text-foreground">
-                {property.value}
+                {property.value || '—'}
               </span>
             </div>
           ))}

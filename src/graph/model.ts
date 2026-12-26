@@ -5,6 +5,16 @@ import type { IconName } from '../icons/names'
 export type EntityProperty = {
   key: string
   value: string
+  /** Only present in the read projection. Preserve individual names, including commas. */
+  derivedValues?: readonly string[]
+}
+
+export type DerivedAttribute = {
+  key: string
+  target: EntityNodeType
+  direction: 'outgoing' | 'incoming'
+  relationship?: string
+  cardinality: 'single' | 'multiple'
 }
 
 /** Data stored by any dynamic entity node. */
@@ -85,6 +95,7 @@ export type CollapsedAttributeView = 'row' | 'badge' | 'stat' | 'text'
 
 /** Schema definition for a dynamic entity type in a graph document. */
 export type EntityTypeConfig = {
+  derivedAttributes?: readonly DerivedAttribute[]
   defaultGroupBy?: string | null
   /** Property keys shown below the name on collapsed cards, in display order. */
   collapsedAttributes?: readonly string[]

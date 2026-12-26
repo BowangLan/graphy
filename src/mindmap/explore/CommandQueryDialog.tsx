@@ -29,6 +29,7 @@ import {
   computeDegrees,
   evaluateQuery,
   getNodeDisplayLabel,
+  getEditablePropertyStats,
   getTypePropertyStats,
   predictNextPatterns,
 } from '../../graph/queries'
@@ -259,7 +260,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
 
   const seededKeys = useMemo(() => {
     if (!effectiveCaptureType) return []
-    const stats = getTypePropertyStats(document, effectiveCaptureType)
+    const stats = getEditablePropertyStats(document, effectiveCaptureType)
     const high = stats.filter((s) => s.coverage >= 0.35).map((s) => s.key)
     return (high.length > 0 ? high : stats.map((s) => s.key)).slice(0, 4)
   }, [document, effectiveCaptureType])

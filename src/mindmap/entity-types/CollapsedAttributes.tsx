@@ -22,7 +22,7 @@ export function CollapsedAttributes({ entity }: { entity: EntityTypeConfig }) {
   const nodes = useGraph((graph) => graph.document.nodes)
   const run = useRun()
   const selected = entity.collapsedAttributes ?? []
-  const keys = new Set<string>()
+  const keys = new Set(entity.derivedAttributes?.map(rule => rule.key))
   for (const node of nodes) {
     if (node.type !== entity.type || !isEntityNode(node)) continue
     for (const { key } of node.data.properties) {

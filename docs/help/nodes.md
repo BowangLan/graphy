@@ -12,6 +12,18 @@ Create, edit, style, move, and delete nodes on your map.
 - Delete a node to remove it and its edges. Its children stay, and its parent is selected.
 - Nodes have a fixed width. Text wraps and the node grows taller.
 
+## Derived attributes
+
+A derived attribute displays the names of directly connected nodes. In **Entity Types**, choose **Person** → **Derived Attributes** → **Add Derived Attribute**. Name the attribute **Company**, choose **Company** as the connected type, and select **Outgoing** for Person → Company. Leave **Any Relationship** selected for unlabeled connections, or choose an existing label such as **WORKS_AT**.
+
+- **Single** shows the first matching name in the order connections were created. Removing that connection reveals the next match.
+- **Multiple** shows all matching names in connection order. For example, on **Company** choose **Incoming** from **Person** to list contacts. A query like `Contacts="Marcus Reid"` matches a company even when it has other contacts.
+- Blank names are skipped. With no matching names, the field is empty.
+
+Save the rule, then use **Collapsed Attributes** to show it on cards. To change the value, rename a connected node or change its connections. To edit or remove a rule, select it under **Derived Attributes**. Removing a rule leaves the connections intact.
+
+Try both directions in the **CRM & Organization** preset. **Person** has a single **Company**, and **Company** has multiple **Contacts**.
+
 ## Collapsed attributes
 
 Checked attributes appear first in display order. Use **Move Up** and **Move Down** to reorder them. Choose a view for each attribute.

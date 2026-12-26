@@ -14,7 +14,10 @@ type Props = {
 }
 
 export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
-  const { label, properties } = data
+  const { label } = data
+  const properties = data.properties.filter((p) => !p.derivedValues)
+  const derived = data.properties.filter((p) => p.derivedValues)
+  const derivedKeys = derived.map((p) => p.key.toLowerCase())
   const inputRef = useRef<HTMLInputElement>(null)
 
   useLayoutEffect(() => {
@@ -47,7 +50,9 @@ export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
         placeholder="Entity name…"
         className="w-full bg-transparent text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted"
         value={label}
-        onChange={(event) => onChange({ ...data, label: event.target.value })}
+        onChange={(event) =>
+          onChange({ ...data, properties, label: event.target.value })
+        }
         onKeyDown={onEnter(onDone)}
       />
       <div className="flex flex-col gap-1 border-t border-border pt-1.5">
@@ -56,10 +61,19 @@ export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
             key={index}
             index={index}
             property={property}
+            derivedKeys={derivedKeys}
             onChange={changeProperty}
             onRemove={removeProperty}
             onDone={onDone}
           />
+        ))}
+        {derived.map((p) => (
+          <div key={p.key} className="flex justify-between gap-2 text-sm">
+            <span className="text-muted">{p.key} · Derived</span>
+            <span className="min-w-0 text-right wrap-break-word">
+              {p.value || '—'}
+            </span>
+          </div>
         ))}
         <button
           type="button"

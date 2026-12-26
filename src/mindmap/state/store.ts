@@ -1,6 +1,7 @@
 import { Context, Effect } from 'effect'
 import { createContext, use } from 'react'
 import { createStore, useStore, type StoreApi } from 'zustand'
+import { createDerivedProjection } from '../../graph/derived-attributes'
 import type { HeightOf } from '../../graph/layout'
 import type { EntityTypeConfig, MindMapDocument } from '../../graph/model'
 import {
@@ -12,7 +13,9 @@ import {
 import { createGraphState, type GraphState } from '../../graph/state'
 
 export type MindMapStore = {
+  /** Query and rendering view, including read-only derived properties. */
   graph: GraphState
+  sourceDocument: MindMapDocument
   /**
    * Applies an operation and returns whether anything changed. One that fails
    * leaves the graph alone and logs why at debug level. Never changes identity.
@@ -30,10 +33,13 @@ export function createMindMapStore(
     heightOf,
     getDefaults,
   })
+  const project = createDerivedProjection()
   return createStore<MindMapStore>()((set, get) => ({
-    graph: createGraphState(document),
+    sourceDocument: document,
+    graph: createGraphState(project(document)),
     run: (operation) => {
-      const { graph } = get()
+      const { graph: view, sourceDocument } = get()
+      const graph = { ...view, document: sourceDocument }
       const next = Effect.runSyncWith(environment)(
         operation(graph).pipe(
           Effect.tapError((error) => Effect.logDebug(error)),
@@ -41,7 +47,10 @@ export function createMindMapStore(
         ),
       )
       if (next === graph) return false
-      set({ graph: next })
+      set({
+        sourceDocument: next.document,
+        graph: { ...next, document: project(next.document) },
+      })
       return true
     },
   }))

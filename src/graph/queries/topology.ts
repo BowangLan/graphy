@@ -4,7 +4,7 @@ import {
   type MindMapDocument,
   type NodeType,
 } from '../model'
-import { getTypePropertyStats } from './properties'
+import { getEditablePropertyStats } from './properties'
 
 export type TopologyLensId =
   | 'hubs'
@@ -252,7 +252,7 @@ export function predictNextPatterns(
       keyCache.set(targetType, [])
       return []
     }
-    const stats = getTypePropertyStats(doc, targetType)
+    const stats = getEditablePropertyStats(doc, targetType)
     const highCoverage = stats
       .filter((stat) => stat.coverage >= 0.35)
       .map((stat) => stat.key)

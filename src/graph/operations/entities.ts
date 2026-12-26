@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { changeDerivedAttribute } from '../derived-attributes'
 import {
   isEntityNode,
   isEntityNodeType,
@@ -135,7 +136,18 @@ export const removeEntityType = (
     if (!existing.some((entry) => entry.type === type)) {
       return yield* new EntityTypeNotFound({ type })
     }
-    const entityTypes = existing.filter((entry) => entry.type !== type)
+    const entityTypes = existing
+      .filter((entry) => entry.type !== type)
+      .map(
+        (entry) =>
+          entry.derivedAttributes?.reduce(
+            (config, rule) =>
+              rule.target === type
+                ? { ...config, ...changeDerivedAttribute(config, rule.key) }
+                : config,
+            entry,
+          ) ?? entry,
+      )
     const nodes = state.document.nodes.map((node) =>
       node.type === type ? convertNode(node, 'text', entityTypes) : node,
     )

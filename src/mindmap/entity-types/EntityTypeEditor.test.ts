@@ -29,6 +29,7 @@ test('the type editor summarizes settings and keeps detailed controls in seconda
     ),
   )
   expect(html).toContain('Appearance')
+  expect(html).toContain('Derived Attributes')
   expect(html).toContain('Collapsed Attributes')
   expect(html).toContain('2 Selected')
   expect(html).toContain('Graph View')

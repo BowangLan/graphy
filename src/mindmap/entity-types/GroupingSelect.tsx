@@ -16,6 +16,7 @@ export function GroupingSelect({ entity, value, onChange, inherit }: Props) {
   const keys = new Set(
     getTypePropertyStats(doc, entity.type).map((stat) => stat.key),
   )
+  for (const rule of entity.derivedAttributes ?? []) keys.add(rule.key)
   if (value) keys.add(value)
   const options = [
     ...(inherit

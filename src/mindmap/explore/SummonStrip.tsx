@@ -9,7 +9,7 @@ import { getEntityTypeConfig } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
 import {
   getNodeDisplayLabel,
-  getTypePropertyStats,
+  getEditablePropertyStats,
   predictNextPatterns,
 } from '../../graph/queries'
 import { Icon } from '../../icons/Icon'
@@ -131,7 +131,7 @@ export const SummonStrip = memo(function SummonStrip({
   const commitGhostCreate = () => {
     const trimmed = summon.query.trim()
     if (!trimmed || !ghostType) return
-    const stats = getTypePropertyStats(document, ghostType)
+    const stats = getEditablePropertyStats(document, ghostType)
     const defaultKeys = stats
       .filter((s) => s.coverage >= 0.35)
       .slice(0, 3)

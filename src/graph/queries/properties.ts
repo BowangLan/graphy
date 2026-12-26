@@ -1,6 +1,8 @@
+import { isDerivedKey } from '../derived-attributes'
 import {
   isEntityNode,
   type EntityNodeType,
+  type EntityProperty,
   type MindMapDocument,
   type MindMapNode,
 } from '../model'
@@ -73,12 +75,18 @@ export function getEntityProperty(
   node: MindMapNode,
   key: string,
 ): string | undefined {
+  return findEntityProperty(node, key)?.value
+}
+
+export function findEntityProperty(
+  node: MindMapNode,
+  key: string,
+): EntityProperty | undefined {
   if (!isEntityNode(node)) return undefined
   const exact = node.data.properties.find((prop) => prop.key === key)
-  if (exact) return exact.value
+  if (exact) return exact
   const lower = key.toLowerCase()
   return node.data.properties.find((prop) => prop.key.toLowerCase() === lower)
-    ?.value
 }
 
 /** Returns a human-readable label for any node (entity label or text content). */
@@ -169,4 +177,14 @@ export function getTypePropertyStats(
       if (b.count !== a.count) return b.count - a.count
       return a.key.localeCompare(b.key)
     })
+}
+
+/** Suggestions for manual entry must never seed a derived key. */
+export function getEditablePropertyStats(
+  doc: MindMapDocument,
+  type: EntityNodeType,
+) {
+  return getTypePropertyStats(doc, type).filter(
+    (stat) => !isDerivedKey(doc, type, stat.key),
+  )
 }

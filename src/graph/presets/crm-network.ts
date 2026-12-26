@@ -18,6 +18,15 @@ export function createCrmNetworkDocument(): MindMapDocument {
     {
       type: 'entity:company',
       label: 'Company',
+      derivedAttributes: [
+        {
+          key: 'Contacts',
+          target: 'entity:person',
+          direction: 'incoming',
+          cardinality: 'multiple',
+          relationship: 'WORKS_AT',
+        },
+      ],
       icon: 'work',
       color: 'purple',
       colorMode: 'left',
@@ -25,6 +34,15 @@ export function createCrmNetworkDocument(): MindMapDocument {
     {
       type: 'entity:person',
       label: 'Person',
+      derivedAttributes: [
+        {
+          key: 'Company',
+          target: 'entity:company',
+          direction: 'outgoing',
+          cardinality: 'single',
+          relationship: 'WORKS_AT',
+        },
+      ],
       icon: 'person',
       color: 'blue',
       colorMode: 'left',

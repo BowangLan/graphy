@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { isDerivedKey } from '../derived-attributes'
 import {
   isEntityNode,
   type MindMapEdge,
@@ -6,7 +7,12 @@ import {
   type NodeAppearance,
   type NodeData,
 } from '../model'
-import { findNode, updateNodes, type NodeNotFound, type Operation } from '../operation'
+import {
+  findNode,
+  updateNodes,
+  type NodeNotFound,
+  type Operation,
+} from '../operation'
 import { getSelectedNodeIds, moveSelection, type GraphState } from '../state'
 
 /** The nodes a change to one node applies to: its whole group if selected. */
@@ -49,12 +55,26 @@ export const moveNode = (
 
 export const setData = (id: string, data: NodeData): Operation<NodeNotFound> =>
   Effect.fnUntraced(function* (state) {
-    yield* findNode(state.document, id)
+    const current = yield* findNode(state.document, id)
+    let stored = data
+    if ('properties' in data && isEntityNode(current)) {
+      const properties = data.properties.filter((p) => !p.derivedValues)
+      if (
+        properties.some(
+          (p) =>
+            isDerivedKey(state.document, current.type, p.key) &&
+            !current.data.properties.some((old) => old.key === p.key),
+        )
+      )
+        return state
+      if (properties.length !== data.properties.length)
+        stored = { ...data, properties }
+    }
     return updateNodes(
       state,
       new Set([id]),
       // Each node type's Content only ever returns its own data type.
-      (node) => ({ ...node, data }) as MindMapNode,
+      (node) => ({ ...node, data: stored }) as MindMapNode,
     )
   })
 
@@ -104,6 +124,7 @@ export const setEntityProperty = (
     const node = yield* findNode(state.document, id)
     const trimmedKey = key.trim()
     if (!trimmedKey || !isEntityNode(node)) return state
+    if (isDerivedKey(state.document, node.type, trimmedKey)) return state
     const updated = applyEntityProperty(node, trimmedKey, value)
     if (updated === node) return state
     return updateNodes(state, new Set([id]), () => updated)
@@ -144,7 +165,8 @@ export const batchSetProperty = (
     if (!trimmedKey || ids.length === 0) return state
     const targetIds = new Set<string>()
     for (const id of ids) {
-      yield* findNode(state.document, id)
+      const node = yield* findNode(state.document, id)
+      if (isDerivedKey(state.document, node.type, trimmedKey)) return state
       targetIds.add(id)
     }
     let changed = false

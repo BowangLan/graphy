@@ -118,3 +118,28 @@ describe('collapsed entity attributes', () => {
     expect(html).toContain('Platform')
   })
 })
+
+test('the editor shows connected names without manual inputs for derived values', () => {
+  const html = renderToStaticMarkup(
+    createElement(EntityNode, {
+      id: 'auth',
+      type: service.type,
+      entityType: service,
+      data: {
+        label: 'Auth Service',
+        properties: [
+          { key: 'runtime', value: 'Go' },
+          { key: 'Owner', value: 'Platform', derivedValues: ['Platform'] },
+        ],
+      },
+      isEditing: true,
+      isExpanded: false,
+      onChange() {},
+      onDone() {},
+    }),
+  )
+  expect(html).toContain('Owner · Derived')
+  expect(html).toContain('>Platform</span>')
+  expect(html.match(/aria-label="Property Key"/g)).toHaveLength(1)
+  expect(html).not.toContain('value="Platform"')
+})

@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { isDerivedKey } from '../derived-attributes'
 import type { Point } from '../../geometry'
 import {
   centerOn,
@@ -217,7 +218,13 @@ export const createEntityAndConnect = (
       data: {
         label: options.label,
         properties: options.properties
-          ? options.properties.map((prop) => ({ ...prop }))
+          ? options.properties
+              .filter(
+                (p) =>
+                  !p.derivedValues &&
+                  !isDerivedKey(state.document, options.type, p.key),
+              )
+              .map((prop) => ({ ...prop }))
           : [],
       },
     }
