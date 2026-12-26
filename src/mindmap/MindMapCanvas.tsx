@@ -32,7 +32,7 @@ import { drawApertureFrame, drawEdges } from './edges/draw-edges'
 import type { Hovered } from './edges/highlight'
 import { findEdgeAt } from './edges/hit-test'
 import { EntityTypePopover } from './entity-types/EntityTypePopover'
-import { MatrixConnectPopover, RollupPopover } from './explore'
+import { GroupMenu, MatrixConnectPopover, RollupPopover } from './explore'
 import { useConnectionDrag } from './hooks/use-connection-drag'
 import { useEdgeFlow } from './hooks/use-edge-flow'
 import {
@@ -52,7 +52,7 @@ import {
   drawWorldUnderlay,
   type GhostSlotPreview,
 } from './overlays/draw-world-chrome'
-import { useExploreStore } from './state/explore'
+import { useExploreStore, type GroupSummary } from './state/explore'
 import { ScopedDocumentContext } from './state/scope'
 import { useSettings } from './state/settings'
 import { useGraph, useMindMapStore } from './state/store'
@@ -84,6 +84,8 @@ type Props = {
     direction: 'in' | 'out' | 'both',
   ) => void
   onCameraChange?: (camera: Camera) => void
+  onFocusGroup?: (group: GroupSummary) => void
+  onFitAllGroups?: () => void
 }
 
 /** Nodes where they're drawn, so edges stay attached while they move. */
@@ -114,6 +116,8 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   onCancelArrangePreview,
   onExpandHops,
   onCameraChange,
+  onFocusGroup,
+  onFitAllGroups,
 }: Props) {
   const store = useMindMapStore()
   const { run } = store.getState()
@@ -143,13 +147,6 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     actionBarSyncRef.current = fn
   }, [])
 
-  // A node grows while it's edited or unfolded, which can cover the ones below.
-  const raisedIds = useMemo(() => {
-    const set = new Set(getSelectedNodeIds(selection))
-    if (unfoldedNodeId) set.add(unfoldedNodeId)
-    return set
-  }, [selection, unfoldedNodeId])
-
   const explore = useExploreController({
     canvasRef,
     heightOf,
@@ -158,6 +155,14 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     ghostSlotRef,
     onRevealNode,
   })
+
+  // A node grows while it's edited or unfolded, and floating satellites sit above groups.
+  const raisedIds = useMemo(() => {
+    const set = new Set(getSelectedNodeIds(selection))
+    if (unfoldedNodeId) set.add(unfoldedNodeId)
+    for (const id of explore.satelliteIds) set.add(id)
+    return set
+  }, [selection, unfoldedNodeId, explore.satelliteIds])
 
   /** Pans to the selected node. Call it after an operation that selects one. */
   const revealSelection = useCallback(() => {
@@ -501,6 +506,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     onHoverChange: setHovered,
     onDoubleClickEmpty: handleDoubleClickEmpty,
     onJumpToNode: handleJumpToNode,
+    onWalkSatellite: explore.onWalkSatellite,
   })
 
   const handleCanvasHover = useCallback(
@@ -523,6 +529,8 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     onUnrollRibbon,
     onCancelArrangePreview,
     onExpandHops,
+    onFocusGroup,
+    onFitAllGroups,
   })
 
   // New edges take the setting from getDefaults. This updates existing ones.
@@ -618,20 +626,33 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     [explore, map],
   )
 
-  const { plannedWidthOf } = explore
+  const {
+    plannedWidthOf,
+    getSheetColumnsForNode,
+    satelliteMetaById,
+    onOpenSatelliteInGraph,
+    onReturnFromWalk,
+  } = explore
   const renderNode = useCallback(
     ({ id, type, data, appearance }: MindMapNode) => {
       const isProxy = isProxyNodeId(id)
-      // Unfolded nodes are cards, even in a table.
+      const satMeta = !isProxy ? satelliteMetaById.get(id) : undefined
+      // Unfolded nodes and floating satellites are cards, even in a table.
       const sheetCols =
         isProxy || id === unfoldedNodeId
           ? undefined
-          : explore.sheetColumns?.get(type)
+          : getSheetColumnsForNode(id, type)
       const cmpKeys =
         !isProxy && explore.compareNodeIds?.includes(id)
           ? explore.compareKeys
           : undefined
-      const customW = sheetCols && plannedWidthOf(id)
+      const customW =
+        isProxy ||
+        id === unfoldedNodeId ||
+        cmpKeys !== undefined ||
+        explore.pivotTileType === type
+          ? undefined
+          : plannedWidthOf(id)
 
       return (
         <NodeView
@@ -641,6 +662,12 @@ export const MindMapCanvas = memo(function MindMapCanvas({
           appearance={appearance}
           isDropTarget={!isProxy && dropTargetId === id}
           isProxy={isProxy}
+          satelliteRole={satMeta?.role}
+          satelliteVerb={satMeta?.verb}
+          onOpenInGraph={satMeta ? onOpenSatelliteInGraph : undefined}
+          onReturnFromWalk={
+            satMeta?.role === 'walked' ? onReturnFromWalk : undefined
+          }
           onAddChild={addChild}
           onPortPointerDown={startConnection}
           onDismissProxy={handleDismissProxy}
@@ -661,7 +688,10 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       handleDismissProxy,
       handleJumpToNode,
       explore.handleRowAnchorsChange,
-      explore.sheetColumns,
+      getSheetColumnsForNode,
+      satelliteMetaById,
+      onOpenSatelliteInGraph,
+      onReturnFromWalk,
       explore.compareNodeIds,
       explore.compareKeys,
       plannedWidthOf,
@@ -699,6 +729,11 @@ export const MindMapCanvas = memo(function MindMapCanvas({
           onItemDragStart={explore.onItemDragStart}
           onItemDragEnd={explore.onItemDragEnd}
           onItemDragCancel={explore.onItemDragCancel}
+          getWorldDragHandleAt={explore.getWorldDragHandleAt}
+          onWorldDragStart={explore.onWorldDragStart}
+          onWorldDragMove={explore.onWorldDragMove}
+          onWorldDragEnd={explore.onWorldDragEnd}
+          onWorldDragCancel={explore.onWorldDragCancel}
           onScreenPointerMove={explore.onScreenPointerMove}
           onScreenClick={explore.onScreenClick}
           onContextMenu={handleContextMenu}
@@ -715,6 +750,15 @@ export const MindMapCanvas = memo(function MindMapCanvas({
           }
         />
       </ScopedDocumentContext>
+
+      <GroupMenu
+        anchor={explore.groupMenu}
+        group={explore.groupMenuGroup}
+        onClose={() => explore.setGroupMenu(null)}
+        onEditEntityType={(entityType, anchorPoint) =>
+          explore.setTypeEditor({ entityType, anchorPoint })
+        }
+      />
 
       {explore.typeEditor && explore.editingType && (
         <EntityTypePopover

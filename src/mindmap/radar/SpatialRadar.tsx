@@ -39,6 +39,8 @@ export type SpatialRadarProps = {
   cameraVersionRef?: RefObject<number>
   /** Imperative 60fps repaint registration invoked by the canvas camera listener. */
   onRegisterRepaint?: (fn: () => void) => void
+  /** When true, omits fixed positioning so a parent dock can stack GroupRail above it. */
+  embedded?: boolean
 }
 
 type RadarTransform = {
@@ -131,6 +133,7 @@ export const SpatialRadar = memo(function SpatialRadar({
   workingSetIds,
   dimmedIds,
   onRegisterRepaint,
+  embedded = false,
 }: SpatialRadarProps) {
   const store = useMindMapStore()
   const radarMode = useExploreStore((s) => s.radarMode)
@@ -440,7 +443,13 @@ export const SpatialRadar = memo(function SpatialRadar({
 
   if (isCollapsed) {
     return (
-      <div className="fixed bottom-4 left-4 z-10 border border-border bg-surface">
+      <div
+        className={
+          embedded
+            ? 'border border-border bg-surface'
+            : 'fixed bottom-4 left-4 z-10 border border-border bg-surface'
+        }
+      >
         <Tooltip label="Structural Radar (M)">
           <Button
             variant="ghost"
@@ -458,7 +467,11 @@ export const SpatialRadar = memo(function SpatialRadar({
 
   return (
     <div
-      className="group fixed bottom-4 left-4 z-10 border border-border bg-surface select-none"
+      className={
+        embedded
+          ? 'group relative border border-border bg-surface select-none'
+          : 'group fixed bottom-4 left-4 z-10 border border-border bg-surface select-none'
+      }
       aria-label="Structural Radar"
     >
       <canvas

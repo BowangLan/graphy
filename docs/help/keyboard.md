@@ -17,7 +17,11 @@ To view shortcuts inside the app, press `?` or click the keyboard button in the 
 | Arrow keys             | Select the nearest node that way | Move the cursor       | Pan                      |
 | `Alt+←` or `Alt+→`     | Select a connected node, against or along its edge | –   | –                        |
 | `Delete` or `Backspace` | Delete                         | Delete text            | –                        |
-| `Escape`               | Deselect                        | Undo this edit         | –                        |
+| `Escape`               | Exit Solo, unwind mode, or deselect | Undo this edit | Exit Solo or unwind mode |
+| `G`                    | Toggle Group Rail               | –                      | Toggle Group Rail        |
+| `,` / `.`              | Previous or Next Group          | –                      | Previous or Next Group   |
+| `1`–`9`                | Jump to Group 1–9               | –                      | Jump to Group 1–9        |
+| `0`                    | Fit All Groups                  | –                      | Fit All Groups           |
 
 `Delete` and `Escape` also work on a selected edge.
 

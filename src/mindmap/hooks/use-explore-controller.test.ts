@@ -215,3 +215,112 @@ describe('Graph layout while hiding types', () => {
     expect(headerTypes(render(), doc())).toEqual([TASK])
   })
 })
+
+describe('Unified Group dragging, locking, Free opt-in, floating satellites, and Solo', () => {
+  test('dragging a Group container saves per-view offset without mutating document and Tidy resets it', () => {
+    const { doc, render } = setup(board)
+    const beforeDoc = JSON.stringify(doc().nodes.map((n) => [n.id, n.x, n.y]))
+    const c1 = render()
+    const lane = getScene(c1, doc()).groups![0]
+    const beforeX = lane.rect.x
+    const nodeBefore = c1.placedNodes.find((n) => n.id === lane.nodeIds[0])!
+
+    c1.onWorldDragStart(lane.id)
+    c1.onWorldDragEnd(lane.id, { x: 180, y: -60 })
+
+    const c2 = render()
+    const movedLane = getScene(c2, doc()).groups!.find((g) => g.id === lane.id)!
+    const nodeAfter = c2.placedNodes.find((n) => n.id === lane.nodeIds[0])!
+    expect(movedLane.isDirty).toBe(true)
+    expect(movedLane.rect.x - beforeX).toBe(180)
+    expect(nodeAfter.x - nodeBefore.x).toBe(180)
+    expect(nodeAfter.y - nodeBefore.y).toBe(-60)
+    expect(JSON.stringify(doc().nodes.map((n) => [n.id, n.x, n.y]))).toBe(beforeDoc)
+
+    useExploreStore.getState().tidyGroup(lane.id)
+    const c3 = render()
+    const tidied = getScene(c3, doc()).groups!.find((g) => g.id === lane.id)!
+    expect(tidied.isDirty).toBe(false)
+    expect(tidied.rect.x).toBe(beforeX)
+  })
+
+  test('nodes inside List/Grid/Table Entity-Type groups stay locked, while Free style persists group-local offsets', () => {
+    useExploreStore.getState().updateActiveViewSpec(() => ({ kind: 'graph', layout: 'columns' }))
+    const { doc, render } = setup()
+    const c1 = render()
+    const before = c1.placedNodes.find((n) => n.id === 't1')!
+    c1.onItemDragStart('t1')
+    expect(c1.onItemMove('t1', before.x + 200, before.y + 100)).toBe(true)
+    expect(c1.dragOverrides).toBeNull()
+    c1.onItemDragEnd('t1', { x: before.x + 200, y: before.y + 100 }, { x: 0, y: 0 })
+
+    // Opt into Free item style for TASK group
+    useExploreStore.getState().setGroupItemStyle(`type:${TASK}`, 'free')
+    const c2 = render()
+    const freeStart = c2.placedNodes.find((n) => n.id === 't1')!
+    c2.onItemDragStart('t1')
+    c2.onItemMove('t1', freeStart.x + 90, freeStart.y + 45)
+    c2.onItemDragEnd('t1', { x: freeStart.x + 90, y: freeStart.y + 45 }, { x: 0, y: 0 })
+
+    const c3 = render()
+    const freeMoved = c3.placedNodes.find((n) => n.id === 't1')!
+    expect(freeMoved.x - freeStart.x).toBe(90)
+    expect(freeMoved.y - freeStart.y).toBe(45)
+    // Canonical document x/y remained untouched at 0,0!
+    expect(doc().nodes.find((n) => n.id === 't1')).toMatchObject({ x: 0, y: 0 })
+  })
+
+  test('selecting a node in Board floats unshown connected satellites and clicking one walks in place', () => {
+    const document = createDocument()
+    document.edges = [
+      { ...testEdge('p1', 't1'), label: 'OWNS' },
+      { ...testEdge('t1', 'note'), label: 'DOCUMENTS' },
+      { ...testEdge('t1', 't2'), label: 'BLOCKS' },
+    ]
+    const { run, render } = setup(board, document)
+    run(ops.select(null))
+    // With nothing selected, only TASK nodes are placed (no permanent neighbor rails)
+    const initial = render()
+    expect(initial.placedNodes.map((n) => n.id).sort()).toEqual(['t1', 't2', 't3'])
+
+    // Selecting t1 floats p1 (incoming left) and note (outgoing right), without duplicating visible t2
+    run(ops.selectNodes(['t1']))
+    const selected = render()
+    expect(selected.satelliteMetaById.get('p1')).toEqual({
+      role: 'incoming',
+      verb: 'OWNS',
+    })
+    expect(selected.satelliteMetaById.get('note')).toEqual({
+      role: 'outgoing',
+      verb: 'DOCUMENTS',
+    })
+    expect(selected.satelliteMetaById.has('t2')).toBe(false)
+    const t1Node = selected.placedNodes.find((n) => n.id === 't1')!
+    const p1Node = selected.placedNodes.find((n) => n.id === 'p1')!
+    const noteNode = selected.placedNodes.find((n) => n.id === 'note')!
+    expect(p1Node.x).toBeLessThan(t1Node.x)
+    expect(noteNode.x).toBeGreaterThan(t1Node.x)
+
+    // Clicking satellite p1 walks in place
+    expect(selected.onWalkSatellite('p1')).toBe(true)
+    const walked = render()
+    expect(walked.satelliteMetaById.get('p1')?.role).toBe('walked')
+    expect(useExploreStore.getState().walkAnchor?.originNodeId).toBe('t1')
+
+    // Deselecting dismisses satellites
+    run(ops.select(null))
+    const cleared = render()
+    expect(cleared.satelliteIds.size).toBe(0)
+  })
+
+  test('Solo dims non-member nodes without altering selection', () => {
+    const { doc, render } = setup(board)
+    const c1 = render()
+    const openGroup = getScene(c1, doc()).groups!.find((g) => g.label === 'Open')!
+    useExploreStore.getState().setSoloGroupId(openGroup.id)
+    const c2 = render()
+    expect(c2.dimmedIds?.has('t1')).toBe(false)
+    expect(c2.dimmedIds?.has('t2')).toBe(true)
+    expect(c2.dimmedIds?.has('t3')).toBe(true)
+  })
+})

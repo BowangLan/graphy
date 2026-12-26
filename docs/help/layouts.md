@@ -51,6 +51,44 @@ Use **Group By** in any of the three views to group nodes by a property. Nodes m
 
 Click a column’s type name or count to open **Edit Entity Type**. Set **Default Grouping** here to group that type on Graph and in newly created tables. Existing saved tables keep their own grouping.
 
+## Unified Group containers
+
+Every grouped view — Entity Type columns, Property lanes (Board), Chronological buckets (Timeline, with upper citation arcs), 2D Grid Matrix columns/cells, single-type Tables, and manual Freeform Frames — shares one monochrome **Group** container grammar:
+
+- Each Group displays a bordered frame and header bar with a drag grip (`⋮⋮`), `LABEL · COUNT · OPTIONAL SUMMARY`, a **More** (`⋯`) dropdown menu containing the **View Mode** submenu (**List** | **Grid** | **Table** | **Free**) and Group actions, and a **Tidy** button whenever the Group or its Free items have been moved.
+- **Sub-Group By** nests sub-groups inside any primary Group using the exact same container grammar.
+- **Relation Matrix** (`Row Type × Col Type`) remains the dedicated edge-grid view where nodes form axes and cells represent relationships.
+
+## Unified Display controls
+
+Open **Display** on any view to configure the same orthogonal controls:
+
+- **Group By** — **None** (Freeform + optional manual **Frames** or **Cloud**), **Entity Type**, **Property** (Board or Timeline with optional **Timeline Arcs & Ruler**), **2D Grid** (`Columns × Rows`), or **Relations** (Relation Matrix).
+- **Scope** — show all entity types (with per-type visibility switches) or scope to a single entity type.
+- **Sub-Group By** — partition items inside every primary Group by any property.
+- **Item Style** — **List**, **Grid**, **Table**, or **Free** view-wide, or overridden per Group from any Group header, plus **Sort By** and **Sort Direction**.
+- **Tidy View** — resets all dragged Group offsets and Free-mode node offsets back into clean auto-alignment.
+
+## Dragging Groups and nodes
+
+Two rules apply uniformly across every view:
+
+1. **Every Group is draggable.** Drag any Group by its header or grip (`⋮⋮`) to reposition the Group and all of its member nodes live in 2D. Offsets are stored per view and never overwrite your Freeform arrangement. Press `Escape` mid-drag to cancel, or click **Tidy** to snap back.
+2. **Nodes inside Groups stay tidy by default.** Inside **List**, **Grid**, and **Table** Groups, nodes stay locked to their layout. Free 2D node dragging applies only to ungrouped Freeform nodes or inside a Group explicitly set to **Free** (stored as group-local offsets so moving the Group carries its nodes). Dragging a node into another writable Property, Timeline, Sub-Group, or 2D Grid target highlights the target with a preview badge (such as `Stage → Won`) and updates the property atomically; dropping on an invalid target springs back cleanly.
+
+## Floating connected nodes
+
+Board, Timeline, Table, Matrix, and filtered Graph views stay uncluttered without permanent neighbor rails. When you select a single visible node, any 1-hop connected nodes not currently shown in the view float temporarily beside it — incoming neighbors stacked to the left, outgoing neighbors to the right — with live edges and a dashed frame. Connected nodes already visible stay in place without duplicates. Click a floating satellite to walk in place around its connections, or use **Graph** / **Return** in its header; deselecting dismisses satellites smoothly.
+
+## Group Rail navigation
+
+When a view has two or more Groups, a vertical **Groups** rail appears above the Structural Radar (toggle with `G`):
+
+- Click a Group to frame it at a readable zoom (top-aligning tall Groups) without dimming peers or changing your node selection. Click again to reframe.
+- Click **All Groups** (or press `0`) to fit every Group in view.
+- Double-click a Group (or click **Solo**) to dim non-members; press `Escape` to exit Solo before clearing selection.
+- Use `,` and `.` to step through Groups, or `1`–`9` to jump directly.
+
 ## Motion
 
 - Nodes glide to their new places with their edges attached. You can drag a node or move the canvas before they arrive.

@@ -15,6 +15,8 @@ type Options = {
   zoomOut: () => void
   resetZoom: () => void
   updateCursor: () => void
+  requestDraw?: () => void
+  onCancelDrag?: () => boolean
   onKeyDown?: (event: KeyboardEvent) => void
   onSpaceTap?: () => void
 }
@@ -31,6 +33,7 @@ export function handleCanvasKeyDown(
     zoomOut,
     resetZoom,
     updateCursor,
+    onCancelDrag,
     onKeyDown,
   }: Options,
 ) {
@@ -40,6 +43,11 @@ export function handleCanvasKeyDown(
     event.defaultPrevented ||
     (target !== document.body && !containerRef.current?.contains(target))
   ) {
+    return
+  }
+
+  if (event.key === 'Escape' && onCancelDrag?.()) {
+    event.preventDefault()
     return
   }
 

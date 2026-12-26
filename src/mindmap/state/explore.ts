@@ -1,6 +1,12 @@
 import { create } from 'zustand'
 import type { Camera } from '../../canvas/camera'
-import type { LayoutType } from '../../graph/layouts'
+import type { Point, Rect } from '../../geometry'
+import type {
+  GroupItemStyle,
+  GroupSort,
+  LayoutType,
+  ManualFrame,
+} from '../../graph/layouts'
 import type {
   EntityNodeType,
   EntityTypeConfig,
@@ -147,7 +153,7 @@ export type ViewDisplayState = {
 }
 
 export type GraphColumn = {
-  view?: 'list' | 'table' | 'grid'
+  view?: GroupItemStyle
   /** Undefined inherits the entity default. Null explicitly disables grouping. */
   groupBy?: string | null | undefined
   sort?: { key: string; dir: 'asc' | 'desc' }
@@ -155,11 +161,61 @@ export type GraphColumn = {
 
 export type GraphLayout = LayoutType | 'freeform'
 
+export type GraphGroupingMode =
+  | {
+      kind: 'property'
+      entityType?: EntityNodeType
+      propertyKey: string
+      isTimeline?: boolean
+    }
+  | {
+      kind: '2d-grid'
+      entityType: EntityNodeType
+      colKey: string
+      rowKey: string
+    }
+
 export type GraphViewConfig = {
   kind: 'graph'
   /** Undefined shows columns once a type has a grouping, and is freeform until then. */
   layout?: GraphLayout
   columns?: Partial<Record<EntityNodeType, GraphColumn>>
+  /** Optional Property / 2D Grid grouping directly on a Graph view. */
+  groupingMode?: GraphGroupingMode
+}
+
+export type ViewGroupingState = {
+  /** View-wide default item style inside every Group container. */
+  defaultItemStyle?: GroupItemStyle
+  /** Per-group item style overrides keyed by GroupContainer.id. */
+  groupItemStyles?: Partial<Record<string, GroupItemStyle>>
+  /** Optional secondary sub-grouping property key inside primary groups. */
+  subGroupBy?: string | null
+  /** View-wide sort inside groups. */
+  sort?: GroupSort | null
+  /** Per-group 2D world offsets from dragging Group containers (non-destructive). */
+  groupOffsets?: Partial<Record<string, Point>>
+  /** Per-group, per-node group-local offsets when a group's itemStyle is `'free'`. */
+  freeNodeOffsets?: Partial<Record<string, Partial<Record<string, Point>>>>
+  /** Optional manual Freeform Frames. */
+  frames?: readonly ManualFrame[]
+}
+
+export type GroupSummary = {
+  id: string
+  label: string
+  count: number
+  summary?: string
+  rect: Rect
+  nodeIds: readonly string[]
+  entityType?: EntityNodeType
+  isDirty: boolean
+}
+
+export type WalkAnchor = {
+  nodeId: string
+  position: Point
+  originNodeId: string
 }
 
 /** Where the Graph view shows a map: `'freeform'` is the user's own arrangement. */
@@ -209,6 +265,7 @@ export type SavedView = {
   spec: ViewConfig
   filter: ViewFilterState
   display: ViewDisplayState
+  grouping: ViewGroupingState
 }
 
 export type CreateViewInput = {
@@ -217,6 +274,7 @@ export type CreateViewInput = {
   pinned?: boolean
   filter?: Partial<ViewFilterState>
   display?: Partial<ViewDisplayState>
+  grouping?: Partial<ViewGroupingState>
 }
 
 export type StageCount = { shown: number; total: number }
@@ -265,6 +323,16 @@ export type ExploreState = {
   arrangePreview: ArrangePreviewState | null
   /** How many nodes the current layout leaves in, or null when it's all of them. */
   stageCount: StageCount | null
+  /** Top-level Group containers emitted by the active layout for the Group Rail. */
+  stageGroups: readonly GroupSummary[]
+  /** Whether the Left Vertical Group Rail is expanded (toggled via `G`). */
+  groupRailOpen: boolean
+  /** Currently soloed Group ID (dims non-members to 0.18 opacity). */
+  soloGroupId: string | null
+  /** Currently active / scroll-spied Group ID in the Group Rail. */
+  activeGroupId: string | null
+  /** Active walk-in-place satellite focus anchor, if the user clicked a floating satellite. */
+  walkAnchor: WalkAnchor | null
   /** Null = auto collapse/expand; boolean = explicit user override. */
   nodeTypeBarExpanded: boolean | null
 
@@ -333,6 +401,26 @@ export type ExploreActions = {
   clearActiveMode: () => void
   setArrangePreview: (preview: ArrangePreviewState | null) => void
   setStageCount: (count: StageCount | null) => void
+  setStageGroups: (groups: readonly GroupSummary[]) => void
+  toggleGroupRail: () => void
+  setGroupRailOpen: (open: boolean) => void
+  setSoloGroupId: (groupId: string | null) => void
+  setActiveGroupId: (groupId: string | null) => void
+  setWalkAnchor: (anchor: WalkAnchor | null) => void
+  setDefaultItemStyle: (style: GroupItemStyle) => void
+  setGroupItemStyle: (groupId: string, style: GroupItemStyle) => void
+  setSubGroupBy: (propertyKey: string | null) => void
+  setViewSort: (sort: GroupSort | null) => void
+  setGroupOffset: (groupId: string, offset: Point | null) => void
+  setFreeNodeOffset: (
+    groupId: string,
+    nodeId: string,
+    offset: Point | null,
+  ) => void
+  tidyGroup: (groupId: string) => void
+  tidyView: () => void
+  addManualFrame: (label: string, nodeIds: readonly string[]) => void
+  removeManualFrame: (frameId: string) => void
   revealNodesAcrossFilter: (nodeIds: readonly string[]) => void
   clearRevealOverrides: () => void
   setNodeTypeBarExpanded: (expanded: boolean | null) => void
@@ -410,6 +498,80 @@ export function createDefaultViewDisplay(
   }
 }
 
+export function createDefaultViewGrouping(
+  overrides?: Partial<ViewGroupingState>,
+): ViewGroupingState {
+  return {
+    ...(overrides?.defaultItemStyle
+      ? { defaultItemStyle: overrides.defaultItemStyle }
+      : {}),
+    ...(overrides?.groupItemStyles
+      ? { groupItemStyles: { ...overrides.groupItemStyles } }
+      : {}),
+    ...(overrides?.subGroupBy !== undefined
+      ? { subGroupBy: overrides.subGroupBy }
+      : {}),
+    ...(overrides?.sort !== undefined
+      ? { sort: overrides.sort ? { ...overrides.sort } : null }
+      : {}),
+    ...(overrides?.groupOffsets
+      ? {
+          groupOffsets: Object.fromEntries(
+            Object.entries(overrides.groupOffsets).map(([k, v]) => [
+              k,
+              v ? { ...v } : v,
+            ]),
+          ),
+        }
+      : {}),
+    ...(overrides?.freeNodeOffsets
+      ? {
+          freeNodeOffsets: Object.fromEntries(
+            Object.entries(overrides.freeNodeOffsets).map(([gid, map]) => [
+              gid,
+              map
+                ? Object.fromEntries(
+                    Object.entries(map).map(([nid, pt]) => [
+                      nid,
+                      pt ? { ...pt } : pt,
+                    ]),
+                  )
+                : map,
+            ]),
+          ),
+        }
+      : {}),
+    ...(overrides?.frames
+      ? {
+          frames: overrides.frames.map((frame) => ({
+            ...frame,
+            nodeIds: [...frame.nodeIds],
+          })),
+        }
+      : {}),
+  }
+}
+
+export function hasDirtyGrouping(grouping: ViewGroupingState): boolean {
+  const hasGroupOffset = Boolean(
+    grouping.groupOffsets &&
+      Object.values(grouping.groupOffsets).some(
+        (pt) => pt && (Math.abs(pt.x) > 0.5 || Math.abs(pt.y) > 0.5),
+      ),
+  )
+  if (hasGroupOffset) return true
+  return Boolean(
+    grouping.freeNodeOffsets &&
+      Object.values(grouping.freeNodeOffsets).some(
+        (nodeMap) =>
+          nodeMap &&
+          Object.values(nodeMap).some(
+            (pt) => pt && (Math.abs(pt.x) > 0.5 || Math.abs(pt.y) > 0.5),
+          ),
+      ),
+  )
+}
+
 export function createDefaultSheetConfig(
   entityType: EntityNodeType,
   overrides?: Partial<Omit<SheetExploreMode, 'kind' | 'entityType'>>,
@@ -435,6 +597,7 @@ export function createGraphView(): SavedView {
     spec: { kind: 'graph' },
     filter: createDefaultViewFilter(),
     display: createDefaultViewDisplay(),
+    grouping: createDefaultViewGrouping(),
   }
 }
 
@@ -675,6 +838,7 @@ function buildStarterViewsForPreset(
         },
         filter: createDefaultViewFilter(),
         display: createDefaultViewDisplay(),
+        grouping: createDefaultViewGrouping(),
       })
     }
   } else if (presetId === 'crm-network') {
@@ -691,6 +855,7 @@ function buildStarterViewsForPreset(
           },
           filter: createDefaultViewFilter(),
           display: createDefaultViewDisplay(),
+          grouping: createDefaultViewGrouping(),
         },
         {
           id: 'preset-arr-table',
@@ -705,6 +870,7 @@ function buildStarterViewsForPreset(
           },
           filter: createDefaultViewFilter(),
           display: createDefaultViewDisplay(),
+          grouping: createDefaultViewGrouping({ defaultItemStyle: 'table' }),
         },
       )
     }
@@ -721,6 +887,7 @@ function buildStarterViewsForPreset(
         },
         filter: createDefaultViewFilter(),
         display: createDefaultViewDisplay({ edgeLabelMode: 'off' }),
+        grouping: createDefaultViewGrouping(),
       })
     }
   }
@@ -744,6 +911,11 @@ export function createInitialExploreState(): ExploreState {
     revealOverrideNodeIds: new Set<string>(),
     arrangePreview: null,
     stageCount: null,
+    stageGroups: [],
+    groupRailOpen: true,
+    soloGroupId: null,
+    activeGroupId: null,
+    walkAnchor: null,
     nodeTypeBarExpanded: null,
     unfoldedNodeId: null,
     fullNotesNodeId: null,
@@ -776,12 +948,18 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
         hygieneOpen: false,
         applyViewFilterInInspection: false,
         revealOverrideNodeIds: new Set<string>(),
+        soloGroupId: null,
+        activeGroupId: null,
+        walkAnchor: null,
       }
     }),
 
   createView: (input) => {
     const id = generateViewId(input.spec.kind)
     const spec = cloneViewConfig(input.spec)
+    const defaultStyle: GroupItemStyle | undefined =
+      input.grouping?.defaultItemStyle ??
+      (spec.kind === 'sheet' ? 'table' : undefined)
     const newView: SavedView = {
       id,
       name: input.name.trim() || defaultViewName(spec),
@@ -789,6 +967,10 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
       spec,
       filter: createDefaultViewFilter(input.filter),
       display: createDefaultViewDisplay(input.display),
+      grouping: createDefaultViewGrouping({
+        ...input.grouping,
+        ...(defaultStyle ? { defaultItemStyle: defaultStyle } : {}),
+      }),
     }
     set((state) => ({
       ...syncViewDerivedFields([...state.views, newView], id, null),
@@ -796,6 +978,9 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
       hygieneOpen: false,
       applyViewFilterInInspection: false,
       revealOverrideNodeIds: new Set<string>(),
+      soloGroupId: null,
+      activeGroupId: null,
+      walkAnchor: null,
     }))
     return id
   },
@@ -809,6 +994,22 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
       const next = updateActiveView(state, (view) => ({
         ...view,
         spec: nextSpec,
+        grouping: isNewKind
+          ? createDefaultViewGrouping({
+              defaultItemStyle:
+                nextSpec.kind === 'sheet'
+                  ? 'table'
+                  : view.grouping.defaultItemStyle === 'table' &&
+                      activeView.spec.kind === 'sheet'
+                    ? 'list'
+                    : view.grouping.defaultItemStyle,
+              subGroupBy:
+                nextSpec.kind === 'sheet'
+                  ? nextSpec.config.groupBy
+                  : view.grouping.subGroupBy,
+              sort: view.grouping.sort,
+            })
+          : view.grouping,
       }))
       if (!isNewKind) return next
       // Like opening another view, so nothing covers the new kind.
@@ -818,6 +1019,9 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
         hygieneOpen: false,
         applyViewFilterInInspection: false,
         revealOverrideNodeIds: new Set<string>(),
+        soloGroupId: null,
+        activeGroupId: null,
+        walkAnchor: null,
       }
     }),
 
@@ -844,6 +1048,7 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
       spec: cloneViewConfig(source.spec),
       filter: createDefaultViewFilter(source.filter),
       display: createDefaultViewDisplay(source.display),
+      grouping: createDefaultViewGrouping(source.grouping),
     }
     set((state) => ({
       ...syncViewDerivedFields([...state.views, copy], id, null),
@@ -851,6 +1056,9 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
       hygieneOpen: false,
       applyViewFilterInInspection: false,
       revealOverrideNodeIds: new Set<string>(),
+      soloGroupId: null,
+      activeGroupId: null,
+      walkAnchor: null,
     }))
     return id
   },
@@ -1146,6 +1354,9 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
         spec: cloneViewConfig(nextSpec),
         filter: createDefaultViewFilter(),
         display: createDefaultViewDisplay(),
+        grouping: createDefaultViewGrouping(
+          nextSpec.kind === 'sheet' ? { defaultItemStyle: 'table' } : undefined,
+        ),
       }
       return {
         ...syncViewDerivedFields([...state.views, created], id, null),
@@ -1168,6 +1379,215 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
   setArrangePreview: (arrangePreview) => set({ arrangePreview }),
 
   setStageCount: (stageCount) => set({ stageCount }),
+
+  setStageGroups: (stageGroups) => set({ stageGroups }),
+
+  toggleGroupRail: () =>
+    set((state) => ({ groupRailOpen: !state.groupRailOpen })),
+
+  setGroupRailOpen: (groupRailOpen) => set({ groupRailOpen }),
+
+  setSoloGroupId: (soloGroupId) => set({ soloGroupId }),
+
+  setActiveGroupId: (activeGroupId) => set({ activeGroupId }),
+
+  setWalkAnchor: (walkAnchor) => set({ walkAnchor }),
+
+  setDefaultItemStyle: (style) =>
+    set((state) =>
+      updateActiveView(state, (view) => ({
+        ...view,
+        grouping: {
+          ...view.grouping,
+          defaultItemStyle: style,
+          // Reset per-group overrides when the user picks a view-wide Item Style.
+          groupItemStyles: undefined,
+        },
+      })),
+    ),
+
+  setGroupItemStyle: (groupId, style) =>
+    set((state) =>
+      updateActiveView(state, (view) => {
+        const nextSpec =
+          view.spec.kind === 'graph' && groupId.startsWith('type:entity:')
+            ? updateGraphColumn(
+                view.spec,
+                groupId.slice('type:'.length) as EntityNodeType,
+                { view: style },
+              )
+            : view.spec
+        return {
+          ...view,
+          spec: nextSpec,
+          grouping: {
+            ...view.grouping,
+            groupItemStyles: {
+              ...view.grouping.groupItemStyles,
+              [groupId]: style,
+            },
+          },
+        }
+      }),
+    ),
+
+  setSubGroupBy: (propertyKey) =>
+    set((state) =>
+      updateActiveView(state, (view) => {
+        const nextSpec =
+          view.spec.kind === 'sheet'
+            ? {
+                ...view.spec,
+                config: { ...view.spec.config, groupBy: propertyKey },
+              }
+            : view.spec
+        return {
+          ...view,
+          spec: nextSpec,
+          grouping: {
+            ...view.grouping,
+            subGroupBy: propertyKey,
+          },
+        }
+      }),
+    ),
+
+  setViewSort: (sort) =>
+    set((state) =>
+      updateActiveView(state, (view) => {
+        const nextSpec =
+          view.spec.kind === 'sheet'
+            ? {
+                ...view.spec,
+                config: {
+                  ...view.spec.config,
+                  sortKey: sort?.key ?? null,
+                  sortDir: sort?.dir ?? 'asc',
+                },
+              }
+            : view.spec
+        return {
+          ...view,
+          spec: nextSpec,
+          grouping: {
+            ...view.grouping,
+            sort,
+          },
+        }
+      }),
+    ),
+
+  setGroupOffset: (groupId, offset) =>
+    set((state) =>
+      updateActiveView(state, (view) => {
+        const nextOffsets = { ...view.grouping.groupOffsets }
+        if (!offset || (Math.abs(offset.x) < 0.5 && Math.abs(offset.y) < 0.5)) {
+          delete nextOffsets[groupId]
+        } else {
+          nextOffsets[groupId] = { x: offset.x, y: offset.y }
+        }
+        return {
+          ...view,
+          grouping: {
+            ...view.grouping,
+            groupOffsets:
+              Object.keys(nextOffsets).length > 0 ? nextOffsets : undefined,
+          },
+        }
+      }),
+    ),
+
+  setFreeNodeOffset: (groupId, nodeId, offset) =>
+    set((state) =>
+      updateActiveView(state, (view) => {
+        const nextAll = { ...view.grouping.freeNodeOffsets }
+        const nextGroup = { ...nextAll[groupId] }
+        if (!offset || (Math.abs(offset.x) < 0.5 && Math.abs(offset.y) < 0.5)) {
+          delete nextGroup[nodeId]
+        } else {
+          nextGroup[nodeId] = { x: offset.x, y: offset.y }
+        }
+        if (Object.keys(nextGroup).length > 0) {
+          nextAll[groupId] = nextGroup
+        } else {
+          delete nextAll[groupId]
+        }
+        return {
+          ...view,
+          grouping: {
+            ...view.grouping,
+            freeNodeOffsets:
+              Object.keys(nextAll).length > 0 ? nextAll : undefined,
+          },
+        }
+      }),
+    ),
+
+  tidyGroup: (groupId) =>
+    set((state) =>
+      updateActiveView(state, (view) => {
+        const nextOffsets = { ...view.grouping.groupOffsets }
+        delete nextOffsets[groupId]
+        const nextFree = { ...view.grouping.freeNodeOffsets }
+        delete nextFree[groupId]
+        return {
+          ...view,
+          grouping: {
+            ...view.grouping,
+            groupOffsets:
+              Object.keys(nextOffsets).length > 0 ? nextOffsets : undefined,
+            freeNodeOffsets:
+              Object.keys(nextFree).length > 0 ? nextFree : undefined,
+          },
+        }
+      }),
+    ),
+
+  tidyView: () =>
+    set((state) =>
+      updateActiveView(state, (view) => ({
+        ...view,
+        grouping: {
+          ...view.grouping,
+          groupOffsets: undefined,
+          freeNodeOffsets: undefined,
+        },
+      })),
+    ),
+
+  addManualFrame: (label, nodeIds) =>
+    set((state) =>
+      updateActiveView(state, (view) => {
+        const existing = view.grouping.frames ?? []
+        const id = `frame-${Date.now().toString(36)}-${existing.length + 1}`
+        const trimmed = label.trim() || `Frame ${existing.length + 1}`
+        return {
+          ...view,
+          grouping: {
+            ...view.grouping,
+            frames: [
+              ...existing,
+              { id, label: trimmed, nodeIds: [...new Set(nodeIds)], itemStyle: 'free' },
+            ],
+          },
+        }
+      }),
+    ),
+
+  removeManualFrame: (frameId) =>
+    set((state) =>
+      updateActiveView(state, (view) => {
+        const existing = view.grouping.frames ?? []
+        const next = existing.filter((frame) => frame.id !== frameId)
+        return {
+          ...view,
+          grouping: {
+            ...view.grouping,
+            frames: next.length > 0 ? next : undefined,
+          },
+        }
+      }),
+    ),
 
   revealNodesAcrossFilter: (nodeIds) =>
     set((state) => {

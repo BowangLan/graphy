@@ -56,6 +56,11 @@ export type NodeViewProps = {
   onPortPointerDown: PortPointerHandler
   /** Renders as a Telescope Pull proxy card with dashed frame and Jump / Dismiss actions. */
   isProxy?: boolean
+  /** Floating connected satellite node projected beside a single selected node. */
+  satelliteRole?: 'incoming' | 'outgoing' | 'walked'
+  satelliteVerb?: string
+  onOpenInGraph?: (nodeId: string) => void
+  onReturnFromWalk?: () => void
   onDismissProxy?: (realId: string) => void
   onJumpToNode?: (nodeId: string) => void
   onNeighborClick?: (neighborId: string) => void
@@ -77,6 +82,10 @@ export const NodeView = memo(function NodeView({
   onAddChild,
   onPortPointerDown,
   isProxy,
+  satelliteRole,
+  satelliteVerb,
+  onOpenInGraph,
+  onReturnFromWalk,
   onDismissProxy,
   onJumpToNode,
   onNeighborClick,
@@ -181,6 +190,22 @@ export const NodeView = memo(function NodeView({
     run(ops.selectNodes([id]))
   }, [onJumpToNode, run, id])
 
+  const handleOpenGraph = useCallback(() => {
+    onOpenInGraph?.(id)
+  }, [onOpenInGraph, id])
+
+  const isSatellite = satelliteRole !== undefined
+  const satelliteBadge =
+    satelliteRole === 'walked'
+      ? 'Connected'
+      : satelliteRole === 'incoming'
+        ? satelliteVerb
+          ? `← ${satelliteVerb}`
+          : '← Incoming'
+        : satelliteVerb
+          ? `${satelliteVerb} →`
+          : 'Outgoing →'
+
   const handleDismiss = useCallback(() => {
     if (onDismissProxy) {
       onDismissProxy(id)
@@ -238,7 +263,7 @@ export const NodeView = memo(function NodeView({
         data-node-frame=""
         className={cn(
           'pointer-events-auto relative border bg-surface transition-colors',
-          isProxy
+          isProxy || isSatellite
             ? 'border-dashed border-border-strong'
             : 'border-border-strong group-hover:border-muted',
           (isSelected || isDropTarget) &&
@@ -247,7 +272,9 @@ export const NodeView = memo(function NodeView({
         )}
         style={{
           borderColor:
-            !isProxy && appearance.colorMode === 'all' ? color : undefined,
+            !isProxy && !isSatellite && appearance.colorMode === 'all'
+              ? color
+              : undefined,
         }}
       >
         {appearance.colorMode === 'left' && (
@@ -255,6 +282,39 @@ export const NodeView = memo(function NodeView({
             className="absolute -inset-y-px -left-px w-1"
             style={{ background: color }}
           />
+        )}
+
+        {isSatellite && !isProxy && (
+          <div
+            data-canvas-interactive=""
+            className="flex items-center justify-between gap-2 border-b border-dashed border-border px-2 py-0.5 text-xs text-muted"
+          >
+            <span className="truncate font-medium tracking-wider uppercase">
+              {satelliteBadge}
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              {satelliteRole === 'walked' && onReturnFromWalk && (
+                <button
+                  type="button"
+                  aria-label="Return"
+                  onClick={onReturnFromWalk}
+                  className="px-1.5 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  Return
+                </button>
+              )}
+              {onOpenInGraph && (
+                <button
+                  type="button"
+                  aria-label="Open in Graph"
+                  onClick={handleOpenGraph}
+                  className="px-1.5 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  Graph
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {isProxy && (

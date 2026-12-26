@@ -150,7 +150,7 @@ describe('spatial layouts', () => {
     expectNoNodeOverlaps(sys, positions)
   })
 
-  test('computeAxisLayout orders timeline lanes chronologically with rails and zero overlaps', () => {
+  test('computeAxisLayout orders timeline lanes chronologically without permanent rails and zero overlaps', () => {
     const kg = createKnowledgeGraphDocument()
     const { positions, geometry } = computeAxisLayout(
       kg,
@@ -168,8 +168,10 @@ describe('spatial layouts', () => {
       '2023',
       '2024',
     ])
-    expect(geometry.leftRailRect).toBeDefined()
-    expect(geometry.rightRailRect).toBeDefined()
+    const paperIds = new Set(
+      kg.nodes.filter((n) => n.type === 'entity:paper').map((n) => n.id),
+    )
+    expect(new Set(positions.keys())).toEqual(paperIds)
     expectNoNodeOverlaps(kg, positions)
   })
 

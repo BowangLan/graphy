@@ -129,3 +129,83 @@ test('a press that never became a drag neither ends nor cancels one', () => {
     expect(calls.onItemDragCancel).not.toHaveBeenCalled()
   }
 })
+
+test('world-handle drag intercepts before marquee, reports delta, and cancels on pointercancel', () => {
+  class BackgroundElement {
+    closest() {
+      return null
+    }
+  }
+  const target = new BackgroundElement()
+  const canvas = {
+    contains: () => true,
+    setPointerCapture() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+  }
+  const gestureRef = { current: createGesture() }
+  const onWorldDragStart = vi.fn()
+  const onWorldDragMove = vi.fn()
+  const onWorldDragEnd = vi.fn()
+  const onWorldDragCancel = vi.fn()
+  const onMarqueeStart = vi.fn()
+  const onScreenClick = vi.fn(() => true)
+
+  const handlers = createPointerHandlers({
+    onItemMove: vi.fn(),
+    onMarqueeStart,
+    onScreenClick,
+    getWorldDragHandleAt: () => 'group-1',
+    onWorldDragStart,
+    onWorldDragMove,
+    onWorldDragEnd,
+    onWorldDragCancel,
+    cameraRef: { current: { x: 0, y: 0, zoom: 1 } },
+    gestureRef,
+    items: [],
+    getPosition: ({ x, y }) => ({ x, y }),
+    setCamera() {},
+    requestDraw() {},
+    updateCursor() {},
+  })
+  const ev = (x: number, y = 0) =>
+    ({
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: x,
+      clientY: y,
+      target,
+      currentTarget: canvas,
+      preventDefault() {},
+    }) as unknown as PointerEvent<HTMLCanvasElement>
+
+  // Dragging moves handle and never starts marquee.
+  handlers.onPointerDown(ev(10, 20))
+  handlers.onPointerMove(ev(60, 45))
+  expect(onMarqueeStart).not.toHaveBeenCalled()
+  expect(onWorldDragStart).toHaveBeenCalledWith('group-1', { x: 10, y: 20 })
+  expect(onWorldDragMove).toHaveBeenCalledWith(
+    'group-1',
+    { x: 50, y: 25 },
+    { x: 60, y: 45 },
+  )
+  handlers.onPointerUp(ev(70, 50))
+  expect(onWorldDragEnd).toHaveBeenCalledWith(
+    'group-1',
+    { x: 60, y: 30 },
+    { x: 70, y: 50 },
+  )
+
+  // Clicking without dragging falls through to onScreenClick.
+  handlers.onPointerDown(ev(10, 20))
+  handlers.onPointerUp(ev(10, 20))
+  expect(onScreenClick).toHaveBeenCalledOnce()
+
+  // pointercancel invokes onWorldDragCancel and never onWorldDragEnd.
+  onWorldDragEnd.mockClear()
+  handlers.onPointerDown(ev(0, 0))
+  handlers.onPointerMove(ev(40, 0))
+  handlers.onPointerCancel(ev(40, 0))
+  expect(onWorldDragCancel).toHaveBeenCalledExactlyOnceWith('group-1')
+  expect(onWorldDragEnd).not.toHaveBeenCalled()
+})

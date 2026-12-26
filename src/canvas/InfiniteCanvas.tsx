@@ -9,6 +9,7 @@ import {
 } from 'react'
 import type { Point, Size } from '../geometry'
 import {
+  fitReadable,
   fitTo,
   panToReveal,
   screenToWorld,
@@ -204,6 +205,20 @@ export function InfiniteCanvas<Item extends CanvasItem>({
     requestDraw,
   })
   useCanvasWheel({ canvasRef, cameraRef, setCamera, scroll })
+  const cancelActiveDrag = useCallback((): boolean => {
+    const gesture = gestureRef.current
+    const drag = gesture.drag
+    if (!drag || !drag.moved) return false
+    if (drag.mode !== 'item' && drag.mode !== 'handle') return false
+    gesture.drag = null
+    gesture.pointers.clear()
+    updateCursor()
+    requestDraw()
+    if (drag.mode === 'item') pointerEvents.onItemDragCancel?.(drag.id)
+    else pointerEvents.onWorldDragCancel?.(drag.id)
+    return true
+  }, [pointerEvents, requestDraw, updateCursor])
+
   useCanvasKeyboard({
     containerRef,
     cameraRef,
@@ -213,6 +228,8 @@ export function InfiniteCanvas<Item extends CanvasItem>({
     zoomOut,
     resetZoom,
     updateCursor,
+    requestDraw,
+    onCancelDrag: cancelActiveDrag,
     onKeyDown,
     onSpaceTap,
   })
@@ -288,6 +305,16 @@ export function InfiniteCanvas<Item extends CanvasItem>({
           height: canvas.clientHeight,
         })
         if (instant) setCamera(camera)
+        else glideTo(camera)
+      },
+      fitReadable: (rect, options = {}) => {
+        const canvas = canvasRef.current!
+        const camera = fitReadable(
+          rect,
+          { width: canvas.clientWidth, height: canvas.clientHeight },
+          options,
+        )
+        if (options.instant) setCamera(camera)
         else glideTo(camera)
       },
       requestDraw,

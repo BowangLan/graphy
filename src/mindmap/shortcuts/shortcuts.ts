@@ -36,6 +36,10 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { action: 'Compare Selection or Toggle Radar', keys: ['M'] },
       { action: 'Unroll or Fold Path Ribbon', keys: ['U'] },
       { action: 'Step Hops or Cycle Paths', keys: ['[', ']'] },
+      { action: 'Toggle Group Rail', keys: ['G'] },
+      { action: 'Previous or Next Group', keys: [',', '.'] },
+      { action: 'Jump to Group 1–9', keys: ['1', '…', '9'] },
+      { action: 'Fit All Groups', keys: ['0'] },
     ],
   },
   {

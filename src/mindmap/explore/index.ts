@@ -18,6 +18,13 @@ export {
   ConnectPairPopover,
   type ConnectPairPopoverProps,
 } from './ConnectPairPopover'
+export { findScrollSpyGroupId, getGroupFocusInsets } from './group-rail'
+export {
+  GroupMenu,
+  type GroupMenuAnchor,
+  type GroupMenuProps,
+} from './GroupMenu'
+export { GroupRail, type GroupRailProps } from './GroupRail'
 export {
   HopsExpandPopover,
   type HopsExpandPopoverProps,

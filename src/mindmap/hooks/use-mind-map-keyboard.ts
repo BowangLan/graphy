@@ -4,7 +4,11 @@ import * as ops from '../../graph/operations'
 import { findAllSimplePaths } from '../../graph/queries'
 import { getSelectedNodeIds } from '../../graph/state'
 import { getEntityTypeLabel } from '../explore/explore-helpers'
-import { GRAPH_VIEW_ID, useExploreStore } from '../state/explore'
+import {
+  GRAPH_VIEW_ID,
+  useExploreStore,
+  type GroupSummary,
+} from '../state/explore'
 import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
 
@@ -32,6 +36,8 @@ type Options = {
     direction: 'in' | 'out' | 'both',
   ) => void
   onCancelArrangePreview?: () => void
+  onFocusGroup?: (group: GroupSummary) => void
+  onFitAllGroups?: () => void
 }
 
 /** The mind map's keys. Those it doesn't handle are left to the canvas. */
@@ -46,6 +52,8 @@ export function useMindMapKeyboard({
   onUnrollRibbon,
   onExpandHops,
   onCancelArrangePreview,
+  onFocusGroup,
+  onFitAllGroups,
 }: Options) {
   const store = useMindMapStore()
 
@@ -118,6 +126,16 @@ export function useMindMapKeyboard({
       }
       if (explore.workingSetIds.size > 0) {
         explore.clearWorkingSet()
+        event.preventDefault()
+        return
+      }
+      if (explore.soloGroupId !== null) {
+        explore.setSoloGroupId(null)
+        event.preventDefault()
+        return
+      }
+      if (explore.walkAnchor !== null) {
+        explore.setWalkAnchor(null)
         event.preventDefault()
         return
       }
@@ -213,6 +231,62 @@ export function useMindMapKeyboard({
     if (event.altKey) return
 
     // Global / Canvas-first single-key shortcuts (work with or without selection)
+    if (lower === 'g' && !event.repeat && !event.shiftKey) {
+      if (explore.stageGroups.length >= 2) {
+        explore.toggleGroupRail()
+        event.preventDefault()
+      }
+      return
+    }
+
+    if (
+      (event.key === ',' || event.key === '.') &&
+      !event.repeat &&
+      explore.stageGroups.length >= 2 &&
+      onFocusGroup
+    ) {
+      const groups = explore.stageGroups
+      const curIdx = explore.activeGroupId
+        ? groups.findIndex((g) => g.id === explore.activeGroupId)
+        : -1
+      const delta = event.key === ',' ? -1 : 1
+      const nextIdx =
+        curIdx === -1
+          ? delta > 0
+            ? 0
+            : groups.length - 1
+          : (curIdx + delta + groups.length) % groups.length
+      const target = groups[nextIdx]
+      if (target) {
+        explore.setActiveGroupId(target.id)
+        onFocusGroup(target)
+      }
+      event.preventDefault()
+      return
+    }
+
+    if (
+      /^[0-9]$/.test(event.key) &&
+      !event.repeat &&
+      !event.shiftKey &&
+      explore.stageGroups.length >= 2
+    ) {
+      if (event.key === '0') {
+        explore.setActiveGroupId(null)
+        onFitAllGroups?.()
+        event.preventDefault()
+        return
+      }
+      const idx = Number(event.key) - 1
+      const target = explore.stageGroups[idx]
+      if (target && onFocusGroup) {
+        explore.setActiveGroupId(target.id)
+        onFocusGroup(target)
+        event.preventDefault()
+      }
+      return
+    }
+
     if (lower === 'e' && !event.repeat) {
       explore.cycleCurtainMode()
       event.preventDefault()

@@ -70,6 +70,61 @@ export function fitTo(rect: Rect, viewport: Size): Camera {
   }
 }
 
+export type FitInsets = {
+  top?: number
+  right?: number
+  bottom?: number
+  left?: number
+}
+
+export type FitReadableOptions = {
+  insets?: FitInsets
+  minZoom?: number
+  maxZoom?: number
+  instant?: boolean
+}
+
+/**
+ * Frames a world rect inside the safe viewport area (`insets`) while clamping
+ * zoom to a readable range (`[minZoom, maxZoom]`, defaulting to `[0.6, 1]`).
+ * Tall groups are top-aligned so their header and opening items land in view.
+ */
+export function fitReadable(
+  rect: Rect,
+  viewport: Size,
+  options: Omit<FitReadableOptions, 'instant'> = {},
+): Camera {
+  const minZoom = options.minZoom ?? 0.6
+  const maxZoom = options.maxZoom ?? 1
+  const top = options.insets?.top ?? FIT_MARGIN
+  const right = options.insets?.right ?? FIT_MARGIN
+  const bottom = options.insets?.bottom ?? FIT_MARGIN
+  const left = options.insets?.left ?? FIT_MARGIN
+
+  const availW = Math.max(1, viewport.width - left - right)
+  const availH = Math.max(1, viewport.height - top - bottom)
+  const rectW = Math.max(1, rect.width)
+  const rectH = Math.max(1, rect.height)
+
+  const fitZoom = Math.min(availW / rectW, availH / rectH)
+  const clamped = Math.max(minZoom, Math.min(maxZoom, fitZoom))
+  const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, clamped))
+
+  const scaledW = rectW * zoom
+  const scaledH = rectH * zoom
+
+  const x =
+    scaledW <= availW
+      ? left + (availW - scaledW) / 2 - rect.x * zoom
+      : left - rect.x * zoom
+  const y =
+    scaledH <= availH
+      ? top + (availH - scaledH) / 2 - rect.y * zoom
+      : top - rect.y * zoom
+
+  return { x, y, zoom }
+}
+
 /** How far to pan along one axis so a span fits inside the view. */
 function revealOffset(start: number, length: number, viewport: number) {
   const end = start + length

@@ -19,6 +19,8 @@ import { EntityTypesSheet } from './entity-types/EntityTypesSheet'
 import {
   ActiveModeStrip,
   CommandQueryDialog,
+  getGroupFocusInsets,
+  GroupRail,
   SelectionDock,
   SummonStrip,
 } from './explore'
@@ -35,6 +37,7 @@ import {
   GRAPH_VIEW_ID,
   getActiveView,
   useExploreStore,
+  type GroupSummary,
 } from './state/explore'
 import { useSettings } from './state/settings'
 import { useEntityTypes, useMindMapStore } from './state/store'
@@ -69,6 +72,7 @@ export function MindMapWorkspace({
   const entityTypes = useEntityTypes()
   const placementRef = useRef<Placement | null>(null)
   const radarRepaintRef = useRef<(() => void) | null>(null)
+  const railSyncRef = useRef<(() => void) | null>(null)
   const {
     loadDocument,
     showAll,
@@ -104,9 +108,35 @@ export function MindMapWorkspace({
     radarRepaintRef.current = fn
   }, [])
 
-  const repaintRadar = useCallback(() => {
-    radarRepaintRef.current?.()
+  const registerRailSync = useCallback((fn: () => void) => {
+    railSyncRef.current = fn
   }, [])
+
+  const repaintOverlays = useCallback(() => {
+    radarRepaintRef.current?.()
+    railSyncRef.current?.()
+  }, [])
+
+  const handleFocusGroup = useCallback(
+    (group: GroupSummary) => {
+      const railOpen = useExploreStore.getState().groupRailOpen
+      canvasRef.current?.fitReadable(group.rect, {
+        insets: getGroupFocusInsets(railOpen),
+        minZoom: 0.6,
+        maxZoom: 1,
+      })
+    },
+    [canvasRef],
+  )
+
+  const handleFitAllGroups = useCallback(() => {
+    const groups = useExploreStore.getState().stageGroups
+    if (groups.length > 0) {
+      canvasRef.current?.fit(boundsOf(groups.map((g) => g.rect)))
+    } else {
+      showAll()
+    }
+  }, [canvasRef, showAll])
 
   const revealNode = useCallback(
     (nodeId: string) => {
@@ -287,7 +317,7 @@ export function MindMapWorkspace({
         canvasRef={canvasRef}
         heightOf={heightOf}
         placementRef={placementRef}
-        onPlacementChange={repaintRadar}
+        onPlacementChange={repaintOverlays}
         activeType={activeType}
         onOpenHelp={openHelp}
         onOpenSettings={openSettings}
@@ -302,7 +332,9 @@ export function MindMapWorkspace({
         onApplyArrangePreview={applyArrangePreview}
         onCancelArrangePreview={cancelArrangePreview}
         onExpandHops={handleExpandHops}
-        onCameraChange={repaintRadar}
+        onCameraChange={repaintOverlays}
+        onFocusGroup={handleFocusGroup}
+        onFitAllGroups={handleFitAllGroups}
       />
 
       <div className="pointer-events-none fixed top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-1.5">
@@ -343,12 +375,21 @@ export function MindMapWorkspace({
       <SummonStrip onCommitted={revealNode} />
       <CommandQueryDialog onRevealNode={revealNode} />
       <FullNotesDialog onJumpToNode={revealNode} />
-      <SpatialRadar
-        canvasRef={canvasRef}
-        heightOf={heightOf}
-        placementRef={placementRef}
-        onRegisterRepaint={registerRadarRepaint}
-      />
+      <div className="fixed bottom-4 left-4 z-10 flex flex-col items-start gap-2">
+        <GroupRail
+          canvasRef={canvasRef}
+          onFocusGroup={handleFocusGroup}
+          onFitAllGroups={handleFitAllGroups}
+          onRegisterSync={registerRailSync}
+        />
+        <SpatialRadar
+          embedded
+          canvasRef={canvasRef}
+          heightOf={heightOf}
+          placementRef={placementRef}
+          onRegisterRepaint={registerRadarRepaint}
+        />
+      </div>
       <EntityTypesSheet open={isTypesOpen} onOpenChange={setIsTypesOpen} />
       <ShortcutsDialog open={isHelpOpen} onOpenChange={setIsHelpOpen} />
       <SettingsSheet open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />

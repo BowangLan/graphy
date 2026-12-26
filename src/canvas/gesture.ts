@@ -9,6 +9,8 @@ export type Drag = {
   | { mode: 'pan' }
   /** `grab` is the pointer's world offset from the item's origin. */
   | { mode: 'item'; id: string; grab: Point }
+  /** World-space container drag handle (e.g. a Group header). */
+  | { mode: 'handle'; id: string; origin: Point }
   /** `origin` is in world coordinates, so it holds still while scrolling. */
   | { mode: 'marquee'; origin: Point }
 )

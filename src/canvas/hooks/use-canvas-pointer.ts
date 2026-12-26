@@ -63,6 +63,20 @@ export type CanvasPointerExtensions = {
    * Return `true` if handled.
    */
   onScreenClick?: (screen: Point, world: Point, additive: boolean) => boolean
+  /**
+   * Optional hit-test for world-space draggable handles (such as Group headers)
+   * checked on background pointerdown before starting a marquee. Return a
+   * handle ID to arm a container drag, or null to fall through to marquee.
+   */
+  getWorldDragHandleAt?: (worldPoint: Point, screenPoint: Point) => string | null
+  /** Fired once when a world-handle drag crosses DRAG_THRESHOLD. */
+  onWorldDragStart?: (handleId: string, worldPoint: Point) => void
+  /** Fired on pointer move during a world-handle drag with total world delta. */
+  onWorldDragMove?: (handleId: string, delta: Point, worldPoint: Point) => void
+  /** Fired on drop of a world-handle drag. */
+  onWorldDragEnd?: (handleId: string, delta: Point, worldPoint: Point) => void
+  /** Fired when a world-handle drag is interrupted (pointercancel, Escape, capture loss). */
+  onWorldDragCancel?: (handleId: string) => void
   /** Right-click on an item or canvas background. Editable inputs keep native menus. */
   onContextMenu?: (details: {
     itemId: string | null
@@ -101,6 +115,11 @@ export function useCanvasPointer({
   onItemDragStart,
   onItemDragEnd,
   onItemDragCancel,
+  getWorldDragHandleAt,
+  onWorldDragStart,
+  onWorldDragMove,
+  onWorldDragEnd,
+  onWorldDragCancel,
   onHover,
   onScreenPointerMove,
   onItemPress,
@@ -116,8 +135,10 @@ export function useCanvasPointer({
     typeof navigator !== 'undefined' &&
     /Mac|iPhone|iPad/.test(navigator.userAgent)
 
-  const cancelItemDrag = (drag: Drag | null) => {
-    if (drag?.mode === 'item' && drag.moved) onItemDragCancel?.(drag.id)
+  const cancelActiveDrag = (drag: Drag | null) => {
+    if (!drag?.moved) return
+    if (drag.mode === 'item') onItemDragCancel?.(drag.id)
+    else if (drag.mode === 'handle') onWorldDragCancel?.(drag.id)
   }
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -147,7 +168,7 @@ export function useCanvasPointer({
     if (forcePan || !isFirst) {
       const interruptedDrag = gesture.drag
       gesture.drag = { mode: 'pan', start: point, moved: !isFirst }
-      cancelItemDrag(interruptedDrag)
+      cancelActiveDrag(interruptedDrag)
       requestDraw() // Clears the marquee if a second finger ended it.
     } else if (item) {
       const position = getPosition(item)
@@ -160,11 +181,22 @@ export function useCanvasPointer({
       }
       onItemPress?.(item.id, isAdditive(event))
     } else {
-      gesture.drag = {
-        mode: 'marquee',
-        origin: world,
-        start: point,
-        moved: false,
+      const handleId = getWorldDragHandleAt?.(world, point) ?? null
+      if (handleId !== null) {
+        gesture.drag = {
+          mode: 'handle',
+          id: handleId,
+          origin: world,
+          start: point,
+          moved: false,
+        }
+      } else {
+        gesture.drag = {
+          mode: 'marquee',
+          origin: world,
+          start: point,
+          moved: false,
+        }
       }
     }
     updateCursor()
@@ -198,12 +230,20 @@ export function useCanvasPointer({
       drag.moved = true
       updateCursor()
       if (drag.mode === 'item') onItemDragStart?.(drag.id)
+      else if (drag.mode === 'handle') onWorldDragStart?.(drag.id, drag.origin)
       else if (drag.mode === 'marquee') onMarqueeStart?.(isAdditive(event))
     }
 
     if (drag.mode === 'item') {
       const world = screenToWorld(camera, point)
       onItemMove(drag.id, world.x - drag.grab.x, world.y - drag.grab.y)
+    } else if (drag.mode === 'handle') {
+      const world = screenToWorld(camera, point)
+      onWorldDragMove?.(
+        drag.id,
+        { x: world.x - drag.origin.x, y: world.y - drag.origin.y },
+        world,
+      )
     } else if (drag.mode === 'marquee') {
       onMarqueeChange?.(rectBetween(drag.origin, screenToWorld(camera, point)))
       requestDraw()
@@ -238,17 +278,29 @@ export function useCanvasPointer({
         gesture.drag = null
         updateCursor()
         onItemDragEnd?.(drag.id, worldPoint, screenPoint)
+      } else if (drag.mode === 'handle') {
+        const screenPoint = toCanvasPoint(event.currentTarget, event)
+        const worldPoint = screenToWorld(cameraRef.current, screenPoint)
+        const delta = {
+          x: worldPoint.x - drag.origin.x,
+          y: worldPoint.y - drag.origin.y,
+        }
+        gesture.drag = null
+        updateCursor()
+        onWorldDragEnd?.(drag.id, delta, worldPoint)
       }
       return
     }
     if (drag.mode === 'item') {
       onItemClick?.(drag.id, isAdditive(event))
-    } else if (drag.mode === 'marquee') {
+    } else if (drag.mode === 'handle' || drag.mode === 'marquee') {
       const screenPoint = toCanvasPoint(event.currentTarget, event)
       const worldPoint = screenToWorld(cameraRef.current, screenPoint)
       const additive = isAdditive(event)
       if (!onScreenClick?.(screenPoint, worldPoint, additive)) {
-        onBackgroundClick?.(drag.origin, additive)
+        if (drag.mode === 'marquee') {
+          onBackgroundClick?.(drag.origin, additive)
+        }
       }
     }
   }
@@ -267,7 +319,7 @@ export function useCanvasPointer({
       : null
     updateCursor()
     requestDraw()
-    cancelItemDrag(interruptedDrag)
+    cancelActiveDrag(interruptedDrag)
   }
 
   const handleDoubleClick = (event: MouseEvent<HTMLCanvasElement>) => {
@@ -294,7 +346,7 @@ export function useCanvasPointer({
       gesture.pointers.clear()
       updateCursor()
       requestDraw()
-      cancelItemDrag(interruptedDrag)
+      cancelActiveDrag(interruptedDrag)
       return
     }
 

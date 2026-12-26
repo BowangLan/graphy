@@ -1,8 +1,27 @@
 import type { Point, Rect } from '../../geometry'
 import { contains } from '../../graph/geometry'
+import type { GroupItemStyle } from '../../graph/layouts/groups'
 import type { EntityNodeType } from '../../graph/model'
 
 export type WorldHitTarget =
+  | { kind: 'group-drag'; groupId: string; rect: Rect }
+  | { kind: 'group-menu'; groupId: string; rect: Rect }
+  | {
+      kind: 'group-style'
+      groupId: string
+      style: GroupItemStyle
+      rect: Rect
+    }
+  | { kind: 'group-tidy'; groupId: string; rect: Rect }
+  | {
+      kind: 'group-sort'
+      groupId: string
+      entityType?: EntityNodeType
+      key: string
+      isRollup?: boolean
+      rollupId?: string
+      rect: Rect
+    }
   | { kind: 'edit-entity-type'; entityType: EntityNodeType; rect: Rect }
   | { kind: 'sheet-toggle'; entityType: EntityNodeType; rect: Rect }
   | {

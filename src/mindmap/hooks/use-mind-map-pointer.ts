@@ -36,6 +36,8 @@ type Options = {
   onDoubleClickEmpty?: (point: Point) => boolean
   /** Optional jump handler when clicking a Telescope Pull proxy card. */
   onJumpToNode?: (nodeId: string) => void
+  /** Optional walk-in-place handler when clicking a floating connected satellite node. */
+  onWalkSatellite?: (nodeId: string) => boolean
 }
 
 /** Turns canvas clicks and drags into graph operations. */
@@ -54,6 +56,7 @@ export function useMindMapPointer({
   onHoverChange,
   onDoubleClickEmpty,
   onJumpToNode,
+  onWalkSatellite,
 }: Options): Required<CanvasPointerEvents> {
   const store = useMindMapStore()
   /** Nodes that stay selected while dragging a selection box. */
@@ -112,6 +115,10 @@ export function useMindMapPointer({
     onItemPress: (id, additive) => {
       didPressClearRef.current = false
       if (isProxyNodeId(id)) return
+      if (!additive && onWalkSatellite?.(id)) {
+        didPressClearRef.current = true
+        return
+      }
       if (additive) {
         run(ops.toggleNode(id))
       } else if (!getSelectedIds().includes(id)) {

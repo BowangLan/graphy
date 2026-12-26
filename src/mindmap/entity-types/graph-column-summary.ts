@@ -7,7 +7,7 @@ export function graphColumnSummary(
 ) {
   const group =
     column?.groupBy === undefined ? entity.defaultGroupBy : column.groupBy
-  const view = { list: 'List', table: 'Table', grid: 'Grid' }[
+  const view = { list: 'List', grid: 'Grid', table: 'Table', free: 'Free' }[
     column?.view ?? 'list'
   ]
   return group ? `${view} · ${group}` : view

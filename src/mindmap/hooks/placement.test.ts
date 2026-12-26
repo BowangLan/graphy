@@ -436,15 +436,17 @@ describe('filters apply before layouts', () => {
     expect([...placed().keys()].some((id) => typeOf.get(id) === DEAL)).toBe(false)
   })
 
-  test('hiding a type drops its cards from Board rails, with no gap left', () => {
+  test('hiding a type drops its cards from Board floating satellites and scoped document', () => {
     const { scene, placed, store, controller } = mount()
     act(() => void createView(board))
     const nodes = store.getState().graph.document.nodes
+    const deals = nodes.filter(({ type }) => type === DEAL)
     const products = nodes.filter(({ type }) => type === PRODUCT)
-    expect(products.some(({ id }) => placed().has(id))).toBe(true)
-    act(() => explore().toggleHiddenType(PRODUCT))
+    // Permanent neighbor rails are removed: only Deals are placed until one is selected.
+    expect(placed().size).toBe(deals.length)
     expect(products.some(({ id }) => placed().has(id))).toBe(false)
 
+    act(() => explore().toggleHiddenType(PRODUCT))
     // The same as if the map never had them.
     const shown = placed()
     const lanes = scene().axisGeometry
@@ -457,8 +459,25 @@ describe('filters apply before layouts', () => {
     expect(scene().axisGeometry).toEqual(lanes)
   })
 
-  test('hiding a type closes its Table column and empties rollups through it', () => {
+  test('hiding a type closes its Graph column and empties Table rollups through it', () => {
     const { scene, placed } = mount()
+    // 1. In Graph Columns, hiding a type closes its group and preserves uniform gaps.
+    act(showColumns)
+    const groupGaps = () => {
+      const groups = scene().groups ?? []
+      return groups
+        .slice(1)
+        .map((g, i) => Math.round(g.rect.x - (groups[i].rect.x + groups[i].rect.width)))
+    }
+    const initialGroups = scene().groups!.length
+    const [gap] = groupGaps()
+    const beforeColumns = placed().size
+    act(() => explore().toggleHiddenType(DEAL))
+    expect(scene().groups).toHaveLength(initialGroups - 1)
+    expect(new Set(groupGaps())).toEqual(new Set([gap]))
+    expect(placed().size).toBeLessThan(beforeColumns)
+
+    // 2. In a single-type Table, hiding a related type empties rollups through it.
     act(() => {
       createView({
         kind: 'sheet',
@@ -476,22 +495,12 @@ describe('filters apply before layouts', () => {
     })
     const footer = () =>
       scene()
-        .sheetHeaders!.find(({ entityType }) => entityType === PERSON)!
+        .groups!.find(({ entityType }) => entityType === PERSON)!
         .footerCells!.find(({ key }) => key === 'deals')!.text
-    const gaps = () => {
-      const { sheetHeaders } = scene()
-      const rects = sheetHeaders!.map(({ rect }) => rect)
-      return rects.slice(1).map((rect, i) => rect.x - rects[i].x - rects[i].width)
-    }
-    const count = scene().sheetHeaders!.length
-    const [gap] = gaps()
+    expect(scene().groups).toHaveLength(1)
     expect(Number(footer())).toBeGreaterThan(0)
-    const before = placed().size
     act(() => explore().toggleHiddenType(DEAL))
-    expect(scene().sheetHeaders).toHaveLength(count - 1)
-    expect(new Set(gaps())).toEqual(new Set([gap]))
     expect(Number(footer())).toBe(0)
-    expect(placed().size).toBeLessThan(before)
   })
 
   test('hiding a relationship can hide the nodes it leaves unconnected', () => {

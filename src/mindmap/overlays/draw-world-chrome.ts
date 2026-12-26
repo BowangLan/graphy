@@ -10,6 +10,14 @@ import {
 import type { CompareGeometry } from '../../graph/layouts/compare'
 import type { CorralGeometry } from '../../graph/layouts/corral'
 import type { GravityGeometry } from '../../graph/layouts/gravity'
+import {
+  GROUP_HEADER_H,
+  GROUP_PAD,
+  translateGroup,
+  type CardGridMeta,
+  type GroupContainer,
+  type GroupSort,
+} from '../../graph/layouts/groups'
 import type { RibbonGeometry } from '../../graph/layouts/path-ribbon'
 import type { PivotGeometry } from '../../graph/layouts/pivot-matrix'
 import { BAND_HEADER_H, type SheetColumnHeader } from '../../graph/layouts/sheet-columns'
@@ -36,6 +44,19 @@ export type AxisDragPreview = {
   sampleRaw?: string
 }
 
+export type GroupDropPreview = {
+  nodeId: string
+  targetGroupId: string | null
+  previewLabel?: string
+  deltaValue?: number
+  sampleRaw?: string
+}
+
+export type ActiveGroupDrag = {
+  groupId: string
+  delta: Point
+}
+
 export type SummonFootprint = {
   nodeId: string
   home: Point
@@ -57,6 +78,20 @@ export type WorldChromeScene = {
   heightOf?: HeightOf
   widthOf?: WidthOf
   hoveredWorldPoint?: Point | null
+  /** Unified Group containers rendered by the single monochrome container grammar. */
+  groups?: readonly GroupContainer[]
+  /** Live delta while dragging a Group container (zero spring lag). */
+  activeGroupDrag?: ActiveGroupDrag | null
+  /** Active drop preview while dragging a node over a writable Group target. */
+  groupDropPreview?: GroupDropPreview | null
+  /** Active view-wide sort for unified Group table headers. */
+  activeGroupSort?: GroupSort | null
+  /** Active soloed Group ID (dims peer groups). */
+  soloGroupId?: string | null
+  /** Optional 2D Card-Grid row headers & grand total. */
+  cardGridMeta?: CardGridMeta | null
+  /** Optional timeline ruler above chronological Property groups. */
+  timelineMeta?: { propertyKey: string } | null
   /** Sheet / column headers and controls. */
   editableHeaders?: boolean
   sheetHeaders?: readonly SheetColumnHeader[]
@@ -131,7 +166,9 @@ export function drawWorldUnderlay(
 ) {
   hits?.clearWorld()
 
+  const hasUnifiedGroups = Boolean(scene.groups?.length)
   const hasUnderlay =
+    hasUnifiedGroups ||
     Boolean(scene.sheetHeaders?.length) ||
     Boolean(scene.axisGeometry) ||
     Boolean(scene.gravityGeometry) ||
@@ -146,20 +183,30 @@ export function drawWorldUnderlay(
 
   const tokens = readChromeTokens(ctx.canvas)
 
-  if (scene.sheetHeaders && scene.sheetHeaders.length > 0) {
-    drawSheetHeaders(ctx, scene, tokens, hits)
-  }
-  if (scene.axisGeometry) {
-    drawAxisChrome(ctx, scene.axisGeometry, scene, tokens)
+  if (hasUnifiedGroups) {
+    drawUnifiedGroupsChrome(ctx, scene, tokens, hits)
+  } else {
+    if (scene.sheetHeaders && scene.sheetHeaders.length > 0) {
+      drawSheetHeaders(ctx, scene, tokens, hits)
+    }
+    if (scene.axisGeometry) {
+      drawAxisChrome(ctx, scene.axisGeometry, scene, tokens)
+    }
+    if (scene.pivotGeometry) {
+      drawPivotChrome(
+        ctx,
+        scene.pivotGeometry,
+        scene.hoveredWorldPoint,
+        tokens,
+        hits,
+      )
+    }
   }
   if (scene.gravityGeometry) {
     drawGravityChrome(ctx, scene.gravityGeometry, tokens)
   }
   if (scene.compareGeometry) {
     drawCompareChrome(ctx, scene.compareGeometry, tokens)
-  }
-  if (scene.pivotGeometry) {
-    drawPivotChrome(ctx, scene.pivotGeometry, scene.hoveredWorldPoint, tokens, hits)
   }
   if (scene.ribbonGeometry) {
     drawRibbonChrome(ctx, scene.ribbonGeometry, scene, getPosition, tokens, hits)
@@ -822,14 +869,6 @@ function drawAxisChrome(
     ctx.restore()
   }
 
-  // Flanking Context Rail frames (INCOMING / OUTGOING)
-  if (geometry.leftRailRect) {
-    drawRailFrame(ctx, geometry.leftRailRect, 'INCOMING', tokens)
-  }
-  if (geometry.rightRailRect) {
-    drawRailFrame(ctx, geometry.rightRailRect, 'OUTGOING', tokens)
-  }
-
   // Lane tracks, headers, rollups, and live counterfactual drag deltas.
   const hasDelta =
     dragPreview?.deltaValue !== undefined &&
@@ -948,35 +987,575 @@ function drawAxisChrome(
   }
 }
 
-function drawRailFrame(
+// ---------------------------------------------------------------------------
+// 0. Unified Group Container Renderer
+// ---------------------------------------------------------------------------
+
+function drawMoreDotsGlyph(
   ctx: CanvasRenderingContext2D,
   rect: Rect,
-  label: string,
-  tokens: ChromeTokens,
+  color: string,
 ) {
-  drawCrispRect(ctx, rect, {
-    stroke: tokens.border,
-    lineWidth: 1,
-    dash: [4, 4],
-  })
+  ctx.save()
+  ctx.fillStyle = color
+  const cx = Math.round(rect.x + rect.width / 2)
+  const cy = Math.round(rect.y + rect.height / 2)
+  ctx.fillRect(cx - 5, cy - 1, 2, 2)
+  ctx.fillRect(cx - 1, cy - 1, 2, 2)
+  ctx.fillRect(cx + 3, cy - 1, 2, 2)
+  ctx.restore()
+}
+
+function drawDragGrip(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  centerY: number,
+  color: string,
+) {
+  ctx.save()
+  ctx.fillStyle = color
+  for (let row = -1; row <= 1; row += 1) {
+    const dy = Math.round(centerY + row * 4 - 1)
+    ctx.fillRect(x, dy, 2, 2)
+    ctx.fillRect(x + 4, dy, 2, 2)
+  }
+  ctx.restore()
+}
+
+function drawUnifiedGroupsChrome(
+  ctx: CanvasRenderingContext2D,
+  scene: WorldChromeScene,
+  tokens: ChromeTokens,
+  hits?: HitRegistry,
+) {
+  const rawGroups = scene.groups ?? []
+  if (rawGroups.length === 0) return
+
+  const activeDrag = scene.activeGroupDrag
+  const groups = rawGroups.map((group) =>
+    activeDrag && activeDrag.groupId === group.id
+      ? translateGroup(group, activeDrag.delta.x, activeDrag.delta.y)
+      : group,
+  )
+
+  // Chronological timeline ruler above timeline groups.
+  if (scene.timelineMeta && groups.length > 0) {
+    const minX = Math.min(...groups.map((g) => g.rect.x))
+    const maxX = Math.max(...groups.map((g) => g.rect.x + g.rect.width))
+    const topY = Math.min(...groups.map((g) => g.rect.y))
+    const rulerY = topY - 22
+
+    ctx.save()
+    ctx.strokeStyle = tokens.borderStrong
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(minX, rulerY)
+    ctx.lineTo(maxX, rulerY)
+    for (let i = 0; i < groups.length; i += 1) {
+      const cx = groups[i].rect.x + groups[i].rect.width / 2
+      ctx.moveTo(cx, rulerY - 5)
+      ctx.lineTo(cx, rulerY + 5)
+      if (i < groups.length - 1) {
+        const nextCx = groups[i + 1].rect.x + groups[i + 1].rect.width / 2
+        for (let step = 1; step <= 3; step += 1) {
+          const mx = cx + ((nextCx - cx) * step) / 4
+          ctx.moveTo(mx, rulerY - 2.5)
+          ctx.lineTo(mx, rulerY + 2.5)
+        }
+      }
+    }
+    ctx.stroke()
+
+    ctx.font = `500 10px ${tokens.fontFamily}`
+    ctx.fillStyle = tokens.muted
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'bottom'
+    ctx.fillText(
+      `TIMELINE · ${scene.timelineMeta.propertyKey.toUpperCase()}`,
+      minX,
+      rulerY - 8,
+    )
+    ctx.restore()
+  }
+
+  // Optional 2D Card-Grid row header strip along the left edge.
+  if (scene.cardGridMeta) {
+    const meta = scene.cardGridMeta
+    const cornerRect: Rect = {
+      x: meta.rowHeaderX,
+      y: meta.gridRect.y - GROUP_HEADER_H,
+      width: meta.rowHeaderWidth,
+      height: GROUP_HEADER_H,
+    }
+    drawCrispRect(ctx, cornerRect, {
+      fill: tokens.surface,
+      stroke: tokens.borderStrong,
+      lineWidth: 1,
+    })
+    ctx.save()
+    ctx.font = `600 11px ${tokens.fontFamily}`
+    ctx.fillStyle = tokens.foreground
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(
+      truncateText(
+        ctx,
+        meta.grandTotalText ?? meta.rowKey.toUpperCase(),
+        cornerRect.width - 16,
+      ),
+      cornerRect.x + 10,
+      cornerRect.y + cornerRect.height / 2 + 0.5,
+    )
+    ctx.restore()
+
+    for (const row of meta.rows) {
+      const rowRect: Rect = {
+        x: meta.rowHeaderX,
+        y: row.y,
+        width: meta.rowHeaderWidth,
+        height: row.height,
+      }
+      drawCrispRect(ctx, rowRect, {
+        fill: tokens.surface,
+        stroke: tokens.border,
+        lineWidth: 1,
+      })
+      ctx.save()
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.font = `600 11px ${tokens.fontFamily}`
+      ctx.fillStyle = tokens.foreground
+      const centerY = rowRect.y + rowRect.height / 2
+      if (row.totalText) {
+        ctx.fillText(
+          truncateText(ctx, row.label.toUpperCase(), rowRect.width - 16),
+          rowRect.x + 10,
+          centerY - 7,
+        )
+        ctx.font = `400 11px ${tokens.fontFamily}`
+        ctx.fillStyle = tokens.muted
+        ctx.fillText(
+          truncateText(ctx, row.totalText, rowRect.width - 16),
+          rowRect.x + 10,
+          centerY + 8,
+        )
+      } else {
+        ctx.fillText(
+          truncateText(ctx, row.label.toUpperCase(), rowRect.width - 16),
+          rowRect.x + 10,
+          centerY + 0.5,
+        )
+      }
+      ctx.restore()
+    }
+  }
+
+  for (const group of groups) {
+    const isDragged = activeDrag?.groupId === group.id
+    drawUnifiedGroupContainer(ctx, group, scene, tokens, hits, isDragged, false)
+  }
+}
+
+function drawUnifiedGroupContainer(
+  ctx: CanvasRenderingContext2D,
+  group: GroupContainer,
+  scene: WorldChromeScene,
+  tokens: ChromeTokens,
+  hits: HitRegistry | undefined,
+  isDragged: boolean,
+  isNested: boolean,
+) {
+  const { hoveredWorldPoint, groupDropPreview, soloGroupId } = scene
+  const isDropTarget = groupDropPreview?.targetGroupId === group.id
+  const isSoloed = !isNested && soloGroupId === group.id
+  const isDimmed = !isNested && Boolean(soloGroupId && soloGroupId !== group.id)
 
   ctx.save()
-  ctx.font = `500 10px ${tokens.fontFamily}`
-  const tagW = Math.ceil(ctx.measureText(label).width) + 12
-  const tagRect: Rect = { x: rect.x, y: rect.y - 20, width: tagW, height: 20 }
-  drawCrispRect(ctx, tagRect, {
-    fill: tokens.surface,
-    stroke: tokens.border,
+  if (isDimmed) ctx.globalAlpha = 0.25
+
+  // 1. Outer 0px monochrome container frame
+  drawCrispRect(ctx, group.rect, {
+    fill: isDropTarget
+      ? tokens.hover
+      : isNested
+        ? tokens.background
+        : tokens.surface,
+    stroke:
+      isDropTarget || isDragged || isSoloed
+        ? tokens.foreground
+        : tokens.border,
     lineWidth: 1,
   })
-  ctx.fillStyle = tokens.muted
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(
-    label,
-    tagRect.x + tagRect.width / 2,
-    tagRect.y + tagRect.height / 2 + 0.5,
+
+  // 2. Crisp header bar
+  const { headerRect } = group
+  const headerHovered = isHovered(headerRect, hoveredWorldPoint)
+  drawCrispRect(ctx, headerRect, {
+    fill: isDropTarget
+      ? tokens.hover
+      : isNested
+        ? tokens.hover
+        : isDragged
+          ? tokens.hover
+          : tokens.surface,
+    stroke:
+      isDropTarget || isDragged || isSoloed
+        ? tokens.foreground
+        : tokens.border,
+    lineWidth: 1,
+  })
+
+  // Register draggable header handle FIRST so buttons registered later win clicks.
+  if (group.draggable) {
+    hits?.addWorld({
+      kind: 'group-drag',
+      groupId: group.id,
+      rect: headerRect,
+    })
+  }
+
+  const centerY = headerRect.y + headerRect.height / 2
+  let leftX = headerRect.x + GROUP_PAD
+  let rightX = headerRect.x + headerRect.width - GROUP_PAD
+
+  // Right-side controls: compact `⋯` More menu button (dots aligned to GROUP_PAD,
+  // 20×20 hover frame inset 7px symmetrically on top/right/bottom) + `Tidy` when dirty.
+  if (group.supportsItemStyle) {
+    const btnSize = 20
+    const btnInset = Math.round((headerRect.height - btnSize) / 2)
+    const btnRect: Rect = {
+      x: headerRect.x + headerRect.width - btnInset - btnSize,
+      y: headerRect.y + btnInset,
+      width: btnSize,
+      height: btnSize,
+    }
+    if (btnRect.x > leftX + 48) {
+      const hovered = isHovered(btnRect, hoveredWorldPoint)
+      if (hovered) {
+        drawCrispRect(ctx, btnRect, {
+          fill: tokens.hover,
+          stroke: tokens.borderStrong,
+          lineWidth: 1,
+        })
+      }
+      drawMoreDotsGlyph(
+        ctx,
+        btnRect,
+        hovered ? tokens.foreground : tokens.muted,
+      )
+      hits?.addWorld({
+        kind: 'group-menu',
+        groupId: group.id,
+        rect: btnRect,
+      })
+      rightX = btnRect.x - 6
+    }
+  }
+
+  // `Tidy` button when moved or manually arranged inside Free mode
+  if (group.isDirty) {
+    ctx.save()
+    ctx.font = `500 10px ${tokens.fontFamily}`
+    const tidyLabel = 'Tidy'
+    const btnW = Math.ceil(ctx.measureText(tidyLabel).width) + 10
+    const btnH = 18
+    const btnRect: Rect = {
+      x: rightX - btnW,
+      y: Math.round(centerY - btnH / 2),
+      width: btnW,
+      height: btnH,
+    }
+    if (btnRect.x > leftX + 64) {
+      const hovered = isHovered(btnRect, hoveredWorldPoint)
+      drawCrispRect(ctx, btnRect, {
+        fill: hovered ? tokens.hover : tokens.background,
+        stroke: hovered ? tokens.foreground : tokens.borderStrong,
+        lineWidth: 1,
+      })
+      ctx.fillStyle = hovered ? tokens.foreground : tokens.muted
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(
+        tidyLabel,
+        btnRect.x + btnRect.width / 2,
+        btnRect.y + btnRect.height / 2 + 0.5,
+      )
+      hits?.addWorld({
+        kind: 'group-tidy',
+        groupId: group.id,
+        rect: btnRect,
+      })
+      rightX = btnRect.x - 5
+    }
+    ctx.restore()
+  }
+
+  // Left side: drag grip (`⋮⋮`, 6px wide + 10px gap) + optional entity accent + `LABEL · COUNT · OPTIONAL SUMMARY`
+  if (group.draggable) {
+    drawDragGrip(
+      ctx,
+      leftX,
+      centerY,
+      headerHovered || isDragged ? tokens.foreground : tokens.muted,
+    )
+    leftX += 16
+  }
+
+  const typeConfig = group.entityType
+    ? getEntityTypeConfig(scene.document?.entityTypes, group.entityType)
+    : undefined
+  const accent =
+    !isNested &&
+    group.kind === 'entity-type' &&
+    typeConfig &&
+    typeConfig.colorMode !== 'none'
+      ? tokens.nodeColor(typeConfig.color)
+      : undefined
+
+  if (accent) {
+    ctx.fillStyle = accent
+    ctx.fillRect(leftX, Math.round(centerY - 3), 6, 6)
+    leftX += 14
+  }
+
+  // Counterfactual numeric delta when dragging a node into or out of this group
+  const hasDelta =
+    groupDropPreview?.deltaValue !== undefined &&
+    Number.isFinite(groupDropPreview.deltaValue) &&
+    groupDropPreview.deltaValue !== 0
+  const isSourceOfDrop = Boolean(
+    groupDropPreview &&
+      groupDropPreview.targetGroupId &&
+      groupDropPreview.targetGroupId !== group.id &&
+      group.nodeIds.includes(groupDropPreview.nodeId),
   )
+
+  if (hasDelta && (isDropTarget || isSourceOfDrop)) {
+    const signedDelta = isDropTarget
+      ? Math.abs(groupDropPreview!.deltaValue!)
+      : -Math.abs(groupDropPreview!.deltaValue!)
+    const deltaText = formatCompactDelta(
+      signedDelta,
+      groupDropPreview?.sampleRaw,
+      true,
+    )
+    ctx.save()
+    ctx.font = `500 10px ${tokens.fontFamily}`
+    ctx.fillStyle = isDropTarget ? tokens.foreground : tokens.danger
+    ctx.textAlign = 'right'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(deltaText, rightX, centerY + 0.5)
+    rightX -= Math.ceil(ctx.measureText(deltaText).width) + 6
+    ctx.restore()
+  }
+
+  const maxTitleW = Math.max(0, rightX - leftX - 4)
+  const titleParts = [group.label.toUpperCase(), String(group.count)]
+  if (group.summary) titleParts.push(group.summary)
+  const fullTitle = titleParts.join(' · ')
+
+  ctx.save()
+  ctx.font = `${isNested ? '600 10px' : '600 11px'} ${tokens.fontFamily}`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  const truncated = truncateText(ctx, fullTitle, maxTitleW)
+  ctx.fillStyle = isNested ? tokens.muted : tokens.foreground
+  ctx.fillText(truncated, leftX, centerY + 0.5)
+  ctx.restore()
+
+  // Entity-type groups in Graph view preserve clicking the label to edit the entity type.
+  if (
+    scene.editableHeaders &&
+    group.kind === 'entity-type' &&
+    group.entityType &&
+    typeConfig &&
+    maxTitleW > 16
+  ) {
+    hits?.addWorld({
+      kind: 'edit-entity-type',
+      entityType: group.entityType,
+      rect: {
+        x: leftX,
+        y: headerRect.y,
+        width: Math.min(maxTitleW, rightX - leftX),
+        height: headerRect.height,
+      },
+    })
+  }
+
+  // 3. Table column header strip & footer rail when itemStyle === 'table'
+  if (
+    group.itemStyle === 'table' &&
+    group.tableHeaderRect &&
+    group.columns &&
+    group.columns.length > 0
+  ) {
+    const activeSort =
+      (group.entityType ? scene.sheetSortBy?.get(group.entityType) : undefined) ??
+      scene.activeGroupSort ??
+      null
+
+    // Vertical body hairlines
+    if (group.footerRect) {
+      const bodyTop = group.tableHeaderRect.y + group.tableHeaderRect.height
+      const bodyHeight = Math.max(0, group.footerRect.y - bodyTop)
+      if (bodyHeight > 0) {
+        drawCrispRect(
+          ctx,
+          {
+            x: group.tableHeaderRect.x,
+            y: bodyTop,
+            width: group.tableHeaderRect.width,
+            height: bodyHeight,
+          },
+          { fill: tokens.background, stroke: tokens.border, lineWidth: 1 },
+        )
+        ctx.save()
+        ctx.strokeStyle = tokens.border
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        for (let i = 1; i < group.columns.length; i += 1) {
+          const colX = group.columns[i].x
+          ctx.moveTo(colX, bodyTop)
+          ctx.lineTo(colX, group.footerRect.y)
+        }
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
+
+    drawCrispRect(ctx, group.tableHeaderRect, {
+      fill: tokens.surface,
+      stroke: tokens.border,
+      lineWidth: 1,
+    })
+
+    ctx.save()
+    ctx.font = `500 10px ${tokens.fontFamily}`
+    ctx.textBaseline = 'middle'
+    for (let i = 0; i < group.columns.length; i += 1) {
+      const col = group.columns[i]
+      const colRect: Rect = {
+        x: col.x,
+        y: group.tableHeaderRect.y,
+        width: col.width,
+        height: group.tableHeaderRect.height,
+      }
+      const hovered = isHovered(colRect, hoveredWorldPoint)
+      const isSorted = activeSort?.key === col.key
+      if (hovered) {
+        drawCrispRect(ctx, colRect, { fill: tokens.hover })
+      }
+      if (i > 0) {
+        ctx.strokeStyle = tokens.border
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(col.x, group.tableHeaderRect.y)
+        ctx.lineTo(col.x, group.tableHeaderRect.y + group.tableHeaderRect.height)
+        ctx.stroke()
+      }
+      const prefix = col.isRollup ? 'Σ ' : ''
+      const arrow = isSorted ? (activeSort.dir === 'asc' ? ' ↑' : ' ↓') : ''
+      ctx.fillStyle = isSorted || hovered ? tokens.foreground : tokens.muted
+      ctx.textAlign = 'left'
+      ctx.fillText(
+        truncateText(
+          ctx,
+          `${prefix}${col.label.toUpperCase()}${arrow}`,
+          col.width - 14,
+        ),
+        col.x + 8,
+        group.tableHeaderRect.y + group.tableHeaderRect.height / 2 + 0.5,
+      )
+      hits?.addWorld({
+        kind: 'group-sort',
+        groupId: group.id,
+        ...(group.entityType ? { entityType: group.entityType } : {}),
+        key: col.key,
+        ...(col.isRollup !== undefined ? { isRollup: col.isRollup } : {}),
+        ...(col.rollupId !== undefined ? { rollupId: col.rollupId } : {}),
+        rect: colRect,
+      })
+    }
+    ctx.restore()
+
+    if (group.footerRect) {
+      drawCrispRect(ctx, group.footerRect, {
+        fill: tokens.surface,
+        stroke: tokens.borderStrong,
+        lineWidth: 1,
+      })
+      if (group.footerCells) {
+        ctx.save()
+        ctx.font = `500 10px ${tokens.fontFamily}`
+        ctx.textBaseline = 'middle'
+        for (let i = 0; i < group.footerCells.length; i += 1) {
+          const cell = group.footerCells[i]
+          if (i > 0) {
+            ctx.strokeStyle = tokens.border
+            ctx.lineWidth = 1
+            ctx.beginPath()
+            ctx.moveTo(cell.x, group.footerRect.y)
+            ctx.lineTo(cell.x, group.footerRect.y + group.footerRect.height)
+            ctx.stroke()
+          }
+          const isLabelCol = cell.key === '__label'
+          ctx.fillStyle = isLabelCol ? tokens.muted : tokens.foreground
+          ctx.textAlign = isLabelCol ? 'left' : 'right'
+          const textX = isLabelCol ? cell.x + 8 : cell.x + cell.width - 8
+          ctx.fillText(
+            truncateText(ctx, cell.text, cell.width - 14),
+            textX,
+            group.footerRect.y + group.footerRect.height / 2 + 0.5,
+          )
+        }
+        ctx.restore()
+      }
+    }
+  }
+
+  // 4. Recursively render nested Sub-Groups with the exact same grammar
+  if (group.subGroups?.length) {
+    for (const sub of group.subGroups) {
+      drawUnifiedGroupContainer(ctx, sub, scene, tokens, hits, false, true)
+    }
+  }
+
+  // 5. Crisp drop target preview badge (`Stage → Won`)
+  if (isDropTarget && groupDropPreview?.previewLabel) {
+    const badgeH = 26
+    const badgeRect: Rect = {
+      x: group.rect.x + GROUP_PAD,
+      y: group.rect.y + group.rect.height - GROUP_PAD - badgeH,
+      width: Math.max(64, group.rect.width - GROUP_PAD * 2),
+      height: badgeH,
+    }
+    drawCrispRect(ctx, badgeRect, {
+      fill: tokens.background,
+      stroke: tokens.foreground,
+      lineWidth: 1,
+      dash: [4, 3],
+    })
+    ctx.save()
+    ctx.font = `500 11px ${tokens.fontFamily}`
+    ctx.fillStyle = tokens.foreground
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const text =
+      hasDelta && groupDropPreview.deltaValue
+        ? `${groupDropPreview.previewLabel} (${formatAggValue(
+            groupDropPreview.deltaValue,
+            groupDropPreview.sampleRaw,
+          )})`
+        : groupDropPreview.previewLabel
+    ctx.fillText(
+      truncateText(ctx, text, badgeRect.width - 12),
+      badgeRect.x + badgeRect.width / 2,
+      badgeRect.y + badgeRect.height / 2 + 0.5,
+    )
+    ctx.restore()
+  }
+
   ctx.restore()
 }
 

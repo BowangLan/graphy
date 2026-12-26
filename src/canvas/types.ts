@@ -1,5 +1,5 @@
 import type { Point, Rect, Size } from '../geometry'
-import type { Camera } from './camera'
+import type { Camera, FitReadableOptions } from './camera'
 
 export type CanvasItem = {
   id: string
@@ -36,6 +36,11 @@ export type CanvasHandle = {
    * if `instant`.
    */
   fit: (rect: Rect, options?: { instant?: boolean }) => void
+  /**
+   * Frames a world rect at a readable zoom (`[0.6, 1]` by default), top-aligning
+   * tall groups and respecting UI overlay insets.
+   */
+  fitReadable: (rect: Rect, options?: FitReadableOptions) => void
   requestDraw: () => void
 }
 

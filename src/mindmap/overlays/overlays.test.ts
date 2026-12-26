@@ -178,3 +178,76 @@ describe('formatCompactDelta', () => {
     expect(formatCompactDelta(1250000, '$1,250,000')).toBe('+$1.3M')
   })
 })
+
+describe('unified Group chrome rendering & hit registration', () => {
+  it('registers group-drag, group-menu, group-tidy, and group-sort hit targets aligned with content padding', () => {
+    const hits = createHitRegistry()
+    const ctx = {
+      save() {},
+      restore() {},
+      fillRect() {},
+      setLineDash() {},
+      strokeRect() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      stroke() {},
+      fillText() {},
+      measureText: () => ({ width: 24 }),
+    } as unknown as CanvasRenderingContext2D
+
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
+    try {
+      drawWorldUnderlay(
+        ctx,
+        {
+          groups: [
+            {
+              id: 'prop:stage:Won',
+              kind: 'property',
+              label: 'Won',
+              count: 3,
+              summary: '$450,000',
+              rect: { x: 0, y: 0, width: 320, height: 220 },
+              headerRect: { x: 0, y: 0, width: 320, height: 34 },
+              itemStyle: 'table',
+              isDirty: true,
+              draggable: true,
+              supportsItemStyle: true,
+              nodeIds: ['d1', 'd2', 'd3'],
+              tableHeaderRect: { x: 12, y: 46, width: 296, height: 32 },
+              columns: [{ key: '__label', label: 'Name', x: 12, width: 296 }],
+            },
+          ],
+        },
+        (item) => item,
+        hits,
+      )
+
+      // Left grip area (inset 12px = GROUP_PAD) hits group-drag
+      expect(hits.findWorldAt({ x: 14, y: 17 })).toMatchObject({
+        kind: 'group-drag',
+        groupId: 'prop:stage:Won',
+      })
+      // Right More (⋯) button sits 7px from top/right/bottom so dots align at 320 - 12 = 308
+      expect(hits.findWorldAt({ x: 300, y: 17 })).toMatchObject({
+        kind: 'group-menu',
+        groupId: 'prop:stage:Won',
+        rect: { x: 293, y: 7, width: 20, height: 20 },
+      })
+      // Tidy button beside More button hits group-tidy
+      expect(hits.findWorldAt({ x: 265, y: 17 })).toMatchObject({
+        kind: 'group-tidy',
+        groupId: 'prop:stage:Won',
+      })
+      // Table column header hits group-sort
+      expect(hits.findWorldAt({ x: 40, y: 60 })).toMatchObject({
+        kind: 'group-sort',
+        groupId: 'prop:stage:Won',
+        key: '__label',
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

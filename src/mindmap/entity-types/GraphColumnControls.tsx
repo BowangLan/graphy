@@ -27,14 +27,15 @@ export function GraphColumnControls({ entity }: { entity: EntityTypeConfig }) {
         onCheckedChange={() => toggle(type)}
       />
       <ChoiceGroup
-        label="View"
-        className="grid grid-cols-3 gap-1"
+        label="Item Style"
+        className="grid grid-cols-4 gap-1"
         optionClassName="border-border"
         options={
           [
             { value: 'list', label: 'List' },
-            { value: 'table', label: 'Table' },
             { value: 'grid', label: 'Grid' },
+            { value: 'table', label: 'Table' },
+            { value: 'free', label: 'Free' },
           ] as const
         }
         value={column?.view ?? 'list'}

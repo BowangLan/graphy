@@ -2,17 +2,23 @@ import type { Point, Rect, Size } from '../../geometry'
 import { boundsOf } from '../../graph/geometry'
 import { getNodeRect, type HeightOf } from '../../graph/layout'
 import {
-  computeAxisLayout,
+  computeCardGridGroupsLayout,
   computeCompareLayout,
   computeCorralLayout,
+  computeEntityTypeGroupsLayout,
+  computeFreeformFramesLayout,
   computeGravityLayout,
   computePathRibbonPositions,
   computePivotMatrixLayout,
-  computeSheetColumnsLayout,
+  computePropertyGroupsLayout,
+  GROUP_SHEET_ROW_HEIGHT,
   type AxisGeometry,
+  type CardGridMeta,
   type CompareGeometry,
   type CorralGeometry,
   type GravityGeometry,
+  type GroupContainer,
+  type GroupLayoutOptions,
   type PivotGeometry,
   type PivotMatrixConfig,
   type RibbonGeometry,
@@ -49,8 +55,9 @@ import type {
   PivotExploreMode,
   RibbonExploreMode,
   SheetExploreMode,
+  ViewGroupingState,
 } from '../state/explore'
-import { computeGraphColumns, SHEET_ROW_HEIGHT } from './graph-columns'
+import { SHEET_ROW_HEIGHT } from './graph-columns'
 
 const COMPARE_CARD_WIDTH = 248
 const PIVOT_COL_TILE_WIDTH = 148
@@ -65,10 +72,20 @@ type SheetSort = ReadonlyMap<EntityNodeType, { key: string; dir: 'asc' | 'desc' 
  */
 export type StageLayout = {
   positions: ReadonlyMap<string, Point>
+  /** Auto-aligned node positions prior to group-local `freeNodeOffsets`. */
+  groupAutoPositions?: ReadonlyMap<string, Point>
   /** What the camera should show, or null when there's nothing to frame. */
   frameBounds: Rect | null
   /** Widths of nodes that aren't shown at their usual width. */
   widthByNodeId?: ReadonlyMap<string, number>
+  /** Unified Group containers rendered by the single world-chrome container renderer. */
+  groups?: readonly GroupContainer[]
+  /** Per-node table columns (supports Table item style inside any Group in any view). */
+  sheetColumnsByNodeId?: ReadonlyMap<string, SheetRowColumn[]>
+  /** Optional 2D Card-Grid row header & grand-total metadata. */
+  cardGridMeta?: CardGridMeta
+  /** Optional timeline ruler metadata for chronological Property groups. */
+  timelineMeta?: { propertyKey: string }
   sheetHeaders?: SheetColumnHeader[]
   /** Columns of the types shown as table rows. */
   sheetColumns?: ReadonlyMap<NodeType, SheetRowColumn[]>
@@ -277,24 +294,223 @@ function buildTracePaths(
   return paths.length > 0 ? paths : [{ nodeIds: validSeeds, edgeIds: [] }]
 }
 
-/** The Graph view as columns by type. */
+function toSheetRowColumnsMap(
+  tableColumnsByNodeId: ReadonlyMap<
+    string,
+    {
+      key: string
+      label: string
+      width: number
+      isRollup?: boolean
+      rollupSpec?: SheetRowColumn['rollupSpec']
+    }[]
+  >,
+): Map<string, SheetRowColumn[]> {
+  const result = new Map<string, SheetRowColumn[]>()
+  for (const [nodeId, cols] of tableColumnsByNodeId) {
+    result.set(
+      nodeId,
+      cols.map(({ key, label, width, isRollup, rollupSpec }) => ({
+        key,
+        label,
+        width,
+        ...(isRollup ? { isRollup: true } : {}),
+        ...(rollupSpec ? { rollupSpec } : {}),
+      })),
+    )
+  }
+  return result
+}
+
+function groupsToCompatSheetHeaders(
+  groups: readonly GroupContainer[],
+): SheetColumnHeader[] {
+  const headers: SheetColumnHeader[] = []
+  for (const group of groups) {
+    if (!group.entityType) continue
+    headers.push({
+      entityType: group.entityType,
+      label: group.label,
+      count: group.count,
+      rect: group.tableHeaderRect ?? group.headerRect,
+      isUnfolded: group.itemStyle === 'table',
+      ...(group.columns ? { columns: group.columns } : {}),
+      ...(group.footerRect ? { footerRect: group.footerRect } : {}),
+      ...(group.footerCells ? { footerCells: group.footerCells } : {}),
+      ...(group.subGroups
+        ? {
+            bands: group.subGroups.map((sub) => ({
+              label: sub.label,
+              value: sub.propertyValue ?? null,
+              rect: sub.rect,
+              count: sub.count,
+              ...(sub.summary ? { aggregateText: sub.summary } : {}),
+            })),
+          }
+        : {}),
+    })
+  }
+  return headers
+}
+
+function buildGroupLayoutOptions(
+  grouping: ViewGroupingState | undefined,
+  extra?: Partial<GroupLayoutOptions>,
+): GroupLayoutOptions {
+  return {
+    defaultItemStyle: extra?.defaultItemStyle ?? grouping?.defaultItemStyle,
+    groupItemStyles: extra?.groupItemStyles ?? grouping?.groupItemStyles,
+    subGroupBy:
+      extra?.subGroupBy !== undefined ? extra.subGroupBy : grouping?.subGroupBy,
+    subGroupByType: extra?.subGroupByType,
+    sortByType: extra?.sortByType,
+    sort: extra?.sort !== undefined ? extra.sort : grouping?.sort,
+    groupOffsets: grouping?.groupOffsets,
+    freeNodeOffsets: grouping?.freeNodeOffsets,
+    rollupsByType: extra?.rollupsByType,
+  }
+}
+
+/** Manual Freeform Frames overlay on a Freeform Graph view. */
+export function computeFreeformFramesStage(
+  doc: MindMapDocument,
+  grouping: ViewGroupingState,
+  heightOf: HeightOf,
+): StageLayout | null {
+  if (!grouping.frames?.length) return null
+  const cardSizeOf = createCardSizeOf(doc, heightOf)
+  const res = computeFreeformFramesLayout(
+    doc,
+    grouping.frames,
+    buildGroupLayoutOptions(grouping),
+    (node) => {
+      const base = cardSizeOf(node)
+      return base
+    },
+  )
+  const positions = new Map<string, Point>()
+  for (const node of doc.nodes) {
+    positions.set(node.id, res.positions.get(node.id) ?? { x: node.x, y: node.y })
+  }
+  return {
+    positions,
+    groupAutoPositions: res.autoPositions,
+    frameBounds: res.bounds,
+    groups: res.groups,
+    widthByNodeId: res.widthByNodeId,
+    sheetColumnsByNodeId: toSheetRowColumnsMap(res.tableColumnsByNodeId),
+  }
+}
+
+/** The Graph view as unified Entity-Type, Property, or 2D Grid groups. */
 export function computeHomeLayout(
   doc: MindMapDocument,
   spec: GraphViewConfig,
   heightOf: HeightOf,
+  grouping?: ViewGroupingState,
 ): StageLayout {
-  const home = computeGraphColumns(doc, spec, createCardSizeOf(doc, heightOf))
-  const sheetColumns = new Map<NodeType, SheetRowColumn[]>()
-  for (const { entityType, columns } of home.headers) {
-    if (columns) sheetColumns.set(entityType, columns)
+  const cardSizeOf = createCardSizeOf(doc, heightOf)
+
+  if (spec.groupingMode?.kind === 'property') {
+    const mode = spec.groupingMode
+    return computePropertyStage(
+      doc,
+      {
+        entityType: mode.entityType,
+        propertyKey: mode.propertyKey,
+        isTimeline: mode.isTimeline,
+      },
+      cardSizeOf,
+      grouping,
+    )
   }
+
+  if (spec.groupingMode?.kind === '2d-grid') {
+    const mode = spec.groupingMode
+    return computeCardGridStage(
+      doc,
+      {
+        entityType: mode.entityType,
+        colKey: mode.colKey,
+        rowKey: mode.rowKey,
+      },
+      cardSizeOf,
+      grouping,
+    )
+  }
+
+  const groupItemStyles: Partial<Record<string, 'list' | 'grid' | 'table' | 'free'>> = {
+    ...grouping?.groupItemStyles,
+  }
+  const subGroupByType = new Map<EntityNodeType, string | null>()
+  const sortByType = new Map<EntityNodeType, { key: string; dir: 'asc' | 'desc' }>()
+
+  for (const { type, defaultGroupBy } of doc.entityTypes ?? []) {
+    const column = spec.columns?.[type]
+    const groupId = `type:${type}`
+    if (column?.view && !groupItemStyles[groupId]) {
+      groupItemStyles[groupId] = column.view
+    }
+    if (column?.sort) {
+      sortByType.set(type, column.sort)
+    }
+    const resolvedSub =
+      column?.groupBy !== undefined
+        ? column.groupBy
+        : grouping?.subGroupBy !== undefined
+          ? grouping.subGroupBy
+          : (defaultGroupBy ?? null)
+    if (resolvedSub !== undefined) {
+      subGroupByType.set(type, resolvedSub)
+    }
+  }
+
+  const res = computeEntityTypeGroupsLayout(
+    doc,
+    buildGroupLayoutOptions(grouping, {
+      groupItemStyles,
+      subGroupByType,
+      sortByType,
+    }),
+    (node) => {
+      const size = cardSizeOf(node)
+      const groupId = `type:${node.type}`
+      const style =
+        groupItemStyles[groupId] ?? grouping?.defaultItemStyle ?? 'list'
+      return style === 'table'
+        ? { ...size, height: GROUP_SHEET_ROW_HEIGHT }
+        : size
+    },
+  )
+
+  const sheetColumnsByNodeId = toSheetRowColumnsMap(res.tableColumnsByNodeId)
+  const sheetHeaders = groupsToCompatSheetHeaders(res.groups)
+  const sheetColumns = new Map<NodeType, SheetRowColumn[]>()
+  for (const group of res.groups) {
+    if (group.entityType && group.itemStyle === 'table' && group.columns) {
+      sheetColumns.set(
+        group.entityType,
+        group.columns.map(({ key, label, width, isRollup, rollupSpec }) => ({
+          key,
+          label,
+          width,
+          ...(isRollup ? { isRollup: true } : {}),
+          ...(rollupSpec ? { rollupSpec } : {}),
+        })),
+      )
+    }
+  }
+
   return {
-    positions: home.positions,
-    frameBounds: home.bounds,
-    widthByNodeId: home.sheetWidthByNodeId,
-    sheetHeaders: home.headers,
+    positions: res.positions,
+    groupAutoPositions: res.autoPositions,
+    frameBounds: res.bounds,
+    groups: res.groups,
+    widthByNodeId: res.widthByNodeId,
+    sheetColumnsByNodeId,
+    sheetHeaders,
     sheetColumns,
-    sheetSortBy: home.sortBy,
+    sheetSortBy: sortByType,
   }
 }
 
@@ -329,11 +545,23 @@ function computeSheetLayout(
   doc: MindMapDocument,
   mode: SheetExploreMode,
   cardSizeOf: SizeOf,
+  grouping?: ViewGroupingState,
 ): StageLayout {
-  const { entityType, groupBy, rollups } = mode
+  const { entityType, rollups } = mode
+  const groupId = `type:${entityType}`
+  const effectiveStyle =
+    grouping?.groupItemStyles?.[groupId] ??
+    grouping?.defaultItemStyle ??
+    'table'
+  const effectiveGroupBy =
+    mode.groupBy ?? grouping?.subGroupBy ?? null
+  const effectiveSort = mode.sortKey
+    ? { key: mode.sortKey, dir: mode.sortDir }
+    : (grouping?.sort ?? null)
+
   const sizeOf: SizeOf = (node) => {
     const size = cardSizeOf(node)
-    return node.type === entityType
+    return node.type === entityType && effectiveStyle === 'table'
       ? { ...size, height: SHEET_ROW_HEIGHT }
       : size
   }
@@ -354,57 +582,126 @@ function computeSheetLayout(
     }
   }
 
-  const sheetSortBy: SheetSort | undefined = mode.sortKey
-    ? new Map([[entityType, { key: mode.sortKey, dir: mode.sortDir }]])
+  const sheetSortBy: SheetSort | undefined = effectiveSort
+    ? new Map([[entityType, effectiveSort]])
     : undefined
-  const { positions, headers, sheetWidthByNodeId } = computeSheetColumnsLayout(
+
+  const res = computeEntityTypeGroupsLayout(
     rows,
     {
-      unfoldedTypes: new Set([entityType]),
-      sortBy: sheetSortBy,
-      groupBy: groupBy ? new Map([[entityType, groupBy]]) : undefined,
-      rollupsByType: rollups.length
-        ? new Map([[entityType, rollups]])
-        : undefined,
+      ...buildGroupLayoutOptions(grouping, {
+        defaultItemStyle: effectiveStyle,
+        subGroupBy: effectiveGroupBy,
+        sort: effectiveSort,
+        rollupsByType: rollups.length
+          ? new Map([[entityType, rollups]])
+          : undefined,
+      }),
+      onlyEntityType: entityType,
     },
     sizeOf,
   )
+
   if (mode.alignNeighbors) {
-    alignSheetNeighbors(rows, entityType, positions, sizeOf)
+    alignSheetNeighbors(rows, entityType, res.positions, sizeOf)
   }
 
+  const sheetColumnsByNodeId = toSheetRowColumnsMap(res.tableColumnsByNodeId)
+  const sheetHeaders = groupsToCompatSheetHeaders(res.groups)
   const sheetColumns = new Map<NodeType, SheetRowColumn[]>()
-  let frameBounds: Rect | null = null
-  const header = headers.find((h) => h.entityType === entityType && h.isUnfolded)
-  if (header?.columns) {
-    const rollupById = new Map(rollups.map((rollup) => [rollup.id, rollup]))
+  const primaryGroup = res.groups[0]
+  if (primaryGroup?.columns && primaryGroup.itemStyle === 'table') {
     sheetColumns.set(
       entityType,
-      header.columns.map(({ key, label, width, isRollup, rollupId }) => {
-        const rollupSpec = rollupId ? rollupById.get(rollupId) : undefined
-        return {
-          key,
-          label,
-          width,
-          ...(isRollup ? { isRollup: true } : {}),
-          ...(rollupSpec ? { rollupSpec } : {}),
-        }
-      }),
+      primaryGroup.columns.map(({ key, label, width, isRollup, rollupSpec }) => ({
+        key,
+        label,
+        width,
+        ...(isRollup ? { isRollup: true } : {}),
+        ...(rollupSpec ? { rollupSpec } : {}),
+      })),
     )
-    const { rect, footerRect } = header
-    frameBounds = boundsOf([
-      { ...rect, y: rect.y - 36, height: rect.height + 36 },
-      ...(footerRect ? [footerRect] : []),
-    ])
   }
+
   return {
-    positions,
-    frameBounds,
-    widthByNodeId: sheetWidthByNodeId,
-    sheetHeaders: headers,
+    positions: res.positions,
+    groupAutoPositions: res.autoPositions,
+    frameBounds: res.bounds,
+    groups: res.groups,
+    widthByNodeId: res.widthByNodeId,
+    sheetColumnsByNodeId,
+    sheetHeaders,
     sheetColumns,
     sheetSortBy,
     sheetFilteredOutIds,
+  }
+}
+
+function computePropertyStage(
+  doc: MindMapDocument,
+  config: {
+    entityType?: EntityNodeType
+    propertyKey: string
+    isTimeline?: boolean
+  },
+  cardSizeOf: SizeOf,
+  grouping?: ViewGroupingState,
+): StageLayout {
+  const res = computePropertyGroupsLayout(
+    doc,
+    config,
+    buildGroupLayoutOptions(grouping),
+    (node) => {
+      const size = cardSizeOf(node)
+      return size
+    },
+  )
+
+  const sheetColumnsByNodeId = toSheetRowColumnsMap(res.tableColumnsByNodeId)
+  const axisGeometry: AxisGeometry | undefined = config.entityType
+    ? {
+        entityType: config.entityType,
+        propertyKey: config.propertyKey,
+        isTimeline: res.isTimeline,
+        lanes: res.groups.map((group) => ({
+          key: group.label,
+          label: group.label,
+          value: group.propertyValue ?? null,
+          rect: group.rect,
+          nodeIds: group.nodeIds,
+          count: group.count,
+          ...(group.summary ? { rollupText: group.summary } : {}),
+        })),
+        stageBounds: res.bounds ?? { x: -160, y: -120, width: 320, height: 240 },
+      }
+    : undefined
+
+  const frameBounds = res.bounds
+    ? res.isTimeline
+      ? {
+          ...res.bounds,
+          y: res.bounds.y - 36,
+          height: res.bounds.height + 36,
+        }
+      : res.bounds
+    : null
+
+  return {
+    positions: res.positions,
+    groupAutoPositions: res.autoPositions,
+    frameBounds,
+    groups: res.groups,
+    widthByNodeId: res.widthByNodeId,
+    sheetColumnsByNodeId,
+    axisGeometry,
+    ...(res.isTimeline
+      ? {
+          timelineMeta: { propertyKey: config.propertyKey },
+          timelineArcNodeIds: new Set(
+            res.groups.flatMap((group) => group.nodeIds),
+          ),
+        }
+      : {}),
   }
 }
 
@@ -412,23 +709,64 @@ function computeAxisStage(
   doc: MindMapDocument,
   { entityType, propertyKey, isTimeline }: AxisExploreMode,
   sizeOf: SizeOf,
+  grouping?: ViewGroupingState,
 ): StageLayout {
-  const { positions, geometry } = computeAxisLayout(
+  return computePropertyStage(
     doc,
     { entityType, propertyKey, isTimeline },
     sizeOf,
+    grouping,
   )
+}
+
+function computeCardGridStage(
+  doc: MindMapDocument,
+  config: {
+    entityType: EntityNodeType
+    colKey: string
+    rowKey: string
+  },
+  cardSizeOf: SizeOf,
+  grouping?: ViewGroupingState,
+): StageLayout {
+  const res = computeCardGridGroupsLayout(
+    doc,
+    config,
+    buildGroupLayoutOptions(grouping),
+    cardSizeOf,
+  )
+  const meta = res.cardGridMeta!
+  const pivotGeometry: PivotGeometry = {
+    mode: 'card-grid',
+    cols: res.groups.map((group) => ({
+      key: group.label,
+      label: group.label,
+      x: group.rect.x,
+      width: group.rect.width,
+      ...(group.summary ? { totalText: group.summary } : {}),
+    })),
+    rows: meta.rows.map((row) => ({
+      key: row.key,
+      label: row.label,
+      y: row.y,
+      height: row.height,
+      ...(row.totalText ? { totalText: row.totalText } : {}),
+    })),
+    gridRect: meta.gridRect,
+    ...(meta.grandTotalText ? { grandTotalText: meta.grandTotalText } : {}),
+    cells: new Map(),
+    activeIds: new Set(res.positions.keys()),
+  }
+
   return {
-    positions,
-    frameBounds: geometry.stageBounds,
-    axisGeometry: geometry,
-    ...(geometry.isTimeline
-      ? {
-          timelineArcNodeIds: new Set(
-            geometry.lanes.flatMap((lane) => lane.nodeIds),
-          ),
-        }
-      : {}),
+    positions: res.positions,
+    groupAutoPositions: res.autoPositions,
+    frameBounds: res.bounds,
+    groups: res.groups,
+    cardGridMeta: meta,
+    widthByNodeId: res.widthByNodeId,
+    sheetColumnsByNodeId: toSheetRowColumnsMap(res.tableColumnsByNodeId),
+    pivotGeometry,
   }
 }
 
@@ -448,10 +786,14 @@ function computePivotStage(
   doc: MindMapDocument,
   mode: PivotExploreMode,
   cardSizeOf: SizeOf,
+  grouping?: ViewGroupingState,
 ): StageLayout | null {
   const config = getPivotConfig(mode)
   if (!config) return null
-  const tileType = config.mode === 'relation-matrix' ? config.colType : null
+  if (config.mode === 'card-grid') {
+    return computeCardGridStage(doc, config, cardSizeOf, grouping)
+  }
+  const tileType = config.colType
   const { positions, geometry } = computePivotMatrixLayout(
     doc,
     config,
@@ -463,8 +805,8 @@ function computePivotStage(
     },
   )
   const { gridRect } = geometry
-  const padLeft = tileType ? 260 : 160
-  const padTop = tileType ? 90 : 56
+  const padLeft = 260
+  const padTop = 90
   return {
     positions,
     frameBounds: {
@@ -487,15 +829,16 @@ export function computeViewLayout(
   doc: MindMapDocument,
   mode: SheetExploreMode | AxisExploreMode | PivotExploreMode,
   heightOf: HeightOf,
+  grouping?: ViewGroupingState,
 ): StageLayout | null {
   const sizeOf = createCardSizeOf(doc, heightOf)
   switch (mode.kind) {
     case 'sheet':
-      return computeSheetLayout(doc, mode, sizeOf)
+      return computeSheetLayout(doc, mode, sizeOf, grouping)
     case 'axis':
-      return computeAxisStage(doc, mode, sizeOf)
+      return computeAxisStage(doc, mode, sizeOf, grouping)
     case 'pivot':
-      return computePivotStage(doc, mode, sizeOf)
+      return computePivotStage(doc, mode, sizeOf, grouping)
   }
 }
 

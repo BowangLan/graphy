@@ -12,10 +12,15 @@ import { snapToGrid } from '../../canvas/grid'
 import type { GetPosition } from '../../canvas/motion'
 import type { CanvasHandle } from '../../canvas/types'
 import type { Point, Rect } from '../../geometry'
-import { findAttribute } from '../../graph/attributes'
 import { boundsOf, contains, intersects } from '../../graph/geometry'
 import { getNodeRect, type HeightOf, type WidthOf } from '../../graph/layout'
-import { computePartWatersPositions } from '../../graph/layouts'
+import {
+  computeFloatingSatellites,
+  computePartWatersPositions,
+  findDropTargetGroupAt,
+  findOwnerGroup,
+  type GroupContainer,
+} from '../../graph/layouts'
 import { separateStack } from '../../graph/layouts/columns'
 import {
   isEntityNode,
@@ -47,10 +52,12 @@ import {
   getEntityTypeLabel,
   getSummonCandidates,
 } from '../explore/explore-helpers'
+import type { GroupMenuAnchor } from '../explore/GroupMenu'
 import { createStageCamera } from '../explore/stage-camera'
 import {
   computeCloudLayout,
   computeFocusLayout,
+  computeFreeformFramesStage,
   computeHomeLayout,
   computeInspectionLayout,
   computeNeutralColumnHeaders,
@@ -60,12 +67,18 @@ import {
   createCardSizeOf,
   serializeModeKey,
 } from '../explore/stage-layout'
-import type { CompareDiffKey, RowAnchorsChangeHandler } from '../nodes/entity/types'
+import type {
+  CompareDiffKey,
+  RowAnchorsChangeHandler,
+  SheetRowColumn,
+} from '../nodes/entity/types'
 import { NODE_GUTTER } from '../nodes/gutter'
 import type { ScreenChromeScene } from '../overlays/draw-screen-chrome'
 import type {
+  ActiveGroupDrag,
   AxisDragPreview,
   GhostSlotPreview,
+  GroupDropPreview,
   SummonFootprint,
   WorldChromeScene,
 } from '../overlays/draw-world-chrome'
@@ -135,10 +148,24 @@ export type Placement = {
   widthOf: WidthOf
 }
 
+export type SatelliteMeta = {
+  role: 'incoming' | 'outgoing' | 'walked'
+  verb?: string
+}
+
 type ItemDrag = {
   id: string
   starts: ReadonlyMap<string, Point>
   positions: ReadonlyMap<string, Point> | null
+  ownerGroupId: string | null
+  locked: boolean
+}
+
+type GroupDrag = {
+  groupId: string
+  baseOffset: Point
+  delta: Point
+  nodeStarts: ReadonlyMap<string, Point>
 }
 
 type Options = {
@@ -171,6 +198,19 @@ function isEditableElement(target: EventTarget | null): boolean {
   if (target.isContentEditable) return true
   const tag = target.tagName
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
+
+function hasAnyWritableDropTarget(
+  groups: readonly GroupContainer[] | undefined,
+): boolean {
+  if (!groups?.length) return false
+  for (const group of groups) {
+    if (group.dropTarget) return true
+    if (group.subGroups && hasAnyWritableDropTarget(group.subGroups)) {
+      return true
+    }
+  }
+  return false
 }
 
 /**
@@ -207,6 +247,8 @@ export function useExploreController({
   const revealOverrideNodeIds = useExploreStore((s) => s.revealOverrideNodeIds)
   const unfoldedNodeId = useExploreStore((s) => s.unfoldedNodeId)
   const activeLens = useExploreStore((s) => s.activeLens)
+  const soloGroupId = useExploreStore((s) => s.soloGroupId)
+  const walkAnchor = useExploreStore((s) => s.walkAnchor)
   const hiddenTypes = useExploreStore((s) => s.hiddenTypes)
   const hiddenEdgeLabels = useExploreStore((s) => s.hiddenEdgeLabels)
   const hideUnconnectedByFilter = useExploreStore(
@@ -238,6 +280,7 @@ export function useExploreController({
     useState<EntityTypePopoverAnchor | null>(null)
   const [matrixConnect, setMatrixConnect] =
     useState<MatrixConnectAnchor | null>(null)
+  const [groupMenu, setGroupMenu] = useState<GroupMenuAnchor | null>(null)
   const [proxyViewportWorld, setProxyViewportWorld] = useState<Rect | null>(null)
 
   const hitRegistryRef = useRef(createHitRegistry())
@@ -252,6 +295,8 @@ export function useExploreController({
   const apertureRef = useRef<Aperture | null>(null)
   const draggingNodeIdRef = useRef<string | null>(null)
   const axisDragPreviewRef = useRef<AxisDragPreview | null>(null)
+  const groupDropPreviewRef = useRef<GroupDropPreview | null>(null)
+  const groupDragRef = useRef<GroupDrag | null>(null)
 
   // Reduced motion preference
   const reducedMotionRef = useRef(false)
@@ -355,6 +400,7 @@ export function useExploreController({
   const activeView = useExploreStore(getActiveView)
   const arrangeLayout = useExploreStore((s) => s.arrangePreview?.layout)
   const viewSpec = activeView.spec
+  const viewGrouping = activeView.grouping
   const viewMode = useMemo(() => {
     const mode = viewSpecToExploreMode(viewSpec)
     return isInspectionMode(mode) ? null : mode
@@ -365,8 +411,15 @@ export function useExploreController({
       ? (arrangeLayout ?? resolveGraphLayout(viewSpec, map.entityTypes))
       : null
   const homeSpec =
-    viewSpec.kind === 'graph' && graphLayout === 'columns' ? viewSpec : null
-  const isCloud = graphLayout === 'cloud' && !arrangeLayout
+    viewSpec.kind === 'graph' &&
+    (viewSpec.groupingMode !== undefined || graphLayout === 'columns')
+      ? viewSpec
+      : null
+  const isCloud =
+    viewSpec.kind === 'graph' &&
+    !viewSpec.groupingMode &&
+    graphLayout === 'cloud' &&
+    !arrangeLayout
 
   const focusedId =
     activeMode === null && !arrangeLayout
@@ -421,10 +474,27 @@ export function useExploreController({
 
   /** The view's own layout, or null when nodes are where the user put them. */
   const base = useMemo(() => {
-    if (homeSpec) return computeHomeLayout(scopedDoc, homeSpec, collapsedHeightOf)
+    if (homeSpec) {
+      return computeHomeLayout(scopedDoc, homeSpec, collapsedHeightOf, viewGrouping)
+    }
     if (isCloud) return computeCloudLayout(scopedDoc, collapsedHeightOf)
-    return viewMode && computeViewLayout(scopedDoc, viewMode, collapsedHeightOf)
-  }, [scopedDoc, homeSpec, isCloud, viewMode, collapsedHeightOf])
+    if (viewMode) {
+      return computeViewLayout(scopedDoc, viewMode, collapsedHeightOf, viewGrouping)
+    }
+    if (viewSpec.kind === 'graph' && viewGrouping.frames?.length && !arrangeLayout) {
+      return computeFreeformFramesStage(scopedDoc, viewGrouping, collapsedHeightOf)
+    }
+    return null
+  }, [
+    scopedDoc,
+    homeSpec,
+    isCloud,
+    viewMode,
+    viewSpec.kind,
+    viewGrouping,
+    arrangeLayout,
+    collapsedHeightOf,
+  ])
 
   const [isFreeDragging, setIsFreeDragging] = useState(false)
   /** Differences from the map's own positions while no layout is active. */
@@ -513,8 +583,45 @@ export function useExploreController({
   const layout = stage ?? base
   /** The mode that places nodes, which isn't `activeMode` for a folded ribbon. */
   const layoutMode: ExploreMode = stage ? activeInspection : viewMode
-  /** Whether nodes are where the user puts them, so dragging moves them. */
-  const isFreeform = layout === null && !arrangeLayout && viewMode === null
+  const isFreeformWithFrames =
+    viewSpec.kind === 'graph' &&
+    !homeSpec &&
+    !isCloud &&
+    !arrangeLayout &&
+    !stage &&
+    Boolean(viewGrouping.frames?.length)
+  /** Whether ungrouped nodes are where the user puts them, so dragging moves them. */
+  const isFreeform =
+    (layout === null || isFreeformWithFrames) &&
+    !arrangeLayout &&
+    viewMode === null &&
+    !stage
+
+  // Sync top-level Group containers to the explore store for the Left Vertical Group Rail.
+  const stageGroups = useMemo(
+    () =>
+      (layout?.groups ?? []).map((g) => ({
+        id: g.id,
+        label: g.label,
+        count: g.count,
+        ...(g.summary ? { summary: g.summary } : {}),
+        rect: g.rect,
+        nodeIds: g.nodeIds,
+        ...(g.entityType ? { entityType: g.entityType } : {}),
+        isDirty: g.isDirty,
+      })),
+    [layout?.groups],
+  )
+  useLayoutEffect(() => {
+    useExploreStore.getState().setStageGroups(stageGroups)
+  }, [stageGroups])
+
+  // Clear soloGroupId if its group disappears.
+  useEffect(() => {
+    if (soloGroupId && !stageGroups.some((g) => g.id === soloGroupId)) {
+      useExploreStore.getState().setSoloGroupId(null)
+    }
+  }, [soloGroupId, stageGroups])
 
   // Nodes that aren't part of the layout are left out rather than moved aside.
   const visibleMapNodes = useMemo(() => {
@@ -563,7 +670,7 @@ export function useExploreController({
   }, [settledNodes, unfoldedNodeId, cardHeights.unfolded])
 
   /** Nodes where they come to rest, unless they're dragged or summoned. */
-  const visibleRealNodes = useMemo(() => {
+  const primaryVisibleNodes = useMemo(() => {
     if (!unfoldedNodeId || !unfoldedRect) return settledNodes
     const cardSizeOf = createCardSizeOf(scopedDoc, collapsedHeightOf)
     const parted = computePartWatersPositions(
@@ -587,6 +694,146 @@ export function useExploreController({
   ])
 
   const selectedIds = useMemo(() => getSelectedNodeIds(selection), [selection])
+
+  // Floating Connected Nodes on Selection (incoming left, outgoing right) + walk-in-place.
+  const { floatingNodes, satelliteMetaById, satelliteIds } = useMemo(() => {
+    const emptyMeta = new Map<string, SatelliteMeta>()
+    const emptyIds = new Set<string>()
+    if (selectedIds.length !== 1 || activeInspection !== null) {
+      return {
+        floatingNodes: [] as MindMapNode[],
+        satelliteMetaById: emptyMeta,
+        satelliteIds: emptyIds,
+      }
+    }
+
+    const primaryById = new Map(primaryVisibleNodes.map((n) => [n.id, n]))
+    const primaryIds = new Set(primaryById.keys())
+    if (primaryIds.size >= map.nodes.length) {
+      return {
+        floatingNodes: [] as MindMapNode[],
+        satelliteMetaById: emptyMeta,
+        satelliteIds: emptyIds,
+      }
+    }
+
+    const selId = selectedIds[0]
+    const cardSizeOf = createCardSizeOf(map, collapsedHeightOf)
+    const isWalkedAnchor =
+      walkAnchor !== null &&
+      walkAnchor.nodeId === selId &&
+      !primaryIds.has(selId)
+
+    let anchorNode: MindMapNode | undefined
+    let anchorRect: Rect | undefined
+    if (isWalkedAnchor) {
+      const raw = map.nodes.find((n) => n.id === selId)
+      if (raw) {
+        const size = cardSizeOf(raw)
+        anchorNode = { ...raw, x: walkAnchor.position.x, y: walkAnchor.position.y }
+        anchorRect = {
+          x: walkAnchor.position.x,
+          y: walkAnchor.position.y,
+          width: size.width,
+          height: size.height,
+        }
+      }
+    } else {
+      const primary = primaryById.get(selId)
+      if (primary) {
+        const size = cardSizeOf(primary)
+        const width =
+          unfoldedNodeId === primary.id
+            ? UNFOLDED_CARD_WIDTH
+            : (layout?.widthByNodeId?.get(primary.id) ?? size.width)
+        anchorNode = primary
+        anchorRect = {
+          x: primary.x,
+          y: primary.y,
+          width,
+          height: size.height,
+        }
+      }
+    }
+
+    if (!anchorNode || !anchorRect) {
+      return {
+        floatingNodes: [] as MindMapNode[],
+        satelliteMetaById: emptyMeta,
+        satelliteIds: emptyIds,
+      }
+    }
+
+    const satResult = computeFloatingSatellites(
+      map,
+      anchorNode.id,
+      anchorRect,
+      primaryIds,
+      cardSizeOf,
+      effectiveHiddenEdgeLabels,
+    )
+
+    const resultNodes: MindMapNode[] = []
+    if (isWalkedAnchor) {
+      resultNodes.push(anchorNode)
+      emptyMeta.set(anchorNode.id, { role: 'walked' })
+      emptyIds.add(anchorNode.id)
+    }
+
+    for (const sat of satResult.satellites) {
+      if (primaryIds.has(sat.node.id) || emptyIds.has(sat.node.id)) continue
+      resultNodes.push({
+        ...sat.node,
+        x: sat.position.x,
+        y: sat.position.y,
+      })
+      emptyMeta.set(sat.node.id, { role: sat.role, verb: sat.verb })
+      emptyIds.add(sat.node.id)
+    }
+
+    return {
+      floatingNodes: resultNodes,
+      satelliteMetaById: emptyMeta,
+      satelliteIds: emptyIds,
+    }
+  }, [
+    selectedIds,
+    activeInspection,
+    primaryVisibleNodes,
+    map,
+    collapsedHeightOf,
+    walkAnchor,
+    unfoldedNodeId,
+    layout,
+    effectiveHiddenEdgeLabels,
+  ])
+
+  // Clear stale walkAnchor whenever selection leaves the walked node.
+  useEffect(() => {
+    if (!walkAnchor) return
+    if (selectedIds.length !== 1 || selectedIds[0] !== walkAnchor.nodeId) {
+      useExploreStore.getState().setWalkAnchor(null)
+    }
+  }, [walkAnchor, selectedIds])
+
+  const visibleRealNodes = useMemo(
+    () =>
+      floatingNodes.length > 0
+        ? [...primaryVisibleNodes, ...floatingNodes]
+        : primaryVisibleNodes,
+    [primaryVisibleNodes, floatingNodes],
+  )
+
+  const getSheetColumnsForNode = useCallback(
+    (nodeId: string, nodeType: NodeType): readonly SheetRowColumn[] | undefined => {
+      if (satelliteIds.has(nodeId)) return undefined
+      return (
+        layout?.sheetColumnsByNodeId?.get(nodeId) ??
+        layout?.sheetColumns?.get(nodeType)
+      )
+    },
+    [layout, satelliteIds],
+  )
   // Pure planned width lookup (safe during render / useMemo, zero ref reads).
   const plannedWidthOf = useCallback<WidthOf>(
     (id) =>
@@ -686,6 +933,9 @@ export function useExploreController({
       ? JSON.stringify(['cloud', ...hiddenTypes])
       : graphLayout
     : JSON.stringify([
+      homeSpec.groupingMode,
+      viewGrouping.defaultItemStyle,
+      viewGrouping.subGroupBy,
       map.entityTypes?.map(({ type, defaultGroupBy, collapsedAttributes }) => {
         const column = homeSpec.columns?.[type]
         return [
@@ -949,13 +1199,20 @@ export function useExploreController({
     [visibleRealNodes, proxyNodes],
   )
 
-  // Dims what in-place tools leave out. Layouts leave their others out entirely.
+  // Dims what in-place tools or Group Solo leave out. Layouts leave their others out entirely.
   const dimmedIds = useMemo<ReadonlySet<string> | undefined>(() => {
+    const soloGroup = soloGroupId
+      ? layout?.groups?.find((g) => g.id === soloGroupId)
+      : undefined
+    const soloSet = soloGroup ? new Set(soloGroup.nodeIds) : null
+
     const keepSet: ReadonlySet<string> | null = hoveredProvenance?.pathNodeIds
       .size
       ? hoveredProvenance.pathNodeIds
       : (ribbon?.nodeIds ??
-        (activeInspection === null && lensMatches ? lensMatches.nodeIds : null))
+        (activeInspection === null && lensMatches
+          ? lensMatches.nodeIds
+          : soloSet))
 
     const explicitDimmed = layout?.sheetFilteredOutIds
 
@@ -963,6 +1220,7 @@ export function useExploreController({
 
     const dimmed = new Set<string>()
     for (const node of visibleRealNodes) {
+      if (satelliteIds.has(node.id)) continue
       if (keepSet && !keepSet.has(node.id) && !workingSetIds.has(node.id)) {
         dimmed.add(node.id)
       } else if (explicitDimmed?.has(node.id)) {
@@ -971,6 +1229,7 @@ export function useExploreController({
     }
     return dimmed.size > 0 ? dimmed : undefined
   }, [
+    soloGroupId,
     hoveredProvenance,
     ribbon,
     activeInspection,
@@ -978,6 +1237,7 @@ export function useExploreController({
     lensMatches,
     visibleRealNodes,
     workingSetIds,
+    satelliteIds,
   ])
 
   // Forced highlighted edges (provenance beams + active ribbon edges).
@@ -1050,25 +1310,153 @@ export function useExploreController({
     [layout],
   )
 
-  // Drag lifecycle: Axis counterfactual delta preview + Drag-to-Mutate on drop.
-  const onItemDragStart = useEventCallback((id: string) => {
-    if (isProxyNodeId(id)) return
+  // Walk-in-place when clicking a floating connected satellite node.
+  const onWalkSatellite = useEventCallback((nodeId: string): boolean => {
+    const meta = satelliteMetaById.get(nodeId)
+    if (!meta || meta.role === 'walked') return false
+    const satNode = placedById.get(nodeId)
+    if (!satNode) return false
+    const originNodeId =
+      useExploreStore.getState().walkAnchor?.originNodeId ??
+      selectedIds[0] ??
+      nodeId
+    useExploreStore.getState().setWalkAnchor({
+      nodeId,
+      position: { x: satNode.x, y: satNode.y },
+      originNodeId,
+    })
+    run(ops.selectNodes([nodeId]))
+    return true
+  })
+
+  const onReturnFromWalk = useEventCallback(() => {
+    const origin = useExploreStore.getState().walkAnchor?.originNodeId
+    useExploreStore.getState().setWalkAnchor(null)
+    if (origin) {
+      run(ops.selectNodes([origin]))
+      onRevealNode(origin)
+    } else {
+      run(ops.select(null))
+    }
+  })
+
+  const onOpenSatelliteInGraph = useEventCallback((nodeId: string) => {
+    useExploreStore.getState().setWalkAnchor(null)
+    useExploreStore.getState().selectView(GRAPH_VIEW_ID)
+    run(ops.selectNodes([nodeId]))
+    onRevealNode(nodeId)
+  })
+
+  // World-space Group Container Dragging (Rule 1: All Groups are draggable themselves).
+  const getWorldDragHandleAt = useEventCallback(
+    (worldPoint: Point, _screenPoint: Point): string | null => {
+      const hit = hitRegistryRef.current.findWorldAt(worldPoint)
+      if (!hit) return null
+      if (hit.kind === 'group-drag') return hit.groupId
+      if (hit.kind === 'edit-entity-type' && layout?.groups) {
+        const match = layout.groups.find(
+          (g) => g.draggable && contains(g.headerRect, worldPoint),
+        )
+        return match?.id ?? null
+      }
+      return null
+    },
+  )
+
+  const onWorldDragStart = useEventCallback((groupId: string) => {
+    const group = layout?.groups?.find((g) => g.id === groupId)
+    if (!group) return
     playSound('lift')
-    draggingNodeIdRef.current = id
-    if (isFreeform && !unfoldedRect) {
-      // Nodes move on the map itself, so start from where they're shown.
+    const baseOffset =
+      getActiveView(useExploreStore.getState()).grouping.groupOffsets?.[
+        groupId
+      ] ?? { x: 0, y: 0 }
+    const nodeStarts = new Map<string, Point>()
+    for (const nid of group.nodeIds) {
+      const placed = placedById.get(nid)
+      if (placed) nodeStarts.set(nid, { x: placed.x, y: placed.y })
+    }
+    groupDragRef.current = {
+      groupId,
+      baseOffset,
+      delta: { x: 0, y: 0 },
+      nodeStarts,
+    }
+    canvasRef.current?.requestDraw()
+  })
+
+  const onWorldDragMove = useEventCallback((groupId: string, delta: Point) => {
+    const active = groupDragRef.current
+    if (!active || active.groupId !== groupId) return
+    active.delta = delta
+    const nextOverrides = new Map<string, Point>()
+    for (const [nid, start] of active.nodeStarts) {
+      nextOverrides.set(nid, { x: start.x + delta.x, y: start.y + delta.y })
+    }
+    setDragOverrides(nextOverrides)
+    canvasRef.current?.requestDraw()
+  })
+
+  const onWorldDragEnd = useEventCallback((groupId: string, delta: Point) => {
+    const active = groupDragRef.current
+    groupDragRef.current = null
+    setDragOverrides(null)
+    if (!active || active.groupId !== groupId) return
+    playSound('drop')
+    useExploreStore.getState().setGroupOffset(groupId, {
+      x: active.baseOffset.x + delta.x,
+      y: active.baseOffset.y + delta.y,
+    })
+    canvasRef.current?.requestDraw()
+  })
+
+  const onWorldDragCancel = useEventCallback((_groupId: string) => {
+    groupDragRef.current = null
+    setDragOverrides(null)
+    canvasRef.current?.requestDraw()
+  })
+
+  // Drag lifecycle: Rule 2 (locked by default in List/Grid/Table, Free opt-in, cross-group semantic drop).
+  const onItemDragStart = useEventCallback((id: string) => {
+    if (isProxyNodeId(id) || satelliteIds.has(id)) return
+    const ownerGroup = layout?.groups
+      ? findOwnerGroup(layout.groups, id)
+      : null
+    const isUngroupedFreeform = isFreeform && !ownerGroup && !unfoldedRect
+
+    if (isUngroupedFreeform) {
+      playSound('lift')
+      draggingNodeIdRef.current = id
       if (freePositions) {
         run(ops.shiftLayout({ kind: 'positions', positions: freePositions }))
       }
       setIsFreeDragging(true)
-    } else {
-      const ids = selectedIds.includes(id) ? selectedIds : [id]
-      const nodes = ids.flatMap((dragged) => placedById.get(dragged) ?? [])
-      dragRef.current = {
-        id,
-        starts: new Map(nodes.map(({ id: key, x, y }) => [key, { x, y }])),
-        positions: null,
-      }
+      canvasRef.current?.requestDraw()
+      return
+    }
+
+    const canFreeDragInGroup =
+      (isFreeform && !ownerGroup) || ownerGroup?.itemStyle === 'free'
+    const canDropToOtherGroup =
+      hasAnyWritableDropTarget(layout?.groups) ||
+      layoutMode?.kind === 'gravity' ||
+      layoutMode?.kind === 'corral' ||
+      layoutMode?.kind === 'axis' ||
+      layoutMode?.kind === 'pivot' ||
+      (layoutMode?.kind === 'sheet' && Boolean(layoutMode.groupBy))
+
+    const locked = !canFreeDragInGroup && !canDropToOtherGroup
+    draggingNodeIdRef.current = id
+    if (!locked) playSound('lift')
+
+    const ids = selectedIds.includes(id) ? selectedIds : [id]
+    const nodes = ids.flatMap((dragged) => placedById.get(dragged) ?? [])
+    dragRef.current = {
+      id,
+      starts: new Map(nodes.map(({ id: key, x, y }) => [key, { x, y }])),
+      positions: null,
+      ownerGroupId: ownerGroup?.id ?? null,
+      locked,
     }
     canvasRef.current?.requestDraw()
   })
@@ -1076,9 +1464,11 @@ export function useExploreController({
   /** Returns whether it handled the move, rather than leaving it to the map. */
   const onItemMove = useEventCallback(
     (id: string, x: number, y: number): boolean => {
+      if (satelliteIds.has(id)) return true
       const drag = dragRef.current
       const start = drag?.starts.get(id)
       if (!drag || !start) return !isFreeform
+      if (drag.locked) return true
       const snap =
         isFreeform && useSettings.getState().snapToGrid
           ? snapToGrid
@@ -1099,6 +1489,7 @@ export function useExploreController({
   const endDrag = () => {
     draggingNodeIdRef.current = null
     axisDragPreviewRef.current = null
+    groupDropPreviewRef.current = null
     dragRef.current = null
     setDragOverrides(null)
     setIsFreeDragging(false)
@@ -1118,57 +1509,89 @@ export function useExploreController({
       }
 
       const dragId = draggingNodeIdRef.current
-      if (dragId && layout?.axisGeometry && world) {
-        const geom = layout.axisGeometry
-        const targetLane =
-          geom.lanes.find((l) => contains(l.rect, world)) ??
-          geom.lanes.find(
-            (l) =>
-              world.x >= l.rect.x &&
-              world.x <= l.rect.x + l.rect.width &&
-              world.y >= l.rect.y - 32 &&
-              world.y <= l.rect.y + l.rect.height + 80,
+      if (dragId && world && !dragRef.current?.locked) {
+        const doc = store.getState().graph.document
+        const draggedNode = doc.nodes.find((n) => n.id === dragId)
+
+        if (layout?.groups?.length && draggedNode) {
+          const targetGroup = findDropTargetGroupAt(
+            layout.groups,
+            world,
+            [draggedNode],
           )
-        const draggedNode = store
-          .getState()
-          .graph.document.nodes.find((n) => n.id === dragId)
-        let deltaValue: number | undefined
-        let sampleRaw: string | undefined
-        if (draggedNode && isEntityNode(draggedNode)) {
-          const stats = getTypePropertyStats(
-            store.getState().graph.document,
-            geom.entityType,
-          )
-          const aggStat =
-            stats.find((s) => s.isCurrency && s.key !== geom.propertyKey) ??
-            stats.find(
-              (s) =>
-                s.isNumeric &&
-                s.coverage >= 0.5 &&
-                s.key !== geom.propertyKey &&
-                s.key.toLowerCase() !== 'year',
+          const sameGroup =
+            targetGroup !== null &&
+            targetGroup.nodeIds.includes(dragId) &&
+            !targetGroup.subGroups?.length
+          let deltaValue: number | undefined
+          let sampleRaw: string | undefined
+          if (targetGroup && !sameGroup && isEntityNode(draggedNode)) {
+            const stats = getTypePropertyStats(doc, draggedNode.type)
+            const excluded = new Set(
+              targetGroup.dropTarget?.changes.map((c) => c.key) ?? [],
             )
-          if (aggStat) {
-            const raw = getEntityProperty(draggedNode, aggStat.key)
-            if (raw) {
-              const parsed = parsePropertyNumber(raw)
-              if (parsed !== null) {
-                deltaValue = parsed
-                sampleRaw = raw
+            const aggStat =
+              stats.find((s) => s.isCurrency && !excluded.has(s.key)) ??
+              stats.find(
+                (s) =>
+                  s.isNumeric &&
+                  s.coverage >= 0.5 &&
+                  !excluded.has(s.key) &&
+                  s.key.toLowerCase() !== 'year',
+              )
+            if (aggStat) {
+              const raw = getEntityProperty(draggedNode, aggStat.key)
+              if (raw) {
+                const parsed = parsePropertyNumber(raw)
+                if (parsed !== null) {
+                  deltaValue = parsed
+                  sampleRaw = raw
+                }
               }
             }
           }
+
+          groupDropPreviewRef.current =
+            targetGroup && !sameGroup && targetGroup.dropTarget
+              ? {
+                  nodeId: dragId,
+                  targetGroupId: targetGroup.id,
+                  previewLabel: targetGroup.dropTarget.previewLabel,
+                  deltaValue,
+                  sampleRaw,
+                }
+              : null
+          if (layout.axisGeometry) {
+            axisDragPreviewRef.current = {
+              nodeId: dragId,
+              targetLaneKey:
+                targetGroup && !sameGroup ? targetGroup.label : null,
+              deltaValue,
+              sampleRaw,
+            }
+          }
+          needsDraw = true
+        } else if (layout?.axisGeometry) {
+          const geom = layout.axisGeometry
+          const targetLane =
+            geom.lanes.find((l) => contains(l.rect, world)) ??
+            geom.lanes.find(
+              (l) =>
+                world.x >= l.rect.x &&
+                world.x <= l.rect.x + l.rect.width &&
+                world.y >= l.rect.y - 32 &&
+                world.y <= l.rect.y + l.rect.height + 80,
+            )
+          axisDragPreviewRef.current = {
+            nodeId: dragId,
+            targetLaneKey: targetLane?.key ?? null,
+          }
+          needsDraw = true
         }
-        axisDragPreviewRef.current = {
-          nodeId: dragId,
-          targetLaneKey: targetLane?.key ?? null,
-          deltaValue,
-          sampleRaw,
-        }
-        needsDraw = true
       }
 
       if (
+        layout?.groups?.length ||
         effectiveSheetHeaders?.length ||
         layout?.pivotGeometry ||
         layout?.ribbonGeometry ||
@@ -1190,12 +1613,21 @@ export function useExploreController({
 
   const onItemDragEnd = useEventCallback(
     (id: string, worldPoint: Point, _screenPoint: Point) => {
-      const dropped = dragRef.current?.positions
+      const finishedDrag = dragRef.current
+      const dropped = finishedDrag?.positions
       endDrag()
-      if (isProxyNodeId(id)) return
+      if (isProxyNodeId(id) || satelliteIds.has(id)) return
+      if (finishedDrag?.locked) {
+        canvasRef.current?.requestDraw()
+        return
+      }
       playSound('drop')
 
-      if (isFreeform) {
+      const ownerGroup = layout?.groups
+        ? findOwnerGroup(layout.groups, id)
+        : null
+
+      if (isFreeform && !ownerGroup) {
         if (dropped) {
           const positions = new Map([...(freePositions ?? []), ...dropped])
           run(ops.shiftLayout({ kind: 'positions', positions }))
@@ -1214,66 +1646,64 @@ export function useExploreController({
       )
       /** Changes only the dragged nodes of the type this drop target is for. */
       const drop = (
-        entityType: EntityNodeType,
+        entityType: EntityNodeType | undefined,
         changes: readonly ops.PropertyChange[],
-      ) => {
+      ): boolean => {
         const ids = draggedNodes
-          .filter((node) => node.type === entityType)
+          .filter((node) => !entityType || node.type === entityType)
           .map((node) => node.id)
-        if (ids.length > 0) run(ops.batchSetProperties(ids, changes))
+        if (ids.length === 0 || changes.length === 0) return false
+        run(ops.batchSetProperties(ids, changes))
+        return true
       }
 
+      // 1. Unified Group semantic drop target (works across Board, Timeline, 2D Grid, Table/Column sub-groups)
+      if (layout?.groups?.length) {
+        const targetGroup = findDropTargetGroupAt(
+          layout.groups,
+          worldPoint,
+          draggedNodes,
+        )
+        const droppedInSameFreeGroup =
+          ownerGroup?.itemStyle === 'free' &&
+          targetGroup !== null &&
+          targetGroup.id === ownerGroup.id
+        if (targetGroup?.dropTarget && !droppedInSameFreeGroup) {
+          const applied = drop(
+            targetGroup.dropTarget.entityType,
+            targetGroup.dropTarget.changes,
+          )
+          if (applied && ownerGroup?.itemStyle === 'free') {
+            for (const nid of draggedIds) {
+              useExploreStore.getState().setFreeNodeOffset(ownerGroup.id, nid, null)
+            }
+          }
+          canvasRef.current?.requestDraw()
+          return
+        }
+      }
+
+      // 2. Opt-in `Free` Group item style: persist group-local offsets (non-destructive)
+      if (ownerGroup?.itemStyle === 'free' && dropped && layout?.groupAutoPositions) {
+        for (const [nid, dropPt] of dropped) {
+          if (!ownerGroup.nodeIds.includes(nid)) continue
+          const autoPt = layout.groupAutoPositions.get(nid)
+          if (!autoPt) continue
+          useExploreStore.getState().setFreeNodeOffset(ownerGroup.id, nid, {
+            x: dropPt.x - autoPt.x,
+            y: dropPt.y - autoPt.y,
+          })
+        }
+        canvasRef.current?.requestDraw()
+        return
+      }
+
+      // 3. Inspection drops (Corral / Gravity) & fallback axis/pivot drops
       if (layoutMode?.kind === 'axis' && layout?.axisGeometry) {
         const lane = getAxisLaneAt(worldPoint)
         if (lane) {
           drop(lane.entityType, [{ key: lane.propertyKey, value: lane.value }])
         }
-      } else if (
-        layoutMode?.kind === 'sheet' &&
-        layoutMode.groupBy &&
-        layout?.sheetHeaders
-      ) {
-        const unfoldedHeader = layout.sheetHeaders.find(
-          (h) => h.entityType === layoutMode.entityType && h.isUnfolded,
-        )
-        const band = unfoldedHeader?.bands?.find((b) =>
-          contains(b.rect, worldPoint),
-        )
-        if (band) {
-          drop(layoutMode.entityType, [
-            { key: layoutMode.groupBy, value: band.value },
-          ])
-        }
-      } else if (
-        layoutMode?.kind === 'pivot' &&
-        layoutMode.mode === 'card-grid' &&
-        layoutMode.entityType &&
-        layout?.pivotGeometry
-      ) {
-        const { entityType, colKey, rowKey } = layoutMode
-        const geom = layout.pivotGeometry
-        const col = geom.cols.find(
-          (c) => worldPoint.x >= c.x && worldPoint.x <= c.x + c.width,
-        )
-        const row = geom.rows.find(
-          (r) => worldPoint.y >= r.y && worldPoint.y <= r.y + r.height,
-        )
-        const changes: ops.PropertyChange[] = []
-        const addChange = (key?: string, value?: string) => {
-          // Values reached through a relationship can't be set on the card.
-          if (
-            !key ||
-            value === undefined ||
-            key.includes('.') ||
-            findAttribute(document, entityType, key)?.kind === 'relationship'
-          ) {
-            return
-          }
-          changes.push({ key, value: value === 'Unset' ? null : value })
-        }
-        addChange(colKey, col?.key)
-        addChange(rowKey, row?.key)
-        drop(entityType, changes)
       } else if (
         layoutMode?.kind === 'corral' &&
         layoutMode.tab === 'missing' &&
@@ -1355,6 +1785,61 @@ export function useExploreController({
 
       const explore = useExploreStore.getState()
       switch (worldHit.kind) {
+        case 'group-drag':
+          return true
+
+        case 'group-menu': {
+          const anchorScreen = canvasRef.current?.toScreen({
+            x: worldHit.rect.x + worldHit.rect.width,
+            y: worldHit.rect.y + worldHit.rect.height,
+          })
+          setGroupMenu({
+            groupId: worldHit.groupId,
+            anchorPoint: anchorScreen ?? screen,
+          })
+          return true
+        }
+
+        case 'group-style':
+          explore.setGroupItemStyle(worldHit.groupId, worldHit.style)
+          return true
+
+        case 'group-tidy':
+          explore.tidyGroup(worldHit.groupId)
+          return true
+
+        case 'group-sort': {
+          const toggleDir = (key?: string | null, dir?: 'asc' | 'desc') =>
+            key === worldHit.key && dir === 'asc' ? 'desc' : 'asc'
+          const curView = getActiveView(explore)
+          if (
+            curView.spec.kind === 'graph' &&
+            !curView.spec.groupingMode &&
+            worldHit.entityType
+          ) {
+            const sort = curView.spec.columns?.[worldHit.entityType]?.sort
+            const dir = toggleDir(sort?.key, sort?.dir)
+            explore.updateActiveViewSpec((spec) =>
+              updateGraphColumn(spec, worldHit.entityType!, {
+                sort: { key: worldHit.key, dir },
+              }),
+            )
+          } else {
+            const curSort =
+              curView.spec.kind === 'sheet' && curView.spec.config.sortKey
+                ? {
+                    key: curView.spec.config.sortKey,
+                    dir: curView.spec.config.sortDir,
+                  }
+                : curView.grouping.sort
+            explore.setViewSort({
+              key: worldHit.key,
+              dir: toggleDir(curSort?.key, curSort?.dir),
+            })
+          }
+          return true
+        }
+
         case 'edit-entity-type':
           setTypeEditor({ entityType: worldHit.entityType, anchorPoint: screen })
           return true
@@ -1507,11 +1992,25 @@ export function useExploreController({
           ? new Map([[layoutMode.entityType, layoutMode.groupBy]])
           : undefined
 
+      const activeGroupDrag: ActiveGroupDrag | null = groupDragRef.current
+        ? {
+            groupId: groupDragRef.current.groupId,
+            delta: groupDragRef.current.delta,
+          }
+        : null
+
       return {
         document: placedDoc,
         heightOf,
         widthOf,
         hoveredWorldPoint: lastWorldPointRef.current,
+        groups: layout?.groups,
+        activeGroupDrag,
+        groupDropPreview: groupDropPreviewRef.current,
+        activeGroupSort: viewGrouping.sort ?? null,
+        soloGroupId,
+        cardGridMeta: layout?.cardGridMeta ?? null,
+        timelineMeta: layout?.timelineMeta ?? null,
         editableHeaders: layoutMode === null,
         sheetHeaders: effectiveSheetHeaders,
         sheetSortBy: layout?.sheetSortBy,
@@ -1546,6 +2045,8 @@ export function useExploreController({
       widthOf,
       effectiveSheetHeaders,
       layout,
+      viewGrouping.sort,
+      soloGroupId,
       baseDoc,
       summonFootprints,
       ghostSlotRef,
@@ -1659,6 +2160,17 @@ export function useExploreController({
     compareBottomPortNodeIds,
     timelineArcNodeIds: layout?.timelineArcNodeIds,
     sheetColumns: layout?.sheetColumns,
+    getSheetColumnsForNode,
+    satelliteMetaById,
+    satelliteIds,
+    onWalkSatellite,
+    onReturnFromWalk,
+    onOpenSatelliteInGraph,
+    getWorldDragHandleAt,
+    onWorldDragStart,
+    onWorldDragMove,
+    onWorldDragEnd,
+    onWorldDragCancel,
     plannedWidthOf,
     compareKeys: layout?.compareGeometry?.compareKeys as
       | readonly CompareDiffKey[]
@@ -1691,5 +2203,10 @@ export function useExploreController({
     handleRemoveRollup,
     matrixConnect,
     setMatrixConnect,
+    groupMenu,
+    groupMenuGroup: groupMenu
+      ? (layout?.groups?.find((g) => g.id === groupMenu.groupId) ?? null)
+      : null,
+    setGroupMenu,
   }
 }
