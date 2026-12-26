@@ -125,3 +125,9 @@ export const SearchIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="m10.25 10.25 3.5 3.5" />
   </Icon>
 )
+
+export const PlayIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M4 2.5 13 8l-9 5.5Z" />
+  </Icon>
+)

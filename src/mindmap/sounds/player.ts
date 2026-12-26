@@ -1,20 +1,6 @@
-import { play, type BuiltinCue } from '@anaarsonist/ruido'
+import { play } from '@anaarsonist/ruido'
 import { useSettings } from '../state/settings'
-
-const cues = {
-  hover: 'type',
-  select: 'select',
-  create: 'open',
-  remove: 'close',
-  connect: 'success',
-  lift: 'tap',
-  drop: 'toggle',
-  open: 'open',
-  close: 'close',
-  change: 'toggle',
-} as const satisfies Record<string, BuiltinCue>
-
-export type Cue = keyof typeof cues
+import type { Cue } from './preferences'
 
 let lastPlayed = -Infinity
 let lastHover = -Infinity
@@ -36,7 +22,14 @@ export function playSound(cue: Cue) {
     lastPlayed = now
   }
 
-  play(cues[cue], {
+  previewSound(cue)
+}
+
+export function previewSound(cue: Cue) {
+  const { sounds, soundEvents } = useSettings.getState()
+  const event = soundEvents[cue]
+  if (!sounds || !event.enabled) return
+  play(event.sound, {
     emphasis: cue === 'connect' || cue === 'create' ? 'normal' : 'subtle',
     volume: cue === 'hover' ? 0.16 : 0.45,
   })

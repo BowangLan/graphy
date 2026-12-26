@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import * as ops from '../../graph/operations'
 import { makeTestGraph, testEdge, testNode } from '../../graph/testing'
 import { parseSettings, useSettings } from '../state/settings'
-import { playSound } from './player'
+import { playSound, previewSound } from './player'
 import { graphCue } from './use-map-sounds'
 
 vi.mock('@anaarsonist/ruido', () => ({ play: vi.fn(), stopAll: vi.fn() }))
@@ -23,14 +23,14 @@ test('selection, editing and connection changes have distinct feedback', () => {
   expect(graphCue(selected, before)).toBe('select')
   expect(graphCue(graph.run(ops.selectNodes(['b'])), selected)).toBeUndefined()
   const editing = graph.run(ops.edit('b'))
-  expect(graphCue(editing, selected)).toBe('open')
-  expect(graphCue(graph.run(ops.stopEditing('b')), editing)).toBe('close')
+  expect(graphCue(editing, selected)).toBe('edit')
+  expect(graphCue(graph.run(ops.stopEditing('b')), editing)).toBe('finish')
   const connected = {
     ...before,
     document: { ...before.document, edges: [testEdge('a', 'b')] },
   }
   expect(graphCue(connected, before)).toBe('connect')
-  expect(graphCue(before, connected)).toBe('remove')
+  expect(graphCue(before, connected)).toBe('disconnect')
 })
 
 test('drag updates and typing are silent', () => {
@@ -46,6 +46,7 @@ test('drag updates and typing are silent', () => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  vi.clearAllMocks()
 })
 
 test('mute prevents audio initialization and simultaneous cues play once', () => {
@@ -73,4 +74,24 @@ test('mute prevents audio initialization and simultaneous cues play once', () =>
     emphasis: 'subtle',
     volume: 0.45,
   })
+})
+
+test('custom sounds and individual mute apply to playback and previews', () => {
+  const settings = parseSettings({
+    soundEvents: { edit: { enabled: false }, open: { sound: 'notify' } },
+  })
+  vi.spyOn(useSettings, 'getState').mockReturnValue(settings)
+  vi.stubGlobal('window', {})
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  playSound('edit')
+  previewSound('edit')
+  expect(play).not.toHaveBeenCalled()
+  clock.mockReturnValue(1050)
+  playSound('open')
+  previewSound('open')
+  expect(play).toHaveBeenCalledTimes(2)
+  expect(play).toHaveBeenCalledWith('notify', expect.anything())
+  settings.sounds = false
+  previewSound('open')
+  expect(play).toHaveBeenCalledTimes(2)
 })

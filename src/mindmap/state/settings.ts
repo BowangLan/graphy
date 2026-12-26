@@ -3,12 +3,14 @@ import { persist } from 'zustand/middleware'
 import type { GridStyle } from '../../canvas/grid'
 import { EDGE_TYPES, NODE_COLORS } from '../../graph/model'
 import type { EdgeType, NodeColor } from '../../graph/model'
+import { parseSounds, type SoundPreferences } from '../sounds/preferences'
 
 /** What happens when a single node is selected. */
 export type FocusBehavior = 'highlight' | 'relayout'
 
 /** Preferences for this browser, not part of a map. */
 export type Settings = {
+  soundEvents: SoundPreferences
   sounds: boolean
   grid: GridStyle
   /** Applies to nodes as they're dragged. */
@@ -27,6 +29,7 @@ export type Settings = {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  soundEvents: parseSounds(null),
   sounds: true,
   grid: 'dots',
   snapToGrid: false,
@@ -38,7 +41,8 @@ export const DEFAULT_SETTINGS: Settings = {
   focusExpandNode: false,
 }
 
-const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = {
+type SimpleSettings = Omit<Settings, 'soundEvents'>
+const ALLOWED: { [K in keyof SimpleSettings]: readonly Settings[K][] } = {
   sounds: [true, false],
   grid: ['dots', 'lines', 'none'],
   snapToGrid: [true, false],
@@ -52,12 +56,19 @@ const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = {
 
 /** Uses the default for anything missing or no longer valid. */
 export function parseSettings(saved: unknown): Settings {
-  const values = Object.entries(saved ?? {}).filter(([key, value]) =>
-    (ALLOWED[key as keyof Settings] as readonly unknown[] | undefined)?.includes(
-      value,
-    ),
-  )
-  return { ...DEFAULT_SETTINGS, ...Object.fromEntries(values) }
+  const settings = { ...DEFAULT_SETTINGS }
+  for (const [key, value] of Object.entries(saved ?? {})) {
+    if (key === 'soundEvents') settings.soundEvents = parseSounds(value)
+    else if (
+      Object.hasOwn(ALLOWED, key) &&
+      (ALLOWED[key as keyof SimpleSettings] as readonly unknown[]).includes(
+        value,
+      )
+    ) {
+      Object.assign(settings, { [key]: value })
+    }
+  }
+  return settings
 }
 
 /** Saved in this browser. Change them with `useSettings.setState`. */

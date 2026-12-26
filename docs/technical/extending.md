@@ -55,4 +55,4 @@ Add it to `NODE_COLORS` in [`model.ts`](../../src/graph/model.ts) and a matching
 
 ## Customize interaction sounds
 
-Map each Graphy interaction to a [Ruido](https://ruido.ana.sh/) built-in cue in [player.ts](../../src/mindmap/sounds/player.ts). The default Glass theme supplies the sounds. Hover uses a quieter cue with its own cooldown so it never suppresses the next click.
+Map each Graphy interaction to a [Ruido](https://ruido.ana.sh/) built-in cue in [preferences.ts](../../src/mindmap/sounds/preferences.ts). Add its key to a group in [SoundSettings.tsx](../../src/mindmap/settings/SoundSettings.tsx) and call `playSound` at the interaction. The default Glass theme supplies the sounds. Hover uses a quieter cue with its own cooldown so it never suppresses the next click.

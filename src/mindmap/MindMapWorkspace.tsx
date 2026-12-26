@@ -264,7 +264,7 @@ export function MindMapWorkspace({
     (nextPresetId: string) => {
       const preset = GRAPH_PRESETS.find((entry) => entry.id === nextPresetId)
       if (!preset) return
-      playSound('change')
+      playSound('preset')
       const document = preset.createDocument()
       setPresetId(nextPresetId)
       setChosenType(document.entityTypes?.[0]?.type ?? DEFAULT_NODE_TYPE)

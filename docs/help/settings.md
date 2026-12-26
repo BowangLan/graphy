@@ -18,6 +18,12 @@ Click the settings button in the bottom-right toolbar, or press `Ctrl/Cmd+,` whe
 | Hide other nodes    | On or off (in focus layout)                          | Off       |
 | Expand focused node | On or off (in focus layout)                          | Off       |
 
+## Sounds
+
+Open **Settings → Sounds** to choose a sound for each node, connection, or interface event. Use the switch beside an event to mute it while keeping its sound. Selecting a sound previews it when the event and **Sound Effects** are on. Press the play button to hear it again.
+
+**Sound Effects** mutes everything without clearing individual choices. **Reset Event Sounds** restores the default sounds and turns all events back on, leaving the master switch and general settings unchanged.
+
 ## How settings behave
 
 - Changes apply right away and are saved in this browser. They aren't part of a map.

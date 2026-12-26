@@ -41,11 +41,6 @@ export function SettingsForm() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Switch
-        label="Sound Effects"
-        checked={settings.sounds}
-        onCheckedChange={(sounds) => set({ sounds })}
-      />
       <div className="flex flex-col gap-1.5">
         <Switch
           label="Snap to Grid"

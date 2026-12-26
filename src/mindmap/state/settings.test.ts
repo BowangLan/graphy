@@ -37,3 +37,32 @@ test('parseSettings accepts valid focus behavior settings and drops invalid ones
     }),
   ).toEqual(DEFAULT_SETTINGS)
 })
+
+test('saved sound choices survive reload independently of master mute', () => {
+  const saved = {
+    ...DEFAULT_SETTINGS,
+    sounds: false,
+    soundEvents: {
+      ...DEFAULT_SETTINGS.soundEvents,
+      hover: { enabled: false, sound: 'notify' },
+      edit: { enabled: true, sound: 'tap' },
+    },
+  }
+  expect(parseSettings(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
+})
+
+test('invalid and missing event fields fall back independently', () => {
+  const { soundEvents } = parseSettings({
+    soundEvents: {
+      hover: { enabled: false, sound: 'missing' },
+      select: { enabled: 'no', sound: 'toggle' },
+      open: null,
+      obsolete: {},
+    },
+  })
+  expect(soundEvents).toEqual({
+    ...DEFAULT_SETTINGS.soundEvents,
+    hover: { enabled: false, sound: 'type' },
+    select: { enabled: true, sound: 'toggle' },
+  })
+})
