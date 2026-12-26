@@ -37,6 +37,7 @@ export const EntityNode = memo(function EntityNode({
   if (isEditing) {
     return (
       <EntityEditor
+        entity={entityType}
         typeLabel={typeLabel}
         data={data}
         onChange={onChange}

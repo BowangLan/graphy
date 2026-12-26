@@ -6,6 +6,7 @@ export function createBlankDocument(): MindMapDocument {
     {
       type: 'entity:node',
       label: 'Entity',
+      attributes: [],
       icon: 'database',
       color: 'blue',
       colorMode: 'left',

@@ -1,3 +1,4 @@
+import { getAttributes } from '../../graph/attributes'
 import { Button } from '../../components/ui/button'
 import { Checkbox } from '../../components/ui/checkbox'
 import { ChevronDownIcon } from '../../components/ui/icons'
@@ -22,7 +23,7 @@ export function CollapsedAttributes({ entity }: { entity: EntityTypeConfig }) {
   const nodes = useGraph((graph) => graph.document.nodes)
   const run = useRun()
   const selected = entity.collapsedAttributes ?? []
-  const keys = new Set(entity.derivedAttributes?.map(rule => rule.key))
+  const keys = new Set(getAttributes(entity).map((rule) => rule.key))
   for (const node of nodes) {
     if (node.type !== entity.type || !isEntityNode(node)) continue
     for (const { key } of node.data.properties) {

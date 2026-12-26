@@ -9,8 +9,18 @@ export type EntityProperty = {
   derivedValues?: readonly string[]
 }
 
-export type DerivedAttribute = {
-  key: string
+export type AttributeBase = { key: string; required?: boolean }
+
+export type ManualAttribute = AttributeBase &
+  (
+    | { kind: 'text' | 'number' | 'date' | 'boolean' }
+    | { kind: 'singleChoice' | 'multipleChoice'; options: readonly string[] }
+  )
+
+export type EntityAttribute = ManualAttribute | DerivedAttribute
+
+export type DerivedAttribute = AttributeBase & {
+  kind: 'relationship'
   target: EntityNodeType
   direction: 'outgoing' | 'incoming'
   relationship?: string
@@ -95,12 +105,16 @@ export type CollapsedAttributeView = 'row' | 'badge' | 'stat' | 'text'
 
 /** Schema definition for a dynamic entity type in a graph document. */
 export type EntityTypeConfig = {
-  derivedAttributes?: readonly DerivedAttribute[]
+  attributes?: readonly EntityAttribute[]
+  /** Legacy documents stored only relationship fields. */
+  derivedAttributes?: readonly Omit<DerivedAttribute, 'kind'>[]
   defaultGroupBy?: string | null
   /** Property keys shown below the name on collapsed cards, in display order. */
   collapsedAttributes?: readonly string[]
   /** Styles are keyed by property so hiding or moving an attribute preserves its view. */
-  collapsedAttributeViews?: Readonly<Partial<Record<string, CollapsedAttributeView>>>
+  collapsedAttributeViews?: Readonly<
+    Partial<Record<string, CollapsedAttributeView>>
+  >
   type: EntityNodeType
   label: string
   icon: IconName

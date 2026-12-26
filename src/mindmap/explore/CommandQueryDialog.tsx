@@ -23,6 +23,8 @@ import {
   type MindMapNode,
   type NodeType,
 } from '../../graph/model'
+import { findAttribute, getAttributes, valueError } from '../../graph/attributes'
+import { AttributeInput } from '../entity-types/AttributeInput'
 import { createNode, getEntityTypeConfig } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
 import {
@@ -258,12 +260,16 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
     [entityTypes],
   )
 
-  const seededKeys = useMemo(() => {
+  const captureKeys = () => {
     if (!effectiveCaptureType) return []
+    const declared = getAttributes(getEntityTypeConfig(document.entityTypes, effectiveCaptureType)).filter(field => field.kind !== 'relationship')
+    if (declared.length) return declared.map(field => field.key)
     const stats = getEditablePropertyStats(document, effectiveCaptureType)
     const high = stats.filter((s) => s.coverage >= 0.35).map((s) => s.key)
     return (high.length > 0 ? high : stats.map((s) => s.key)).slice(0, 4)
-  }, [document, effectiveCaptureType])
+  }
+  const seededKeys = captureKeys()
+  const captureValue = (key: string) => Object.hasOwn(propValues, key) ? propValues[key] : ''
 
   const targetNodeOptions = useMemo<SelectOption<string>[]>(
     () => [
@@ -294,13 +300,15 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
     return verbs.slice(0, 5)
   }, [document, effectiveCaptureType, connectDir])
 
+  const invalidCapture = effectiveCaptureType && seededKeys.some(key =>
+    valueError(findAttribute(document, effectiveCaptureType, key), captureValue(key)))
   const handleCaptureSubmit = (event: FormEvent) => {
     event.preventDefault()
     const trimmedName = captureName.trim()
-    if (!effectiveCaptureType || !trimmedName) return
+    if (!effectiveCaptureType || invalidCapture || !trimmedName) return
 
     const properties: EntityProperty[] = seededKeys
-      .map((key) => ({ key, value: (propValues[key] ?? '').trim() }))
+      .map((key) => ({ key, value: captureValue(key).trim() }))
       .filter((prop) => prop.value.length > 0)
 
     if (connectTargetId && connectTargetId !== '__none__') {
@@ -648,20 +656,10 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     {seededKeys.map((key) => (
-                      <div key={key} className="flex flex-col gap-1">
-                        <label className="text-xs text-muted">{key}</label>
-                        <Input
-                          value={propValues[key] ?? ''}
-                          onChange={(event) =>
-                            setPropValues((prev) => ({
-                              ...prev,
-                              [key]: event.target.value,
-                            }))
-                          }
-                          placeholder={key}
-                          className="h-7 px-2 text-xs"
-                        />
-                      </div>
+                      <AttributeInput key={key} label={key}
+                        field={effectiveCaptureType ? findAttribute(document, effectiveCaptureType, key) : undefined}
+                        value={captureValue(key)}
+                        onChange={value => setPropValues(prev => ({ ...prev, [key]: value }))} />
                     ))}
                   </div>
                 </div>
@@ -727,7 +725,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
               <Button
                 type="submit"
                 variant="primary"
-                disabled={!effectiveCaptureType || !captureName.trim()}
+                disabled={!effectiveCaptureType || !!invalidCapture || !captureName.trim()}
               >
                 Create Entity
               </Button>

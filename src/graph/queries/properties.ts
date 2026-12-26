@@ -1,3 +1,5 @@
+import { getAttributes, normalizeKey } from '../attributes'
+import { parsePropertyNumber } from '../property-number'
 import { isDerivedKey } from '../derived-attributes'
 import {
   isEntityNode,
@@ -7,36 +9,7 @@ import {
   type MindMapNode,
 } from '../model'
 
-const MULTIPLIERS: Record<string, number> = {
-  k: 1e3,
-  m: 1e6,
-  b: 1e9,
-  t: 1e12,
-}
-
-const NUMERIC_PATTERN =
-  /^\s*([$€£¥]?)\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|[+-]?\.\d+)\s*(?:ms|([kKmMbBtT])?(?:\s*(?:%|\+|s|\/s|h|d|rpm))?)\s*$/
-
-/**
- * Parses numeric values from entity property strings, supporting currencies
- * (`$240,000`), commas (`2,400`), scale suffixes (`4.2M`, `232k`, `85k/s`),
- * latencies (`12ms`), percentages (`99.95%`), and plain numbers (`2024`).
- */
-export function parsePropertyNumber(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  const match = NUMERIC_PATTERN.exec(trimmed)
-  if (!match) return null
-
-  const numericPart = match[2].replaceAll(',', '')
-  const base = Number(numericPart)
-  if (!Number.isFinite(base)) return null
-
-  const suffix = match[3]?.toLowerCase()
-  const multiplier = suffix ? (MULTIPLIERS[suffix] ?? 1) : 1
-  const result = base * multiplier
-  return Number.isFinite(result) ? result : null
-}
+export { parsePropertyNumber } from '../property-number'
 
 /** Formats an aggregated numeric value using the unit/currency cues of a sample raw string. */
 export function formatAggValue(value: number, sampleRaw?: string): string {
@@ -85,8 +58,8 @@ export function findEntityProperty(
   if (!isEntityNode(node)) return undefined
   const exact = node.data.properties.find((prop) => prop.key === key)
   if (exact) return exact
-  const lower = key.toLowerCase()
-  return node.data.properties.find((prop) => prop.key.toLowerCase() === lower)
+  const lower = normalizeKey(key)
+  return node.data.properties.find((prop) => normalizeKey(prop.key) === lower)
 }
 
 /** Returns a human-readable label for any node (entity label or text content). */
@@ -114,7 +87,12 @@ export function getTypePropertyStats(
     (node) => isEntityNode(node) && node.type === entityType,
   )
   const total = nodes.length
-  if (total === 0) return []
+  const fields = getAttributes(
+    doc.entityTypes?.find((t) => t.type === entityType),
+  )
+  const definitions = new Map(
+    fields.map((field) => [normalizeKey(field.key), field]),
+  )
 
   const accumulators = new Map<
     string,
@@ -126,11 +104,19 @@ export function getTypePropertyStats(
     }
   >()
 
+  for (const field of fields) {
+    accumulators.set(field.key, {
+      count: 0,
+      numericCount: 0,
+      currencyCount: 0,
+      distinct: new Set(),
+    })
+  }
   for (const node of nodes) {
     if (!isEntityNode(node)) continue
     const seenOnNode = new Set<string>()
     for (const { key, value } of node.data.properties) {
-      const trimmedKey = key.trim()
+      const trimmedKey = definitions.get(normalizeKey(key))?.key ?? key.trim()
       const trimmedValue = value.trim()
       if (!trimmedKey || !trimmedValue || seenOnNode.has(trimmedKey)) continue
       seenOnNode.add(trimmedKey)
@@ -159,13 +145,17 @@ export function getTypePropertyStats(
   return [...accumulators.entries()]
     .map(([key, acc]) => {
       const distinctValues = [...acc.distinct]
-      const isNumeric = acc.count > 0 && acc.numericCount === acc.count
-      const isCurrency = isNumeric && acc.currencyCount === acc.count
+      const definition = definitions.get(normalizeKey(key))
+      const isNumeric = definition
+        ? definition.kind === 'number'
+        : acc.count > 0 && acc.numericCount === acc.count
+      const isCurrency =
+        isNumeric && acc.count > 0 && acc.currencyCount === acc.count
       return {
         key,
         count: acc.count,
         total,
-        coverage: acc.count / total,
+        coverage: total ? acc.count / total : 0,
         isNumeric,
         isCurrency,
         sampleValues: distinctValues.slice(0, 5),

@@ -33,7 +33,7 @@ Inside `src/mindmap`, [`MindMap`](../../src/mindmap/MindMap.tsx) creates the sto
 
 A map is plain JSON (`MindMapDocument` in [`model.ts`](../../src/graph/model.ts)). Each node and edge has a `type` that looks up its behavior.
 
-Entity types can declare [derived attributes](../help/nodes.md#derived-attributes). The map store runs operations on `sourceDocument`, which contains the rules and manually entered data. [The projection](../../src/graph/derived-attributes.ts) supplies `graph.document` for rendering and queries. Its read-only properties carry individual names in `derivedValues` and a joined string for existing views. Use `sourceDocument` for serialization and `getEditablePropertyStats` for data-entry suggestions.
+Each entity type can declare an [attribute schema](../help/nodes.md#attribute-schema) in `EntityTypeConfig.attributes`. The [schema utilities](../../src/graph/attributes.ts) read older relationship-only definitions, validate typed values, and encode multiple choices as comma-separated strings with CSV quoting. Required defaults to false. Hygiene checks declared fields, including [derived attributes](../help/nodes.md#derived-attributes). The map store runs operations on `sourceDocument`, which contains the rules and manually entered data. [The projection](../../src/graph/derived-attributes.ts) supplies `graph.document` for rendering and queries. Its read-only properties carry individual names in `derivedValues` and a joined string for existing views. Use `sourceDocument` for serialization and `getEditablePropertyStats` for data-entry suggestions.
 
 ## State
 

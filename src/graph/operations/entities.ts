@@ -1,9 +1,15 @@
 import { Effect } from 'effect'
-import { changeDerivedAttribute } from '../derived-attributes'
+import {
+  attributeError,
+  changeAttribute,
+  getAttributes,
+  normalizeKey,
+} from '../attributes'
 import {
   isEntityNode,
   isEntityNodeType,
   type EntityNodeType,
+  type EntityAttribute,
   type EntityTypeConfig,
   type MindMapDocument,
   type MindMapNode,
@@ -138,15 +144,14 @@ export const removeEntityType = (
     }
     const entityTypes = existing
       .filter((entry) => entry.type !== type)
-      .map(
-        (entry) =>
-          entry.derivedAttributes?.reduce(
-            (config, rule) =>
-              rule.target === type
-                ? { ...config, ...changeDerivedAttribute(config, rule.key) }
-                : config,
-            entry,
-          ) ?? entry,
+      .map((entry) =>
+        getAttributes(entry).reduce(
+          (config, rule) =>
+            rule.kind === 'relationship' && rule.target === type
+              ? { ...config, ...changeAttribute(config, rule.key) }
+              : config,
+          entry,
+        ),
       )
     const nodes = state.document.nodes.map((node) =>
       node.type === type ? convertNode(node, 'text', entityTypes) : node,
@@ -181,3 +186,46 @@ export const loadDocument =
   (document: MindMapDocument): Operation =>
   () =>
     Effect.succeed(createGraphState(document))
+
+/** Renaming a manual field moves its values. Removing its definition keeps them as free-form data. */
+export const editAttribute = (
+  type: EntityNodeType,
+  previous: string | undefined,
+  next?: EntityAttribute,
+): Operation<EntityTypeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const entity = getEntityTypeConfig(state.document.entityTypes, type)
+    if (!entity) return yield* new EntityTypeNotFound({ type })
+    const existing = getAttributes(entity).find(
+      (field) => field.key === previous,
+    )
+    if (previous && !existing) return state
+    if (next && attributeError(state.document, entity, previous, next))
+      return state
+    if (
+      existing &&
+      next &&
+      (existing.kind === 'relationship') !== (next.kind === 'relationship')
+    )
+      return state
+    const updated = yield* updateEntityType(
+      type,
+      changeAttribute(entity, previous, next),
+    )(state)
+    if (!next || next.kind === 'relationship') return updated
+    const sourceKey = normalizeKey(previous ?? next.key)
+    const nodes = updated.document.nodes.map((node) => {
+      if (node.type !== type || !isEntityNode(node)) return node
+      if (
+        !node.data.properties.some(
+          (p) => normalizeKey(p.key) === sourceKey && p.key !== next.key,
+        )
+      )
+        return node
+      const properties = node.data.properties.map((p) =>
+        normalizeKey(p.key) === sourceKey ? { ...p, key: next.key } : p,
+      )
+      return { ...node, data: { ...node.data, properties } }
+    })
+    return { ...updated, document: { ...updated.document, nodes } }
+  })

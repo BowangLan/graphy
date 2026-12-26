@@ -11,6 +11,10 @@ export function createSystemArchitectureDocument(): MindMapDocument {
     {
       type: 'entity:team',
       label: 'Team',
+      attributes: [
+        { key: 'lead', kind: 'text' },
+        { key: 'size', kind: 'number' },
+      ],
       icon: 'people',
       color: 'teal',
       colorMode: 'left',
@@ -18,6 +22,14 @@ export function createSystemArchitectureDocument(): MindMapDocument {
     {
       type: 'entity:gateway',
       label: 'Gateway',
+      attributes: [
+        { key: 'protocol', kind: 'text' },
+        { key: 'sla', kind: 'number' },
+        { key: 'clients', kind: 'text' },
+        { key: 'verify', kind: 'text' },
+        { key: 'rateLimit', kind: 'text' },
+        { key: 'mfa', kind: 'text' },
+      ],
       icon: 'globe',
       color: 'purple',
       colorMode: 'left',
@@ -25,6 +37,16 @@ export function createSystemArchitectureDocument(): MindMapDocument {
     {
       type: 'entity:service',
       label: 'Service',
+      attributes: [
+        { key: 'runtime', kind: 'text' },
+        { key: 'tier', kind: 'text' },
+        { key: 'replicas', kind: 'number' },
+        { key: 'carriers', kind: 'number' },
+        { key: 'pci', kind: 'text' },
+        { key: 'p99', kind: 'number' },
+        { key: 'channels', kind: 'text' },
+        { key: 'throughput', kind: 'number' },
+      ],
       icon: 'code',
       color: 'blue',
       colorMode: 'left',
@@ -32,6 +54,18 @@ export function createSystemArchitectureDocument(): MindMapDocument {
     {
       type: 'entity:database',
       label: 'Database',
+      attributes: [
+        { key: 'engine', kind: 'text' },
+        { key: 'region', kind: 'text' },
+        { key: 'ttl', kind: 'text' },
+        { key: 'shards', kind: 'number' },
+        { key: 'replicas', kind: 'number' },
+        { key: 'mode', kind: 'text' },
+        { key: 'audit', kind: 'text' },
+        { key: 'skus', kind: 'number' },
+        { key: 'features', kind: 'number' },
+        { key: 'retention', kind: 'text' },
+      ],
       icon: 'database',
       color: 'green',
       colorMode: 'left',
@@ -39,6 +73,15 @@ export function createSystemArchitectureDocument(): MindMapDocument {
     {
       type: 'entity:queue',
       label: 'Queue',
+      attributes: [
+        { key: 'broker', kind: 'singleChoice', options: ['Kafka', 'SQS'] },
+        { key: 'retention', kind: 'text' },
+        { key: 'partitions', kind: 'number' },
+        { key: 'priority', kind: 'text' },
+        { key: 'compacted', kind: 'text' },
+        { key: 'dlq', kind: 'text' },
+        { key: 'throughput', kind: 'number' },
+      ],
       icon: 'bolt',
       color: 'orange',
       colorMode: 'left',

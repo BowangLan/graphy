@@ -1,3 +1,4 @@
+import { getAttributes } from '../../graph/attributes'
 import { Button } from '../../components/ui/button'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
@@ -10,7 +11,7 @@ import { AppearanceFields } from '../appearance/AppearanceFields'
 import { getActiveView, useExploreStore } from '../state/explore'
 import { useRun } from '../state/store'
 import { CollapsedAttributes } from './CollapsedAttributes'
-import { DerivedAttributePopover } from './DerivedAttributePopover'
+import { AttributePopover } from './AttributePopover'
 import { EntitySettingPopover } from './EntitySettingPopover'
 import { GraphColumnControls } from './GraphColumnControls'
 import { graphColumnSummary } from './graph-column-summary'
@@ -62,22 +63,14 @@ export function EntityTypeEditor({ entity, onRemoved }: Props) {
           />
         </EntitySettingPopover>
         <EntitySettingPopover
-          title="Derived Attributes"
-          summary={entity.derivedAttributes?.length || 'None'}
+          title="Attributes"
+          summary={getAttributes(entity).length || 'None'}
         >
-          <p className="text-sm text-muted">
-            Use connected node names as read-only attributes. Choose Collapsed
-            Attributes to show them on cards.
-          </p>
           <div className="flex min-w-0 flex-col gap-1">
-            {entity.derivedAttributes?.map((rule) => (
-              <DerivedAttributePopover
-                key={rule.key}
-                entity={entity}
-                rule={rule}
-              />
+            {getAttributes(entity).map((rule) => (
+              <AttributePopover key={rule.key} entity={entity} rule={rule} />
             ))}
-            <DerivedAttributePopover entity={entity} />
+            <AttributePopover entity={entity} />
           </div>
         </EntitySettingPopover>
         <EntitySettingPopover

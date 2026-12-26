@@ -21,9 +21,12 @@ export const HygieneButton = memo(function HygieneButton() {
 
   if (document.edges.length === 0 && entityTypes.length === 0) return null
 
-  const hasMissing = report.missingProperties.length > 0
+  const hasMissing =
+    report.missingProperties.length + report.invalidProperties.length > 0
   const debtCount =
-    report.missingProperties.length + report.brokenLinks.length
+    report.missingProperties.length +
+    report.invalidProperties.length +
+    report.brokenLinks.length
 
   const handleClick = () => {
     if (isCorralActive) {

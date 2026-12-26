@@ -1,3 +1,4 @@
+import { findAttribute, parseChoices } from '../attributes'
 import { isEntityNode, type MindMapDocument } from '../model'
 import { getEntityTypeConfig } from '../node-types'
 import {
@@ -219,17 +220,19 @@ export function evaluateQuery(
           const property = findEntityProperty(node, token.key)
           if (!property || property.derivedValues?.length === 0) return false
           const rawVal = property.value
-          if (
-            property.derivedValues &&
-            (token.op === '=' || token.op === '!=')
-          ) {
+          const field = findAttribute(doc, node.type, token.key)
+          const members =
+            field?.kind === 'multipleChoice'
+              ? parseChoices(rawVal)
+              : property.derivedValues
+          if (members && (token.op === '=' || token.op === '!=')) {
             const matches =
               compareStrings(rawVal, '=', token.value) ||
-              property.derivedValues.some((value) =>
-                compareStrings(value, '=', token.value),
-              )
+              members.some((value) => compareStrings(value, '=', token.value))
             return token.op === '=' ? matches : !matches
           }
+          if (field && field.kind !== 'number')
+            return compareStrings(rawVal, token.op, token.value)
           const numActual = parsePropertyNumber(rawVal)
           const numTarget = parsePropertyNumber(token.value)
           if (numActual !== null && numTarget !== null) {

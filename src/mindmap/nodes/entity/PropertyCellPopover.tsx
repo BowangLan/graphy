@@ -16,6 +16,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '../../../components/ui/popover'
+import {
+  findAttribute,
+  getAttributes,
+  normalizeKey,
+  valueError,
+} from '../../../graph/attributes'
+import { AttributeInput } from '../../entity-types/AttributeInput'
 import { isDerivedKey } from '../../../graph/derived-attributes'
 import type { EntityNodeType } from '../../../graph/model'
 import * as ops from '../../../graph/operations'
@@ -109,17 +116,25 @@ export function PropertyCellPopover({
   const readOnly = useGraph(({ document }) =>
     isDerivedKey(document, entityType, propertyKey),
   )
-  const reserved = useGraph(
-    ({ document }) =>
-      open &&
-      (isDerivedKey(document, entityType, trimmedKey) ||
-        (isMultiSelected &&
-          document.nodes.some(
-            (node) =>
-              snapshot.selectedIds.includes(node.id) &&
-              isDerivedKey(document, node.type, trimmedKey),
-          ))),
+  const config = useGraph(({ document }) =>
+    open ? document.entityTypes?.find((t) => t.type === entityType) : undefined,
   )
+  const field = getAttributes(config).find(
+    (f) => normalizeKey(f.key) === normalizeKey(trimmedKey),
+  )
+  const reserved = field?.kind === 'relationship'
+  const selectionError = useGraph(({ document }) => {
+    if (!open || !isMultiSelected) return
+    for (const node of document.nodes) {
+      if (!snapshot.selectedIds.includes(node.id) || node.type === entityType)
+        continue
+      const other = findAttribute(document, node.type, trimmedKey)
+      if (other?.kind === 'relationship' || valueError(other, valueDraft))
+        return 'This value cannot be applied to every selected type.'
+    }
+  })
+  const invalid =
+    reserved || !!selectionError || !!valueError(field, valueDraft)
 
   const keySuggestions = useMemo(() => {
     if (mode !== 'add') return []
@@ -149,7 +164,7 @@ export function PropertyCellPopover({
   }, [snapshot.stats, trimmedKey])
 
   const handleSave = () => {
-    if (!trimmedKey || reserved) return
+    if (!trimmedKey || invalid) return
     if (isMultiSelected) {
       run(ops.batchSetProperty(snapshot.selectedIds, trimmedKey, valueDraft))
     } else {
@@ -261,46 +276,50 @@ export function PropertyCellPopover({
           )}
 
           <div className="flex flex-col gap-2">
-            <Field label="Value">
-              <Input
-                ref={valueInputRef}
-                value={valueDraft}
-                placeholder="Enter value…"
-                onChange={(event) => setValueDraft(event.target.value)}
-                onKeyDown={handleInputKeyDown}
-              />
-            </Field>
-
-            {valueSuggestions.length > 0 && (
-              <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-muted">
-                  Existing Values
-                </span>
-                <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
-                  {valueSuggestions.map((suggestedValue) => {
-                    const active = suggestedValue === valueDraft
-                    return (
-                      <button
-                        key={suggestedValue}
-                        type="button"
-                        onClick={() => {
-                          setValueDraft(suggestedValue)
-                          valueInputRef.current?.focus({ preventScroll: true })
-                        }}
-                        className={cn(
-                          'border px-1.5 py-0.5 text-xs tabular-nums transition-colors',
-                          active
-                            ? 'border-foreground bg-hover text-foreground'
-                            : 'border-border bg-background text-muted hover:border-muted hover:bg-hover hover:text-foreground',
-                        )}
-                      >
-                        {suggestedValue}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+            <AttributeInput
+              field={field}
+              label="Value"
+              value={valueDraft}
+              onChange={setValueDraft}
+              inputRef={valueInputRef}
+              onKeyDown={handleInputKeyDown}
+            />
+            {selectionError && (
+              <p className="text-sm text-danger">{selectionError}</p>
             )}
+            {(!field || field.kind === 'text' || field.kind === 'number') &&
+              valueSuggestions.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-muted">
+                    Existing Values
+                  </span>
+                  <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
+                    {valueSuggestions.map((suggestedValue) => {
+                      const active = suggestedValue === valueDraft
+                      return (
+                        <button
+                          key={suggestedValue}
+                          type="button"
+                          onClick={() => {
+                            setValueDraft(suggestedValue)
+                            valueInputRef.current?.focus({
+                              preventScroll: true,
+                            })
+                          }}
+                          className={cn(
+                            'border px-1.5 py-0.5 text-xs tabular-nums transition-colors',
+                            active
+                              ? 'border-foreground bg-hover text-foreground'
+                              : 'border-border bg-background text-muted hover:border-muted hover:bg-hover hover:text-foreground',
+                          )}
+                        >
+                          {suggestedValue}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
@@ -324,7 +343,7 @@ export function PropertyCellPopover({
               type="button"
               variant="primary"
               size="small"
-              disabled={!trimmedKey || reserved}
+              disabled={!trimmedKey || invalid}
               onClick={handleSave}
             >
               {submitLabel}

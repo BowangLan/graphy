@@ -4,7 +4,7 @@ import type { EntityProperty } from '../../../graph/model'
 import { onEnter } from '../on-enter'
 
 type Props = {
-  derivedKeys: readonly string[]
+  reservedKeys: readonly string[]
   index: number
   property: EntityProperty
   onChange: (index: number, change: Partial<EntityProperty>) => void
@@ -15,7 +15,7 @@ type Props = {
 /** The key and value inputs for one property. */
 export const PropertyRow = memo(function PropertyRow({
   index,
-  derivedKeys,
+  reservedKeys,
   property,
   onChange,
   onRemove,
@@ -34,13 +34,13 @@ export const PropertyRow = memo(function PropertyRow({
         aria-invalid={conflict !== null}
         title={
           conflict !== null
-            ? 'This name belongs to a derived attribute.'
+            ? 'This name belongs to a schema attribute.'
             : undefined
         }
         onBlur={() => setConflict(null)}
         onChange={(event) => {
           const key = event.target.value
-          const reserved = derivedKeys.includes(key.trim().toLowerCase())
+          const reserved = reservedKeys.includes(key.trim().toLowerCase())
           setConflict(reserved ? key : null)
           if (!reserved) onChange(index, { key })
         }}

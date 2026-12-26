@@ -1377,6 +1377,7 @@ export function useExploreController({
     if (activeMode?.kind !== 'corral') return null
     const report = computeHygieneReport(map)
     const ids = new Set<string>()
+    for (const item of report.invalidProperties) ids.add(item.nodeId)
     for (const item of report.missingProperties) ids.add(item.nodeId)
     for (const item of report.brokenLinks) ids.add(item.nodeId)
     return ids.size > 0 ? ids : null

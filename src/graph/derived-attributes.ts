@@ -1,8 +1,8 @@
+import { getAttributes, findAttribute } from './attributes'
 import {
   isEntityNode,
   type DerivedAttribute,
   type EntityNode,
-  type EntityTypeConfig,
   type MindMapDocument,
   type NodeType,
 } from './model'
@@ -12,42 +12,7 @@ export function isDerivedKey(
   type: NodeType,
   key: string,
 ) {
-  const normalized = key.trim().toLowerCase()
-  return (
-    doc.entityTypes
-      ?.find((entry) => entry.type === type)
-      ?.derivedAttributes?.some(
-        (rule) => rule.key.toLowerCase() === normalized,
-      ) ?? false
-  )
-}
-
-/** Keep type-level presentation settings attached to a renamed field. */
-export function changeDerivedAttribute(
-  entity: EntityTypeConfig,
-  previous: string | undefined,
-  next?: DerivedAttribute,
-): Partial<EntityTypeConfig> {
-  const rules = entity.derivedAttributes ?? []
-  const derivedAttributes = previous
-    ? rules.flatMap((rule) =>
-        rule.key !== previous ? [rule] : next ? [next] : [],
-      )
-    : [...rules, ...(next ? [next] : [])]
-  const result: Partial<EntityTypeConfig> = { derivedAttributes }
-  if (!previous || previous === next?.key) return result
-  if (entity.defaultGroupBy === previous)
-    result.defaultGroupBy = next?.key ?? null
-  if (entity.collapsedAttributes?.includes(previous)) {
-    result.collapsedAttributes = entity.collapsedAttributes.flatMap((key) =>
-      key !== previous ? [key] : next ? [next.key] : [],
-    )
-  }
-  if (entity.collapsedAttributeViews?.[previous]) {
-    const { [previous]: view, ...rest } = entity.collapsedAttributeViews
-    result.collapsedAttributeViews = next ? { ...rest, [next.key]: view } : rest
-  }
-  return result
+  return findAttribute(doc, type, key)?.kind === 'relationship'
 }
 
 type Connection = {
@@ -101,11 +66,13 @@ export function createDerivedProjection() {
 
   return (doc: MindMapDocument): MindMapDocument => {
     if (doc === previous && projected) return projected
-    const rules = new Map(
-      doc.entityTypes
-        ?.filter((t) => t.derivedAttributes?.length)
-        .map((t) => [t.type, t.derivedAttributes!]),
-    )
+    const rules = new Map<NodeType, DerivedAttribute[]>()
+    for (const entity of doc.entityTypes ?? []) {
+      const derived = getAttributes(entity).filter(
+        (field) => field.kind === 'relationship',
+      )
+      if (derived.length) rules.set(entity.type, derived)
+    }
     if (!rules.size) {
       previous = projected = undefined
       cache.clear()

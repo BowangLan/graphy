@@ -13,6 +13,7 @@ import { cn } from '../../../components/ui/cn'
 import { CloseIcon, PlusIcon } from '../../../components/ui/icons'
 import { Tab, TabPanel, Tabs, TabsList } from '../../../components/ui/tabs'
 import { Textarea } from '../../../components/ui/textarea'
+import { getAttributes, normalizeKey } from '../../../graph/attributes'
 import type { EntityNodeData, EntityNodeType } from '../../../graph/model'
 import * as ops from '../../../graph/operations'
 import { useExploreStore } from '../../state/explore'
@@ -63,13 +64,15 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
   const cardRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const properties = useMemo(
-    () =>
-      data.properties.filter(
-        ({ key, value }) => key.trim().length > 0 || value.trim().length > 0,
-      ),
-    [data.properties],
-  )
+  const schema = document.entityTypes?.find(t => t.type === entityType)
+  const properties = useMemo(() => {
+    const rows = data.properties.filter(({ key, value }) => key.trim() || value.trim())
+    const present = new Set(rows.map(p => normalizeKey(p.key)))
+    for (const field of getAttributes(schema)) {
+      if (!present.has(normalizeKey(field.key))) rows.push({ key: field.key, value: '' })
+    }
+    return rows
+  }, [data.properties, schema])
 
   const existingKeys = useMemo(
     () => data.properties.map((prop) => prop.key).filter((k) => k.trim()),

@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { findAttribute, normalizeKey, valueError } from '../attributes'
 import { isDerivedKey } from '../derived-attributes'
 import {
   isEntityNode,
@@ -95,9 +96,12 @@ function applyEntityProperty(
   node: MindMapNode,
   key: string,
   value: string,
+  declared: boolean,
 ): MindMapNode {
   if (!isEntityNode(node)) return node
-  const index = node.data.properties.findIndex((prop) => prop.key === key)
+  const index = node.data.properties.findIndex((prop) =>
+    declared ? normalizeKey(prop.key) === normalizeKey(key) : prop.key === key,
+  )
   if (index !== -1) {
     if (node.data.properties[index].value === value) return node
     const properties = node.data.properties.map((prop, i) =>
@@ -124,8 +128,14 @@ export const setEntityProperty = (
     const node = yield* findNode(state.document, id)
     const trimmedKey = key.trim()
     if (!trimmedKey || !isEntityNode(node)) return state
-    if (isDerivedKey(state.document, node.type, trimmedKey)) return state
-    const updated = applyEntityProperty(node, trimmedKey, value)
+    const field = findAttribute(state.document, node.type, trimmedKey)
+    if (field?.kind === 'relationship' || valueError(field, value)) return state
+    const updated = applyEntityProperty(
+      node,
+      field?.key ?? trimmedKey,
+      value,
+      !!field,
+    )
     if (updated === node) return state
     return updateNodes(state, new Set([id]), () => updated)
   })
@@ -138,7 +148,10 @@ export const removeEntityProperty = (
   Effect.fnUntraced(function* (state) {
     const node = yield* findNode(state.document, id)
     if (!isEntityNode(node)) return state
-    if (!node.data.properties.some((prop) => prop.key === key)) return state
+    const field = findAttribute(state.document, node.type, key)
+    const matches = (name: string) =>
+      field ? normalizeKey(name) === normalizeKey(key) : name === key
+    if (!node.data.properties.some((prop) => matches(prop.key))) return state
     return updateNodes(state, new Set([id]), (candidate) =>
       isEntityNode(candidate)
         ? {
@@ -146,7 +159,7 @@ export const removeEntityProperty = (
             data: {
               ...candidate.data,
               properties: candidate.data.properties.filter(
-                (prop) => prop.key !== key,
+                (prop) => !matches(prop.key),
               ),
             },
           }
@@ -166,13 +179,21 @@ export const batchSetProperty = (
     const targetIds = new Set<string>()
     for (const id of ids) {
       const node = yield* findNode(state.document, id)
-      if (isDerivedKey(state.document, node.type, trimmedKey)) return state
+      const field = findAttribute(state.document, node.type, trimmedKey)
+      if (field?.kind === 'relationship' || valueError(field, value))
+        return state
       targetIds.add(id)
     }
     let changed = false
     const nextNodes = state.document.nodes.map((node) => {
       if (!targetIds.has(node.id)) return node
-      const updated = applyEntityProperty(node, trimmedKey, value)
+      const field = findAttribute(state.document, node.type, trimmedKey)
+      const updated = applyEntityProperty(
+        node,
+        field?.key ?? trimmedKey,
+        value,
+        !!field,
+      )
       if (updated !== node) changed = true
       return updated
     })

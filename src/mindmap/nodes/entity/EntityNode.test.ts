@@ -143,3 +143,34 @@ test('the editor shows connected names without manual inputs for derived values'
   expect(html.match(/aria-label="Property Key"/g)).toHaveLength(1)
   expect(html).not.toContain('value="Platform"')
 })
+
+test('editing an empty entity shows declared fields with typed controls', () => {
+  const html = renderToStaticMarkup(
+    createElement(EntityNode, {
+      id: 'new',
+      type: service.type,
+      entityType: {
+        ...service,
+        attributes: [
+          { key: 'Launch', kind: 'date', required: true },
+          { key: 'Cost', kind: 'number' },
+          { key: 'Active', kind: 'boolean' },
+          { key: 'Stage', kind: 'singleChoice', options: ['Planned', 'Live'] },
+          { key: 'Teams', kind: 'multipleChoice', options: ['Ops', 'Support'] },
+        ],
+      },
+      data: { label: 'New', properties: [] },
+      isEditing: true,
+      isExpanded: false,
+      onChange() {},
+      onDone() {},
+    }),
+  )
+  expect(html).toContain('Launch *')
+  expect(html).toContain('type="date"')
+  expect(html).toContain('inputMode="decimal"')
+  expect(html).toContain('>False</option>')
+  expect(html).toContain('>Planned</option>')
+  expect(html.match(/role="checkbox"/g)).toHaveLength(2)
+  expect(html).not.toContain('aria-label="Property Key"')
+})

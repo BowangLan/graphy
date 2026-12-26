@@ -48,7 +48,17 @@ export const NewEntityTypeForm = memo(function NewEntityTypeForm({
     if (!label) return
     const { graph, run } = store.getState()
     const type = getUnusedType(label, graph.document.entityTypes ?? [])
-    if (run(ops.addEntityType({ ...draft, type, label, colorMode: 'left' }))) {
+    if (
+      run(
+        ops.addEntityType({
+          ...draft,
+          type,
+          label,
+          colorMode: 'left',
+          attributes: [],
+        }),
+      )
+    ) {
       setDraft(INITIAL_DRAFT)
       onCreated()
     }

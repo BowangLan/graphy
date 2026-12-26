@@ -1,23 +1,38 @@
 import { useLayoutEffect, useRef } from 'react'
 import { PlusIcon } from '../../../components/ui/icons'
-import type { EntityNodeData, EntityProperty } from '../../../graph/model'
+import { getAttributes, normalizeKey } from '../../../graph/attributes'
+import { AttributeInput } from '../../entity-types/AttributeInput'
+import type {
+  EntityNodeData,
+  EntityProperty,
+  EntityTypeConfig,
+} from '../../../graph/model'
 import { useEventCallback } from '../../../hooks/use-event-callback'
 import { onEnter } from '../on-enter'
 import { EntityTypeLabel } from './EntityTypeLabel'
 import { PropertyRow } from './PropertyRow'
 
 type Props = {
+  entity?: EntityTypeConfig
   typeLabel: string
   data: EntityNodeData
   onChange: (data: EntityNodeData) => void
   onDone: () => void
 }
 
-export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
+export function EntityEditor({
+  entity,
+  typeLabel,
+  data,
+  onChange,
+  onDone,
+}: Props) {
   const { label } = data
   const properties = data.properties.filter((p) => !p.derivedValues)
   const derived = data.properties.filter((p) => p.derivedValues)
-  const derivedKeys = derived.map((p) => p.key.toLowerCase())
+  const fields = getAttributes(entity)
+  const reservedKeys = [...fields, ...derived].map((p) => normalizeKey(p.key))
+  const manual = fields.filter((field) => field.kind !== 'relationship')
   const inputRef = useRef<HTMLInputElement>(null)
 
   useLayoutEffect(() => {
@@ -56,20 +71,49 @@ export function EntityEditor({ typeLabel, data, onChange, onDone }: Props) {
         onKeyDown={onEnter(onDone)}
       />
       <div className="flex flex-col gap-1 border-t border-border pt-1.5">
-        {properties.map((property, index) => (
-          <PropertyRow
-            key={index}
-            index={index}
-            property={property}
-            derivedKeys={derivedKeys}
-            onChange={changeProperty}
-            onRemove={removeProperty}
-            onDone={onDone}
-          />
-        ))}
+        {manual.map((field) => {
+          const index = properties.findIndex(
+            (p) => normalizeKey(p.key) === normalizeKey(field.key),
+          )
+          return (
+            <AttributeInput
+              key={field.key}
+              inNode
+              field={field}
+              value={properties[index]?.value ?? ''}
+              onKeyDown={onEnter(onDone)}
+              onChange={(value) => {
+                if (index >= 0) changeProperty(index, { value })
+                else
+                  onChange({
+                    ...data,
+                    properties: [...properties, { key: field.key, value }],
+                  })
+              }}
+            />
+          )
+        })}
+        {properties.map((property, index) =>
+          manual.some(
+            (field) => normalizeKey(field.key) === normalizeKey(property.key),
+          ) ? null : (
+            <PropertyRow
+              key={`custom-${index}`}
+              index={index}
+              property={property}
+              reservedKeys={reservedKeys}
+              onChange={changeProperty}
+              onRemove={removeProperty}
+              onDone={onDone}
+            />
+          ),
+        )}
         {derived.map((p) => (
           <div key={p.key} className="flex justify-between gap-2 text-sm">
-            <span className="text-muted">{p.key} · Derived</span>
+            <span className="text-muted">
+              {p.key}
+              {fields.find((f) => f.key === p.key)?.required && ' *'} · Derived
+            </span>
             <span className="min-w-0 text-right wrap-break-word">
               {p.value || '—'}
             </span>

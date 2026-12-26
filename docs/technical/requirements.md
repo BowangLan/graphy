@@ -5,6 +5,7 @@ High-level product requirements and current scope boundaries. For user-facing be
 ## Requirements by area
 
 - **[Nodes](../help/nodes.md):** text nodes for now, with other kinds to come.
+- **[Entity attributes](../help/nodes.md#attribute-schema):** optional by default, with typed values, single and multiple choices, and relationships. Graph Hygiene flags missing required fields and invalid values.
 - **[Color and icon](../help/nodes.md#color-and-icon):** three color modes per node, and an icon on every node that can be changed by clicking it.
 - **[Selection](../help/selection.md):** dragging on the canvas selects multiple nodes.
 - **[Editing](../help/nodes.md#editing):** double-click a node, or press Space when it's selected, to edit its content.

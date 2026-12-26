@@ -12,15 +12,31 @@ Create, edit, style, move, and delete nodes on your map.
 - Delete a node to remove it and its edges. Its children stay, and its parent is selected.
 - Nodes have a fixed width. Text wraps and the node grows taller.
 
+## Attribute schema
+
+Open **Entity Types**, choose a type, then open **Attributes** → **Add Attribute**. Give the field a name or select an existing property to keep its values. Select a data type and choose **Save**. The field appears on every node of that type when editing and in the sheet, even before anyone fills it in.
+
+- **Text**, **Number**, **Boolean**, and **Date** hold a single value. Numbers support Graphy’s existing formats, including currencies and percentages.
+- **Single Choice** and **Multiple Choice** use a list of options, one per line. Choose one value from a menu or check several options. Searching for `Skills="Design"` matches a node that includes Design among other skills.
+- **Relationship** fills the field from connected node names. See [Derived attributes](#derived-attributes).
+
+Every field starts optional. Check **Required** to have Graph Hygiene flag a missing value. You can still create or edit an incomplete node. Required fields have an asterisk in the node editor.
+
+Select a field in **Attributes** to change or remove it. Renaming a manual field moves its values to the new name. Removing the definition keeps those values as custom properties. You can also add custom properties directly to individual nodes.
+
+### Graph Hygiene
+
+Open **Graph Hygiene** → **Attributes** to find missing required fields and invalid values, including choices removed from the allowed list. Blank optional fields and custom properties are ignored, regardless of how often other nodes use them. Zero and False count as values. To fill a required relationship, connect a matching named node. Connection checks still run separately.
+
 ## Derived attributes
 
-A derived attribute displays the names of directly connected nodes. In **Entity Types**, choose **Person** → **Derived Attributes** → **Add Derived Attribute**. Name the attribute **Company**, choose **Company** as the connected type, and select **Outgoing** for Person → Company. Leave **Any Relationship** selected for unlabeled connections, or choose an existing label such as **WORKS_AT**.
+A derived attribute displays the names of directly connected nodes. In **Entity Types**, choose **Person** → **Attributes** → **Add Attribute** and set **Data Type** to **Relationship**. Name the attribute **Company**, choose **Company** as the connected type, and select **Outgoing** for Person → Company. Leave **Any Relationship** selected for unlabeled connections, or choose an existing label such as **WORKS_AT**.
 
 - **Single** shows the first matching name in the order connections were created. Removing that connection reveals the next match.
 - **Multiple** shows all matching names in connection order. For example, on **Company** choose **Incoming** from **Person** to list contacts. A query like `Contacts="Marcus Reid"` matches a company even when it has other contacts.
 - Blank names are skipped. With no matching names, the field is empty.
 
-Save the rule, then use **Collapsed Attributes** to show it on cards. To change the value, rename a connected node or change its connections. To edit or remove a rule, select it under **Derived Attributes**. Removing a rule leaves the connections intact.
+Save the rule, then use **Collapsed Attributes** to show it on cards. To change the value, rename a connected node or change its connections. To edit or remove a rule, select it under **Attributes**. Removing a rule leaves the connections intact.
 
 Try both directions in the **CRM & Organization** preset. **Person** has a single **Company**, and **Company** has multiple **Contacts**.
 

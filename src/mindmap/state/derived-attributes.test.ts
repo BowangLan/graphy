@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { changeDerivedAttribute } from '../../graph/derived-attributes'
+import { changeAttribute } from '../../graph/attributes'
 import { isEntityNode, type MindMapDocument } from '../../graph/model'
 import * as ops from '../../graph/operations'
 import { createCrmNetworkDocument } from '../../graph/presets/crm-network'
@@ -93,8 +93,10 @@ test('renames migrate card settings and deleting the referenced type cleans up t
   const { doc, run, node } = setup()
   const person = () =>
     doc().entityTypes!.find((t) => t.type === 'entity:person')!
-  const rule = person().derivedAttributes![0]
-  const updated = changeDerivedAttribute(
+  const rule = person().attributes!.find(
+    (field) => field.kind === 'relationship',
+  )!
+  const updated = changeAttribute(
     {
       ...person(),
       defaultGroupBy: 'Company',
@@ -111,7 +113,9 @@ test('renames migrate card settings and deleting the referenced type cleans up t
   expect(person().collapsedAttributeViews).toEqual({ Employer: 'badge' })
   expect(getEntityProperty(node('p-elena'), 'Employer')).toBe('Acme Corp')
   run(ops.removeEntityType('entity:company'))
-  expect(person().derivedAttributes).toEqual([])
+  expect(
+    person().attributes?.some((field) => field.kind === 'relationship'),
+  ).toBe(false)
   expect(person().collapsedAttributes).toEqual(['role'])
   expect(person().defaultGroupBy).toBeNull()
   expect(getEntityProperty(node('p-elena'), 'Employer')).toBeUndefined()
@@ -132,7 +136,8 @@ test('a new rule without a relationship filter includes unlabeled connections', 
   run(
     ops.updateEntityType(
       person.type,
-      changeDerivedAttribute(person, undefined, {
+      changeAttribute(person, undefined, {
+        kind: 'relationship',
         key: 'Companies',
         direction: 'outgoing',
         target: 'entity:company',
@@ -147,12 +152,7 @@ test('a new rule without a relationship filter includes unlabeled connections', 
   expect(companies()?.derivedValues).toEqual(['Northstar Labs'])
   expect(getEntityProperty(node('p-elena'), 'Company')).toBe('')
   const current = doc().entityTypes!.find((t) => t.type === person.type)!
-  run(
-    ops.updateEntityType(
-      person.type,
-      changeDerivedAttribute(current, 'Companies'),
-    ),
-  )
+  run(ops.updateEntityType(person.type, changeAttribute(current, 'Companies')))
   expect(companies()).toBeUndefined()
   expect(
     doc().edges.some(

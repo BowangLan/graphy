@@ -6,7 +6,8 @@ import {
   type MindMapNode,
   type NodeType,
 } from '../model'
-import { getEntityProperty, getTypePropertyStats } from './properties'
+import { getAttributes, normalizeKey, valueError } from '../attributes'
+import { createDerivedProjection } from '../derived-attributes'
 import { computeDegrees, predictNextPatterns } from './topology'
 
 export type MissingPropertyIssue = {
@@ -30,6 +31,11 @@ export type SingleThreadedIssue = {
 
 export type HygieneReport = {
   missingProperties: MissingPropertyIssue[]
+  invalidProperties: {
+    nodeId: string
+    entityType: EntityNodeType
+    invalidKeys: string[]
+  }[]
   brokenLinks: BrokenLinkIssue[]
   singleThreaded: SingleThreadedIssue[]
   totalCount: number
@@ -52,40 +58,56 @@ export function computeHygieneReport(doc: MindMapDocument): HygieneReport {
   const brokenLinks: BrokenLinkIssue[] = []
   const singleThreaded: SingleThreadedIssue[] = []
 
-  // 1. Missing expected properties per entity type
-  const entityTypesPresent = new Set<EntityNodeType>()
-  for (const node of doc.nodes) {
-    if (isEntityNode(node)) entityTypesPresent.add(node.type)
-  }
-
-  for (const entityType of entityTypesPresent) {
-    const peers = doc.nodes.filter(
-      (node) => isEntityNode(node) && node.type === entityType,
+  // Resolve relationships for callers using a source document as well as the store view.
+  const fieldsByType = new Map(
+    doc.entityTypes?.map((t) => [t.type, getAttributes(t)]),
+  )
+  const invalidProperties: HygieneReport['invalidProperties'] = []
+  const needsProjection = doc.nodes.some(
+    (node) =>
+      isEntityNode(node) &&
+      fieldsByType
+        .get(node.type)
+        ?.some(
+          (field) =>
+            field.kind === 'relationship' &&
+            field.required &&
+            !node.data.properties.some(
+              (p) => p.key === field.key && p.derivedValues,
+            ),
+        ),
+  )
+  const view = needsProjection ? createDerivedProjection()(doc) : doc
+  for (const node of view.nodes) {
+    if (!isEntityNode(node)) continue
+    const missingKeys: string[] = []
+    const invalidKeys: string[] = []
+    const fields = fieldsByType.get(node.type)
+    if (!fields?.length) continue
+    const properties = new Map(
+      node.data.properties.map((p) => [normalizeKey(p.key), p]),
     )
-    if (peers.length < 2) continue
-    const stats = getTypePropertyStats(doc, entityType)
-    const expectedKeys = stats
-      .filter(
-        (stat) =>
-          stat.count >= 2 && stat.coverage >= 0.35 && stat.count < stat.total,
-      )
-      .map((stat) => stat.key)
-
-    if (expectedKeys.length === 0) continue
-
-    for (const node of peers) {
-      const missingKeys = expectedKeys.filter((key) => {
-        const value = getEntityProperty(node, key)
-        return value === undefined || value.trim().length === 0
-      })
-      if (missingKeys.length > 0) {
-        missingProperties.push({
-          nodeId: node.id,
-          entityType,
-          missingKeys,
-        })
-      }
+    for (const field of fields) {
+      const property = properties.get(normalizeKey(field.key))
+      const value =
+        field.kind === 'relationship' && !property?.derivedValues
+          ? ''
+          : (property?.value ?? '')
+      if (field.required && !value.trim()) missingKeys.push(field.key)
+      else if (valueError(field, value)) invalidKeys.push(field.key)
     }
+    if (missingKeys.length)
+      missingProperties.push({
+        nodeId: node.id,
+        entityType: node.type,
+        missingKeys,
+      })
+    if (invalidKeys.length)
+      invalidProperties.push({
+        nodeId: node.id,
+        entityType: node.type,
+        invalidKeys,
+      })
   }
 
   // 2. Broken links compared to peer degree norms
@@ -219,14 +241,20 @@ export function computeHygieneReport(doc: MindMapDocument): HygieneReport {
 
   // Prioritize issues that have an actionable 2-hop rescue candidate.
   singleThreaded.sort(
-    (a, b) => Number(Boolean(b.rescueCandidateId)) - Number(Boolean(a.rescueCandidateId)),
+    (a, b) =>
+      Number(Boolean(b.rescueCandidateId)) -
+      Number(Boolean(a.rescueCandidateId)),
   )
 
   return {
     missingProperties,
+    invalidProperties,
     brokenLinks,
     singleThreaded,
     totalCount:
-      missingProperties.length + brokenLinks.length + singleThreaded.length,
+      missingProperties.length +
+      invalidProperties.length +
+      brokenLinks.length +
+      singleThreaded.length,
   }
 }

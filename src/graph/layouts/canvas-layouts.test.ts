@@ -265,6 +265,8 @@ describe('spatial layouts', () => {
 
   test('computeCorralLayout supports missing, broken, and single-threaded tabs', () => {
     const crm = createCrmNetworkDocument()
+    const product = crm.entityTypes!.find(t => t.type === 'entity:product')!
+    product.attributes = product.attributes!.map(field => field.key === 'tier' ? { ...field, required: true } : field)
     const missing = computeCorralLayout(crm, 'missing', defaultSizeOf)
     expect(missing.geometry.missingNotchIds.has('prod-cloud')).toBe(true)
     expectNoNodeOverlaps(crm, missing.positions)

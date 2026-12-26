@@ -11,6 +11,10 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
     {
       type: 'entity:institution',
       label: 'Institution',
+      attributes: [
+        { key: 'country', kind: 'text' },
+        { key: 'lab', kind: 'text' },
+      ],
       icon: 'globe',
       color: 'pink',
       colorMode: 'left',
@@ -18,6 +22,10 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
     {
       type: 'entity:author',
       label: 'Author',
+      attributes: [
+        { key: 'focus', kind: 'text' },
+        { key: 'hIndex', kind: 'number' },
+      ],
       icon: 'person',
       color: 'teal',
       colorMode: 'left',
@@ -25,6 +33,10 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
     {
       type: 'entity:paper',
       label: 'Paper',
+      attributes: [
+        { key: 'year', kind: 'number' },
+        { key: 'venue', kind: 'singleChoice', options: ['ICML', 'ICLR', 'NeurIPS'] },
+      ],
       icon: 'file',
       color: 'blue',
       colorMode: 'left',
@@ -32,6 +44,19 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
     {
       type: 'entity:concept',
       label: 'Concept',
+      attributes: [
+        { key: 'field', kind: 'text' },
+        { key: 'paradigm', kind: 'text' },
+        { key: 'scope', kind: 'text' },
+        { key: 'mechanism', kind: 'text' },
+        { key: 'role', kind: 'text' },
+        { key: 'state', kind: 'text' },
+        { key: 'challenge', kind: 'text' },
+        { key: 'group', kind: 'text' },
+        { key: 'basis', kind: 'text' },
+        { key: 'domain', kind: 'text' },
+        { key: 'scale', kind: 'text' },
+      ],
       icon: 'idea',
       color: 'yellow',
       colorMode: 'left',
@@ -39,6 +64,14 @@ export function createKnowledgeGraphDocument(): MindMapDocument {
     {
       type: 'entity:dataset',
       label: 'Dataset',
+      attributes: [
+        { key: 'graphs', kind: 'number' },
+        { key: 'task', kind: 'text' },
+        { key: 'nodes', kind: 'number' },
+        { key: 'datasets', kind: 'number' },
+        { key: 'events', kind: 'number' },
+        { key: 'molecules', kind: 'number' },
+      ],
       icon: 'database',
       color: 'purple',
       colorMode: 'left',

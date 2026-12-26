@@ -11,6 +11,10 @@ export function createCrmNetworkDocument(): MindMapDocument {
     {
       type: 'entity:location',
       label: 'Location',
+      attributes: [
+        { key: 'region', kind: 'text' },
+        { key: 'country', kind: 'text' },
+      ],
       icon: 'place',
       color: 'teal',
       colorMode: 'left',
@@ -18,8 +22,11 @@ export function createCrmNetworkDocument(): MindMapDocument {
     {
       type: 'entity:company',
       label: 'Company',
-      derivedAttributes: [
+      attributes: [
+        { key: 'segment', kind: 'singleChoice', options: ['Enterprise', 'Mid-Market', 'Growth'] },
+        { key: 'employees', kind: 'number' },
         {
+          kind: 'relationship',
           key: 'Contacts',
           target: 'entity:person',
           direction: 'incoming',
@@ -34,8 +41,11 @@ export function createCrmNetworkDocument(): MindMapDocument {
     {
       type: 'entity:person',
       label: 'Person',
-      derivedAttributes: [
+      attributes: [
+        { key: 'role', kind: 'text' },
+        { key: 'influence', kind: 'singleChoice', options: ['Decision Maker', 'Champion', 'Blocker', 'Evaluator', 'Executive Sponsor'] },
         {
+          kind: 'relationship',
           key: 'Company',
           target: 'entity:company',
           direction: 'outgoing',
@@ -50,6 +60,10 @@ export function createCrmNetworkDocument(): MindMapDocument {
     {
       type: 'entity:deal',
       label: 'Deal',
+      attributes: [
+        { key: 'arr', kind: 'number' },
+        { key: 'stage', kind: 'singleChoice', options: ['Negotiation', 'Discovery', 'Proposal', 'Commit', 'Closed Won'] },
+      ],
       icon: 'money',
       color: 'green',
       colorMode: 'left',
@@ -57,6 +71,15 @@ export function createCrmNetworkDocument(): MindMapDocument {
     {
       type: 'entity:product',
       label: 'Product',
+      attributes: [
+        { key: 'plan', kind: 'text' },
+        { key: 'sla', kind: 'number' },
+        { key: 'tier', kind: 'text' },
+        { key: 'runtime', kind: 'text' },
+        { key: 'certs', kind: 'text' },
+        { key: 'connector', kind: 'text' },
+        { key: 'targets', kind: 'text' },
+      ],
       icon: 'rocket',
       color: 'orange',
       colorMode: 'left',

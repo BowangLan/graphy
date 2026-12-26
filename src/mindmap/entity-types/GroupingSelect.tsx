@@ -1,3 +1,4 @@
+import { getAttributes } from '../../graph/attributes'
 import { Field } from '../../components/ui/field'
 import { Select } from '../../components/ui/select'
 import type { EntityTypeConfig } from '../../graph/model'
@@ -16,7 +17,7 @@ export function GroupingSelect({ entity, value, onChange, inherit }: Props) {
   const keys = new Set(
     getTypePropertyStats(doc, entity.type).map((stat) => stat.key),
   )
-  for (const rule of entity.derivedAttributes ?? []) keys.add(rule.key)
+  for (const rule of getAttributes(entity)) keys.add(rule.key)
   if (value) keys.add(value)
   const options = [
     ...(inherit

@@ -13,6 +13,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '../../components/ui/popover'
+import { findAttribute, valueError } from '../../graph/attributes'
+import { AttributeInput } from '../entity-types/AttributeInput'
 import { isDerivedKey } from '../../graph/derived-attributes'
 import { isEntityNode, type EntityNodeType } from '../../graph/model'
 import * as ops from '../../graph/operations'
@@ -51,7 +53,7 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
   const [propKey, setPropKey] = useState('')
   const [propValue, setPropValue] = useState('')
 
-  const { suggestedStats, isReserved } = useMemo(() => {
+  const { suggestedStats, isReserved, types } = useMemo(() => {
     const idSet = new Set(nodeIds)
     const types = new Set<EntityNodeType>()
     for (const node of document.nodes) {
@@ -86,12 +88,18 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
     }
     return {
       isReserved,
+      types,
       suggestedStats: [...merged.values()]
         .sort((a, b) => b.count - a.count)
         .slice(0, 6),
     }
   }, [document, nodeIds])
   const reserved = isReserved(propKey)
+  const fields = [...types]
+    .map((type) => findAttribute(document, type, propKey))
+    .filter((f) => f !== undefined)
+  const field = fields[0]
+  const invalid = fields.some((f) => valueError(f, propValue.trim()))
 
   const activeKeySamples = useMemo(() => {
     const trimmed = propKey.trim().toLowerCase()
@@ -105,7 +113,7 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     const trimmedKey = propKey.trim()
-    if (!trimmedKey || reserved || nodeIds.length === 0) return
+    if (!trimmedKey || reserved || invalid || nodeIds.length === 0) return
     run(ops.batchSetProperty(nodeIds, trimmedKey, propValue.trim()))
     setPropKey('')
     setPropValue('')
@@ -162,28 +170,32 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
             />
           </Field>
 
-          <Field label="Property Value">
-            <Input
-              value={propValue}
-              onChange={(event) => setPropValue(event.target.value)}
-              placeholder="Value to apply"
-            />
-          </Field>
-
-          {activeKeySamples.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {activeKeySamples.slice(0, 5).map((sample) => (
-                <button
-                  key={sample}
-                  type="button"
-                  onClick={() => setPropValue(sample)}
-                  className="h-6 border border-border bg-background px-1.5 text-xs text-muted transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground"
-                >
-                  {sample}
-                </button>
-              ))}
-            </div>
+          <AttributeInput
+            field={field}
+            label="Property Value"
+            value={propValue}
+            onChange={setPropValue}
+          />
+          {invalid && !valueError(field, propValue) && (
+            <span className="text-xs text-danger">
+              This value cannot be applied to every selected type.
+            </span>
           )}
+          {(!field || field.kind === 'text' || field.kind === 'number') &&
+            activeKeySamples.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {activeKeySamples.slice(0, 5).map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    onClick={() => setPropValue(sample)}
+                    className="h-6 border border-border bg-background px-1.5 text-xs text-muted transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground"
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
+            )}
 
           <div className="flex items-center justify-end gap-1.5 pt-1">
             <Button
@@ -198,7 +210,9 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
               type="submit"
               variant="primary"
               size="small"
-              disabled={!propKey.trim() || reserved || nodeIds.length === 0}
+              disabled={
+                !propKey.trim() || reserved || invalid || nodeIds.length === 0
+              }
             >
               <span className="tabular-nums">Apply ({nodeIds.length})</span>
             </Button>

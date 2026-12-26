@@ -1,3 +1,4 @@
+import { findAttribute, formatChoices, valueError } from '../attributes'
 import type { Point, Rect, Size } from '../../geometry'
 import { boundsOf } from '../geometry'
 import {
@@ -105,6 +106,7 @@ export function computeCorralLayout(
       missingNotchIds.add(node.id)
       badges.set(node.id, `Missing: ${issue.missingKeys.join(', ')}`)
       for (const key of issue.missingKeys) {
+        if (findAttribute(doc, issue.entityType, key)?.kind === 'relationship') continue
         const k = `${issue.entityType}::${key}`
         const entry = keyFreq.get(k)
         if (entry) entry.count += 1
@@ -112,12 +114,21 @@ export function computeCorralLayout(
       }
     }
 
+    for (const issue of report.invalidProperties) {
+      const node = nodeById.get(issue.nodeId)
+      if (!node) continue
+      if (!activeIds.has(node.id)) missingNodes.push(node)
+      activeIds.add(node.id)
+      missingNotchIds.add(node.id)
+      const previous = badges.get(node.id)
+      badges.set(node.id, [previous, `Invalid: ${issue.invalidKeys.join(', ')}`].filter(Boolean).join(' · '))
+    }
     let cursorX = -320
     const topY = -220
 
     const corralZone = placeZoneColumn(
       'corral-missing',
-      `Missing Properties (${missingNodes.length})`,
+      `Attribute Issues (${missingNodes.length})`,
       missingNodes,
       cursorX,
       topY,
@@ -134,7 +145,11 @@ export function computeCorralLayout(
       const stats = getTypePropertyStats(doc, primary.entityType).find(
         (s) => s.key === primary.key,
       )
-      const values = (stats?.distinctValues ?? []).slice(0, 6)
+      const field = findAttribute(doc, primary.entityType, primary.key)
+      const options = field?.kind === 'multipleChoice' ? field.options.map(option => formatChoices([option]))
+        : field?.kind === 'singleChoice' ? field.options
+        : field?.kind === 'boolean' ? ['true', 'false'] : stats?.distinctValues ?? []
+      const values = options.filter(value => !valueError(field, value)).slice(0, 6)
       for (const value of values) {
         const peers = doc.nodes.filter(
           (n) =>

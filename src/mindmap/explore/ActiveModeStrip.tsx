@@ -36,7 +36,7 @@ const CORRAL_TAB_OPTIONS: readonly {
   value: 'missing' | 'broken'
   label: string
 }[] = [
-  { value: 'missing', label: 'Missing' },
+  { value: 'missing', label: 'Attributes' },
   { value: 'broken', label: 'Broken & Orphans' },
 ]
 
