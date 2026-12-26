@@ -13,13 +13,13 @@ import { cn } from '../../../components/ui/cn'
 import { CloseIcon, PlusIcon } from '../../../components/ui/icons'
 import { Tab, TabPanel, Tabs, TabsList } from '../../../components/ui/tabs'
 import { Textarea } from '../../../components/ui/textarea'
-import { getAttributes, normalizeKey } from '../../../graph/attributes'
 import type { EntityNodeData, EntityNodeType } from '../../../graph/model'
 import * as ops from '../../../graph/operations'
 import { useExploreStore } from '../../state/explore'
 import { useGraph, useRun } from '../../state/store'
 import { EntityTypeLabel } from './EntityTypeLabel'
 import { formatGravityFilterQuery } from './notes'
+import { getCardRows } from './editor-rows'
 import { NotesPreview } from './NotesPreview'
 import { computePatchbayRelations } from './patchbay'
 import { PropertyCellPopover } from './PropertyCellPopover'
@@ -65,14 +65,10 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const schema = document.entityTypes?.find(t => t.type === entityType)
-  const properties = useMemo(() => {
-    const rows = data.properties.filter(({ key, value }) => key.trim() || value.trim())
-    const present = new Set(rows.map(p => normalizeKey(p.key)))
-    for (const field of getAttributes(schema)) {
-      if (!present.has(normalizeKey(field.key))) rows.push({ key: field.key, value: '' })
-    }
-    return rows
-  }, [data.properties, schema])
+  const properties = useMemo(
+    () => getCardRows(schema, data.properties),
+    [data.properties, schema],
+  )
 
   const existingKeys = useMemo(
     () => data.properties.map((prop) => prop.key).filter((k) => k.trim()),
@@ -195,7 +191,7 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
           <button
             type="button"
             data-canvas-interactive=""
-            title="Click to Edit Title"
+            title="Edit Entity"
             onClick={() => run(ops.edit(nodeId))}
             className="w-full truncate text-left text-base font-medium text-foreground transition-colors hover:bg-hover"
           >
@@ -279,7 +275,7 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
                         title={prop.key}
                         className="w-[38%] shrink-0 truncate border-r border-border px-2.5 py-1 text-xs text-muted"
                       >
-                        {prop.key}
+                        {prop.key}{prop.field?.required && ' *'}{prop.derivedValues && ' · Derived'}
                       </span>
                       <PropertyCellPopover
                         nodeId={nodeId}

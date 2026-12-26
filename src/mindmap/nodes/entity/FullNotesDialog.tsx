@@ -9,6 +9,7 @@ import { getEntityTypeConfig } from '../../../graph/node-types'
 import * as ops from '../../../graph/operations'
 import { useExploreStore } from '../../state/explore'
 import { useEntityTypes, useGraph, useRun } from '../../state/store'
+import { getCardRows } from './editor-rows'
 import { NotesPreview } from './NotesPreview'
 import { PropertyCellPopover } from './PropertyCellPopover'
 
@@ -47,13 +48,8 @@ export function FullNotesDialog({ onJumpToNode }: FullNotesDialogProps) {
   const typeLabel = typeConfig?.label ?? 'Entity'
 
   const properties = useMemo(
-    () =>
-      entityNode
-        ? entityNode.data.properties.filter(
-            ({ key, value }) => key.trim().length > 0 || value.trim().length > 0,
-          )
-        : [],
-    [entityNode],
+    () => entityNode ? getCardRows(typeConfig, entityNode.data.properties) : [],
+    [entityNode, typeConfig],
   )
 
   const existingKeys = useMemo(
@@ -108,7 +104,9 @@ export function FullNotesDialog({ onJumpToNode }: FullNotesDialogProps) {
                   triggerAriaLabel={`Edit ${prop.key}`}
                   triggerClassName="inline-flex items-baseline gap-1.5 px-1 py-0.5 text-left transition-colors hover:bg-hover"
                 >
-                  <span className="text-xs text-muted">{prop.key}</span>
+                  <span className="text-xs text-muted">
+                    {prop.key}{prop.field?.required && ' *'}{prop.derivedValues && ' · Derived'}
+                  </span>
                   <span className="text-foreground">
                     {prop.value.trim() || '—'}
                   </span>

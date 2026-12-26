@@ -20,9 +20,11 @@ Open **Entity Types**, choose a type, then open **Attributes** → **Add Attribu
 - **Single Choice** and **Multiple Choice** use a list of options, one per line. Choose one value from a menu or check several options. Searching for `Skills="Design"` matches a node that includes Design among other skills.
 - **Relationship** fills the field from connected node names. See [Derived attributes](#derived-attributes).
 
+Double-click an entity to edit its fields in schema order. Empty fields appear automatically. Relationship values are read-only. The focus card and full editor follow the same order, with custom properties last.
+
 Every field starts optional. Check **Required** to have Graph Hygiene flag a missing value. You can still create or edit an incomplete node. Required fields have an asterisk in the node editor.
 
-Select a field in **Attributes** to change or remove it. Renaming a manual field moves its values to the new name. Removing the definition keeps those values as custom properties. You can also add custom properties directly to individual nodes.
+Select a field in **Attributes** to change or remove it. Renaming a manual field moves its values to the new name. Removing the definition keeps those values as custom properties. Use **Add Custom Property** in the node editor for a value specific to one node. On types without a schema, use **Add Property**.
 
 ### Graph Hygiene
 

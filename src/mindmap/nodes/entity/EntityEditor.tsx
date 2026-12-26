@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { PlusIcon } from '../../../components/ui/icons'
-import { getAttributes, normalizeKey } from '../../../graph/attributes'
+import { getEditorRows } from './editor-rows'
 import { AttributeInput } from '../../entity-types/AttributeInput'
 import type {
   EntityNodeData,
@@ -28,11 +28,10 @@ export function EntityEditor({
   onDone,
 }: Props) {
   const { label } = data
-  const properties = data.properties.filter((p) => !p.derivedValues)
-  const derived = data.properties.filter((p) => p.derivedValues)
-  const fields = getAttributes(entity)
-  const reservedKeys = [...fields, ...derived].map((p) => normalizeKey(p.key))
-  const manual = fields.filter((field) => field.kind !== 'relationship')
+  const { rows, custom, reservedKeys, properties } = getEditorRows(
+    entity,
+    data.properties,
+  )
   const inputRef = useRef<HTMLInputElement>(null)
 
   useLayoutEffect(() => {
@@ -70,54 +69,62 @@ export function EntityEditor({
         }
         onKeyDown={onEnter(onDone)}
       />
+      {rows.length > 0 && (
+        <div className="flex flex-col gap-2 border-t border-border pt-2">
+          {rows.map(({ field, key, value, index, derivedValues }) =>
+            derivedValues ? (
+              <div key={key} className="flex min-w-0 flex-col gap-1">
+                <span className="text-xs font-medium wrap-break-word text-muted">
+                  {key}
+                  {field?.required && ' *'} · Derived
+                </span>
+                <span className="text-sm wrap-break-word">
+                  {value || (
+                    <span
+                      className={field?.required ? 'text-danger' : 'text-muted'}
+                    >
+                      {field?.required ? 'Connection Required' : '—'}
+                    </span>
+                  )}
+                </span>
+              </div>
+            ) : (
+              <AttributeInput
+                key={key}
+                inNode
+                field={field}
+                value={value}
+                onKeyDown={onEnter(onDone)}
+                onChange={(next) => {
+                  if (index !== undefined)
+                    changeProperty(index, { value: next })
+                  else
+                    onChange({
+                      ...data,
+                      properties: [...properties, { key, value: next }],
+                    })
+                }}
+              />
+            ),
+          )}
+        </div>
+      )}
       <div className="flex flex-col gap-1 border-t border-border pt-1.5">
-        {manual.map((field) => {
-          const index = properties.findIndex(
-            (p) => normalizeKey(p.key) === normalizeKey(field.key),
-          )
-          return (
-            <AttributeInput
-              key={field.key}
-              inNode
-              field={field}
-              value={properties[index]?.value ?? ''}
-              onKeyDown={onEnter(onDone)}
-              onChange={(value) => {
-                if (index >= 0) changeProperty(index, { value })
-                else
-                  onChange({
-                    ...data,
-                    properties: [...properties, { key: field.key, value }],
-                  })
-              }}
-            />
-          )
-        })}
-        {properties.map((property, index) =>
-          manual.some(
-            (field) => normalizeKey(field.key) === normalizeKey(property.key),
-          ) ? null : (
-            <PropertyRow
-              key={`custom-${index}`}
-              index={index}
-              property={property}
-              reservedKeys={reservedKeys}
-              onChange={changeProperty}
-              onRemove={removeProperty}
-              onDone={onDone}
-            />
-          ),
+        {rows.length > 0 && custom.length > 0 && (
+          <span className="text-xs font-medium text-muted">
+            Custom Properties
+          </span>
         )}
-        {derived.map((p) => (
-          <div key={p.key} className="flex justify-between gap-2 text-sm">
-            <span className="text-muted">
-              {p.key}
-              {fields.find((f) => f.key === p.key)?.required && ' *'} · Derived
-            </span>
-            <span className="min-w-0 text-right wrap-break-word">
-              {p.value || '—'}
-            </span>
-          </div>
+        {custom.map(({ index }) => (
+          <PropertyRow
+            key={index}
+            index={index}
+            property={properties[index]}
+            reservedKeys={reservedKeys}
+            onChange={changeProperty}
+            onRemove={removeProperty}
+            onDone={onDone}
+          />
         ))}
         <button
           type="button"
@@ -125,7 +132,7 @@ export function EntityEditor({
           className="flex items-center gap-1 self-start px-1 py-0.5 text-sm text-muted transition-colors hover:bg-hover hover:text-foreground"
         >
           <PlusIcon width={10} height={10} />
-          Add Property
+          {rows.length ? 'Add Custom Property' : 'Add Property'}
         </button>
       </div>
     </div>

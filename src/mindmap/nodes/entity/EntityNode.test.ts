@@ -174,3 +174,50 @@ test('editing an empty entity shows declared fields with typed controls', () => 
   expect(html.match(/role="checkbox"/g)).toHaveLength(2)
   expect(html).not.toContain('aria-label="Property Key"')
 })
+
+test('edit mode keeps empty relationships in order and separates extra properties', () => {
+  const html = renderToStaticMarkup(
+    createElement(EntityNode, {
+      id: 'api',
+      type: service.type,
+      entityType: {
+        ...service,
+        attributes: [
+          {
+            key: 'Owner',
+            kind: 'relationship',
+            target: 'entity:team',
+            direction: 'incoming',
+            cardinality: 'single',
+            required: true,
+          },
+          { key: 'Runtime', kind: 'text' },
+          { key: 'Port', kind: 'number', required: true },
+        ],
+      },
+      data: {
+        label: 'API',
+        properties: [
+          { key: 'region', value: 'East' },
+          { key: 'runtime', value: 'Go' },
+        ],
+      },
+      isEditing: true,
+      isExpanded: false,
+      onChange() {},
+      onDone() {},
+    }),
+  )
+  expect(html).toContain('Connection Required')
+  expect(html.indexOf('Owner * · Derived')).toBeLessThan(
+    html.indexOf('aria-label="Runtime"'),
+  )
+  expect(html).toContain('value="Go"')
+  expect(html).toContain('Port *')
+  expect(html).toContain('>Required</span>')
+  expect(html.indexOf('Custom Properties')).toBeGreaterThan(
+    html.indexOf('Port *'),
+  )
+  expect(html.match(/aria-label="Property Key"/g)).toHaveLength(1)
+  expect(html).toContain('value="region"')
+})

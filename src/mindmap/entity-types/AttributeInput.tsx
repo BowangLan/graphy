@@ -29,6 +29,7 @@ export function AttributeInput({
 }: Props) {
   const name = label ?? field?.key ?? 'Value'
   const error = valueError(field, value)
+  const missing = inNode && field?.required && !value.trim()
   const options =
     field?.kind === 'boolean'
       ? [
@@ -49,6 +50,7 @@ export function AttributeInput({
       <span className="text-xs font-medium wrap-break-word text-muted">
         {name}
         {field?.required && ' *'}
+        {missing && <span className="ml-1.5 text-danger">Required</span>}
       </span>
       {field?.kind === 'multipleChoice' ? (
         <div
