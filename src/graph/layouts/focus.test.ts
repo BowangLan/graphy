@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest'
-import { boundsOf, center, intersects } from '../geometry'
+import { center, intersects } from '../geometry'
 import { getNodeRect } from '../layout'
-import { classifyNeighbors } from '../layouts/focus'
-import type { EntityTypeConfig, MindMapNode } from '../model'
+import type { EntityTypeConfig, MindMapDocument, MindMapNode } from '../model'
 import { createNode } from '../node-types'
 import { GRAPH_PRESETS } from '../presets'
-import { makeTestGraph, testEdge, testNode } from '../testing'
-import { focusNode, restorePositions } from './focus'
+import { placeNodes } from '../placement'
+import { testEdge, testNode } from '../testing'
+import { classifyNeighbors, computeAnchoredFocusPositions } from './focus'
 
 const entityTypes: EntityTypeConfig[] = (
   ['person', 'company', 'deal'] as const
@@ -17,6 +17,19 @@ const entityTypes: EntityTypeConfig[] = (
   color: 'blue',
   colorMode: 'left',
 }))
+
+/** The nodes that focusing on `id` shows, where it shows them. */
+function focusOn(document: MindMapDocument, id: string) {
+  const positions = computeAnchoredFocusPositions(
+    document,
+    document.nodes.find((node) => node.id === id)!,
+    (node) => getNodeRect(node, () => undefined),
+  )
+  const nodes = placeNodes(document.nodes, positions).filter((node) =>
+    positions.has(node.id),
+  )
+  return { nodes, node: (key: string) => nodes.find((n) => n.id === key)! }
+}
 
 const rectsOf = (
   nodes: readonly MindMapNode[],
@@ -32,7 +45,7 @@ const expectNoOverlap = (rects: ReturnType<typeof rectsOf>) => {
 }
 
 test('places incoming left, outgoing right, and bidirectional above and below', () => {
-  const graph = makeTestGraph({
+  const document: MindMapDocument = {
     entityTypes,
     nodes: [
       createNode('focus', 'entity:company', { x: 100, y: 200 }),
@@ -49,10 +62,10 @@ test('places incoming left, outgoing right, and bidirectional above and below', 
       testEdge('both2', 'focus'),
       testEdge('focus', 'both2'),
     ],
-  })
+  }
 
-  const beforeCenter = center(getNodeRect(graph.node('focus'), () => undefined))
-  graph.run(focusNode('focus'))
+  const beforeCenter = center(getNodeRect(document.nodes[0], () => undefined))
+  const graph = focusOn(document, 'focus')
 
   const focus = graph.node('focus')
   const in1 = graph.node('in1')
@@ -73,11 +86,11 @@ test('places incoming left, outgoing right, and bidirectional above and below', 
   expect(both1.y).toBeLessThan(focus.y)
   expect(both2.y).toBeGreaterThan(focus.y)
 
-  expectNoOverlap(rectsOf(graph.state.document.nodes))
+  expectNoOverlap(rectsOf(graph.nodes))
 })
 
 test('groups incoming and outgoing nodes vertically by entity type', () => {
-  const graph = makeTestGraph({
+  const document: MindMapDocument = {
     entityTypes,
     nodes: [
       createNode('focus', 'entity:company', { x: 0, y: 0 }),
@@ -96,9 +109,9 @@ test('groups incoming and outgoing nodes vertically by entity type', () => {
       testEdge('focus', 'out-deal'),
       testEdge('focus', 'out-person'),
     ],
-  })
+  }
 
-  graph.run(focusNode('focus'))
+  const graph = focusOn(document, 'focus')
 
   const inP1 = graph.node('in-person-1')
   const inP2 = graph.node('in-person-2')
@@ -128,55 +141,27 @@ test('groups incoming and outgoing nodes vertically by entity type', () => {
   expect(outPerson.x).toBeCloseTo(outDeal.x)
   expect(outPerson.y).toBeLessThan(outDeal.y)
 
-  expectNoOverlap(rectsOf(graph.state.document.nodes))
+  expectNoOverlap(rectsOf(graph.nodes))
 })
 
-test('scatters unrelated nodes outside the focus cluster when scatterOthers is true', () => {
-  const others = Array.from({ length: 12 }, (_, i) => testNode(`other-${i}`, 0, 0))
-  const graph = makeTestGraph({
-    nodes: [testNode('focus', 0, 0), testNode('in1', 0, 0), testNode('out1', 0, 0), ...others],
-    edges: [testEdge('in1', 'focus'), testEdge('focus', 'out1')],
-  })
-
-  graph.run(focusNode('focus', { scatterOthers: true }))
-
-  const clusterBounds = boundsOf(
-    rectsOf([graph.node('focus'), graph.node('in1'), graph.node('out1')]),
-  )
-  for (const other of others) {
-    const rect = getNodeRect(graph.node(other.id), () => undefined)
-    expect(intersects(rect, clusterBounds)).toBe(false)
-  }
-  expectNoOverlap(rectsOf(graph.state.document.nodes))
-})
-
-test('leaves unrelated nodes untouched when scatterOthers is false', () => {
-  const graph = makeTestGraph({
+test('leaves out unrelated nodes and changes nothing in the map', () => {
+  const document: MindMapDocument = {
     nodes: [
-      testNode('focus', 0, 0),
-      testNode('in1', 0, 0),
+      testNode('focus', 120, 40),
+      testNode('in1', -50, 300),
+      testNode('out1', 420, -180),
       testNode('other', 999, -777),
     ],
-    edges: [testEdge('in1', 'focus')],
-  })
-
-  graph.run(focusNode('focus', { scatterOthers: false }))
-  expect(graph.node('other')).toMatchObject({ x: 999, y: -777 })
-})
-
-test('focusNode is idempotent and fails with NodeNotFound for missing id', () => {
-  const graph = makeTestGraph({
-    nodes: [testNode('a', 0, 0), testNode('b', 0, 0), testNode('c', 0, 0)],
-    edges: [testEdge('a', 'b')],
-  })
-
-  const first = graph.run(focusNode('a'))
-  expect(graph.run(focusNode('a'))).toBe(first)
-  expect(graph.fail(focusNode('missing'))._tag).toBe('NodeNotFound')
+    edges: [testEdge('in1', 'focus'), testEdge('focus', 'out1')],
+  }
+  const before = JSON.stringify(document)
+  const { nodes } = focusOn(document, 'focus')
+  expect(nodes.map(({ id }) => id)).toEqual(['focus', 'in1', 'out1'])
+  expect(JSON.stringify(document)).toBe(before)
 })
 
 test('classifyNeighbors identifies all categories and focusIds', () => {
-  const doc = makeTestGraph({
+  const doc: MindMapDocument = {
     nodes: [
       testNode('f'),
       testNode('in1'),
@@ -190,7 +175,7 @@ test('classifyNeighbors identifies all categories and focusIds', () => {
       testEdge('both1', 'f'),
       testEdge('f', 'both1'),
     ],
-  }).state.document
+  }
 
   const result = classifyNeighbors(doc, 'f')
   expect(result.incoming.map((n) => n.id)).toEqual(['in1'])
@@ -200,40 +185,13 @@ test('classifyNeighbors identifies all categories and focusIds', () => {
   expect([...result.focusIds].sort()).toEqual(['both1', 'f', 'in1', 'out1'])
 })
 
-test('restorePositions returns nodes to their pre-focus coordinates', () => {
-  const graph = makeTestGraph({
-    nodes: [
-      testNode('focus', 120, 40),
-      testNode('in1', -50, 300),
-      testNode('out1', 420, -180),
-      testNode('other', 700, 500),
-    ],
-    edges: [testEdge('in1', 'focus'), testEdge('focus', 'out1')],
-  })
-
-  const saved = new Map(
-    graph.state.document.nodes.map((node) => [node.id, { x: node.x, y: node.y }]),
-  )
-  graph.run(focusNode('focus', { scatterOthers: true }))
-  const restored = graph.run(restorePositions(saved))
-
-  expect(graph.node('focus')).toMatchObject({ x: 120, y: 40 })
-  expect(graph.node('in1')).toMatchObject({ x: -50, y: 300 })
-  expect(graph.node('out1')).toMatchObject({ x: 420, y: -180 })
-  expect(graph.node('other')).toMatchObject({ x: 700, y: 500 })
-  // Restoring again is a no-op.
-  expect(graph.run(restorePositions(saved))).toBe(restored)
-})
-
 test.each(
   GRAPH_PRESETS.filter(({ id }) => id !== 'blank').map(
     ({ id, createDocument }) => [id, createDocument] as const,
   ),
-)('focusNode overlaps nothing in the %s preset', (_, createDocument) => {
+)('focusing overlaps nothing in the %s preset', (_, createDocument) => {
   const doc = createDocument()
-  const graph = makeTestGraph(doc)
   // Pick a well-connected node near the middle of the preset.
   const target = doc.nodes[Math.floor(doc.nodes.length / 2)]
-  const { document } = graph.run(focusNode(target.id, { scatterOthers: true }))
-  expectNoOverlap(rectsOf(document.nodes))
+  expectNoOverlap(rectsOf(focusOn(doc, target.id).nodes))
 })

@@ -1,5 +1,4 @@
-import { memo, useState, type RefObject } from 'react'
-import type { CanvasHandle } from '../../canvas/types'
+import { memo, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { CheckIcon, LayoutIcon } from '../../components/ui/icons'
 import {
@@ -8,9 +7,7 @@ import {
   MenuItem,
   MenuTrigger,
 } from '../../components/ui/menu'
-import type { HeightOf } from '../../graph/layout'
 import { LAYOUT_TYPES, type LayoutType } from '../../graph/layouts'
-import { useLayoutShift, type FocusSnapshot } from '../hooks/use-layout-shift'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import { GRAPH_VIEW_ID, useExploreStore } from '../state/explore'
 import { useEntityTypes } from '../state/store'
@@ -21,9 +18,7 @@ const LAYOUT_LABELS: Record<LayoutType, string> = {
 }
 
 export type ArrangeMenuProps = {
-  canvasRef: RefObject<CanvasHandle | null>
-  heightOf: HeightOf
-  focusSnapshotRef: RefObject<FocusSnapshot | null>
+  onPreviewArrange: (layout: LayoutType) => void
 }
 
 /**
@@ -31,20 +26,13 @@ export type ArrangeMenuProps = {
  * Hidden whenever a non-Graph view or transient inspection is active.
  */
 export const ArrangeMenu = memo(function ArrangeMenu({
-  canvasRef,
-  heightOf,
-  focusSnapshotRef,
+  onPreviewArrange,
 }: ArrangeMenuProps) {
   const activeViewId = useExploreStore((state) => state.activeViewId)
   const activeInspection = useExploreStore((state) => state.activeInspection)
   const arrangePreview = useExploreStore((state) => state.arrangePreview)
   const entityTypes = useEntityTypes()
 
-  const { previewArrange } = useLayoutShift({
-    canvasRef,
-    heightOf,
-    focusSnapshotRef,
-  })
   const [isOpen, setIsOpen] = useState(false)
   const finalFocus = useReturnFocus(isOpen)
 
@@ -78,7 +66,7 @@ export const ArrangeMenu = memo(function ArrangeMenu({
             <MenuItem
               key={type}
               disabled={disabled}
-              onClick={() => previewArrange(type)}
+              onClick={() => onPreviewArrange(type)}
             >
               <span className="flex items-center justify-between gap-3">
                 <span>{LAYOUT_LABELS[type]}</span>

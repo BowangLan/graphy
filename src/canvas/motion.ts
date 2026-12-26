@@ -52,6 +52,7 @@ export type MotionStepResult = {
 export function createCanvasMotion() {
   let places = new Map<string, Point>()
   let activeOverrides: ReadonlyMap<string, Point> | null = null
+  let activeDrag: ReadonlyMap<string, Point> | null = null
   const itemSprings = new Map<string, ItemSpring>()
   let cameraSpring: CameraSpring | null = null
   let lastTime: number | null = null
@@ -138,8 +139,7 @@ export function createCanvasMotion() {
         const previous = places.get(id)
         if (!previous) continue
 
-        const override = activeOverrides?.get(id)
-        if (override) continue
+        if (activeDrag?.has(id) || activeOverrides?.has(id)) continue
 
         retargetItem(id, previous, { x, y }, config)
       }
@@ -178,13 +178,45 @@ export function createCanvasMotion() {
 
       for (const id of affectedIds) {
         const realPlace = places.get(id)
-        if (!realPlace) continue
+        if (!realPlace || activeDrag?.has(id)) continue
         const prevTarget = activeOverrides?.get(id) ?? realPlace
         const nextTarget = nextOverrides?.get(id) ?? realPlace
         retargetItem(id, prevTarget, nextTarget, config)
       }
 
       activeOverrides = nextOverrides
+
+      if (isMoving() && lastTime === null) lastTime = now
+      if (!isMoving()) lastTime = null
+    },
+
+    /**
+     * Holds dragged items at the pointer, above any override. A null `config`
+     * puts them there at once, dropping springs they were on. Items let go of
+     * spring to their target with `releaseConfig`.
+     */
+    setDragOverrides(
+      overrides: ReadonlyMap<string, Point> | null,
+      config: SpringConfig | null,
+      releaseConfig: SpringConfig | null,
+      now: number,
+    ) {
+      if (isMoving()) advanceTo(now)
+
+      const nextDrag = overrides?.size ? new Map(overrides) : null
+      const targetOf = (id: string) =>
+        activeOverrides?.get(id) ?? places.get(id)
+
+      for (const [id, to] of nextDrag ?? []) {
+        const from = activeDrag?.get(id) ?? targetOf(id)
+        if (!config) itemSprings.delete(id)
+        else if (from) retargetItem(id, from, to, config)
+      }
+      for (const [id, from] of activeDrag ?? []) {
+        const to = targetOf(id)
+        if (to && !nextDrag?.has(id)) retargetItem(id, from, to, releaseConfig)
+      }
+      activeDrag = nextDrag
 
       if (isMoving() && lastTime === null) lastTime = now
       if (!isMoving()) lastTime = null
@@ -254,7 +286,7 @@ export function createCanvasMotion() {
     getPosition(item: CanvasItem): Point {
       const spring = itemSprings.get(item.id)
       if (spring) return { x: spring.x.value, y: spring.y.value }
-      return activeOverrides?.get(item.id) ?? item
+      return activeDrag?.get(item.id) ?? activeOverrides?.get(item.id) ?? item
     },
 
     isMoving,

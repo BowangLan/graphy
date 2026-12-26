@@ -2,24 +2,14 @@ import { expect, test } from 'vitest'
 import { makeTestGraph, testEdge, testNode } from '../testing'
 import { applyNodePositions, setNodePositions, shiftLayout } from './layout-shift'
 
-test('shiftLayout dispatches arrange, focus, restore, and positions', () => {
+test('shiftLayout dispatches arrange and positions', () => {
   const graph = makeTestGraph({
     nodes: [testNode('a', 0, 0), testNode('b', 0, 0), testNode('c', 0, 0)],
     edges: [testEdge('a', 'b')],
   })
 
   graph.run(shiftLayout({ kind: 'arrange', layout: 'columns' }))
-  const arranged = new Map(
-    graph.state.document.nodes.map((node) => [node.id, { x: node.x, y: node.y }]),
-  )
-
-  graph.run(shiftLayout({ kind: 'focus', nodeId: 'a', scatterOthers: true }))
-  expect(graph.node('b').x).toBeGreaterThan(graph.node('a').x)
-
-  graph.run(shiftLayout({ kind: 'restore', positions: arranged }))
-  for (const [id, point] of arranged) {
-    expect(graph.node(id)).toMatchObject(point)
-  }
+  expect(graph.node('b').y).toBeGreaterThan(graph.node('a').y)
 
   graph.run(
     shiftLayout({

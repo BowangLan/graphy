@@ -10,6 +10,7 @@ type Props<Value extends string> = {
     /** Accessible name, and the tooltip when `content` isn't text. */
     label: string
     content?: ReactNode
+    disabled?: boolean
   }[]
   /** Null when nothing is chosen. */
   value: Value | null
@@ -46,10 +47,11 @@ export function ChoiceGroup<Value extends string>({
           <Radio.Root
             key={option.value}
             value={option.value}
+            disabled={option.disabled}
             aria-label={option.label}
             title={option.content ? option.label : undefined}
             className={cn(
-              'flex h-7 cursor-default items-center justify-center border border-transparent text-sm text-muted transition-colors select-none hover:bg-hover hover:text-foreground data-checked:border-foreground data-checked:text-foreground',
+              'flex h-7 cursor-default items-center justify-center border border-transparent text-sm text-muted transition-colors select-none hover:bg-hover hover:text-foreground data-checked:border-foreground data-checked:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50',
               optionClassName,
             )}
           >

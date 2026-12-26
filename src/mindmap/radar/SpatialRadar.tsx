@@ -15,8 +15,9 @@ import { CloseIcon } from '../../components/ui/icons'
 import { Tooltip } from '../../components/ui/tooltip'
 import type { Point, Rect } from '../../geometry'
 import { boundsOf } from '../../graph/geometry'
-import { getNodeRect, type HeightOf, type WidthOf } from '../../graph/layout'
+import { getNodeRect, type HeightOf } from '../../graph/layout'
 import { getSelectedNodeIds } from '../../graph/state'
+import type { Placement } from '../hooks/use-explore-controller'
 import { readChromeTokens } from '../overlays/tokens'
 import { useExploreStore } from '../state/explore'
 import { useMindMapStore } from '../state/store'
@@ -29,7 +30,8 @@ const AUTO_COLLAPSE_COVERAGE = 0.88
 export type SpatialRadarProps = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
-  widthOf?: WidthOf
+  /** The nodes on the canvas, where they're shown. */
+  placementRef: RefObject<Placement | null>
   activeEdgeIds?: ReadonlySet<string> | null
   workingSetIds?: ReadonlySet<string> | null
   dimmedIds?: ReadonlySet<string> | null
@@ -124,7 +126,7 @@ function worldToRadar(transform: RadarTransform, point: Point): Point {
 export const SpatialRadar = memo(function SpatialRadar({
   canvasRef,
   heightOf,
-  widthOf,
+  placementRef,
   activeEdgeIds,
   workingSetIds,
   dimmedIds,
@@ -142,7 +144,6 @@ export const SpatialRadar = memo(function SpatialRadar({
 
   const propsRef = useRef({
     heightOf,
-    widthOf,
     activeEdgeIds,
     workingSetIds,
     dimmedIds,
@@ -158,7 +159,6 @@ export const SpatialRadar = memo(function SpatialRadar({
 
     const {
       heightOf: hOf,
-      widthOf: wOf,
       activeEdgeIds: activeEdges,
       workingSetIds: pinnedIds,
       dimmedIds: dimmed,
@@ -166,7 +166,9 @@ export const SpatialRadar = memo(function SpatialRadar({
     } = propsRef.current
 
     const { document, selection } = store.getState().graph
-    const { nodes, edges } = document
+    const { edges } = document
+    const placement = placementRef.current
+    const nodes = placement?.nodes ?? []
     const camera = handle.getCamera()
     const viewport = handle.getViewportSize()
     if (viewport.width <= 0 || viewport.height <= 0) return
@@ -174,7 +176,7 @@ export const SpatialRadar = memo(function SpatialRadar({
     const nodeRects = new Map<string, Rect>()
     const rectList: Rect[] = []
     for (const node of nodes) {
-      const rect = getNodeRect(node, hOf, wOf)
+      const rect = getNodeRect(node, hOf, placement?.widthOf)
       nodeRects.set(node.id, rect)
       rectList.push(rect)
     }
@@ -311,7 +313,7 @@ export const SpatialRadar = memo(function SpatialRadar({
       ctx.strokeRect(bx, by, bw, bh)
       ctx.restore()
     }
-  }, [canvasRef, store])
+  }, [canvasRef, placementRef, store])
 
   const schedulePaint = useCallback(() => {
     cancelAnimationFrame(rafRef.current)
@@ -333,7 +335,6 @@ export const SpatialRadar = memo(function SpatialRadar({
   useEffect(() => {
     propsRef.current = {
       heightOf,
-      widthOf,
       activeEdgeIds,
       workingSetIds,
       dimmedIds,
@@ -343,7 +344,6 @@ export const SpatialRadar = memo(function SpatialRadar({
   }, [
     isCollapsed,
     heightOf,
-    widthOf,
     radarMode,
     activeEdgeIds,
     workingSetIds,

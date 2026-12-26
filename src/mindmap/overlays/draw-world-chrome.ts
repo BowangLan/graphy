@@ -1445,7 +1445,7 @@ function drawRibbonChrome(
     ? new Map(document.nodes.map((node) => [node.id, node]))
     : null
 
-  // Origin silhouette rectangles at pre-unroll FocusSnapshot coordinates
+  // Origin silhouette rectangles where each node sat before the ribbon unrolled
   if (originPositions && originPositions.size > 0) {
     for (const nodeId of geometry.ribbonNodeIds) {
       const origin = originPositions.get(nodeId)

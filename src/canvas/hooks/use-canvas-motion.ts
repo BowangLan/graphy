@@ -20,6 +20,7 @@ type Options = {
   motion: CanvasMotion
   items: readonly CanvasItem[]
   positionOverrides?: ReadonlyMap<string, Point> | null
+  dragOverrides?: ReadonlyMap<string, Point> | null
   cameraRef: RefObject<Camera>
   gestureRef: RefObject<Gesture>
   /** Dragged items move in steps, so spring between them. */
@@ -37,6 +38,7 @@ export function useCanvasMotion({
   motion,
   items,
   positionOverrides,
+  dragOverrides,
   cameraRef,
   gestureRef,
   isDragStepped,
@@ -89,6 +91,19 @@ export function useCanvasMotion({
     if (motion.isMoving()) scheduleFrame()
     else requestDraw()
   }, [motion, positionOverrides, scheduleFrame, requestDraw])
+
+  useLayoutEffect(() => {
+    const isReduced = prefersReducedMotion()
+    motion.setDragOverrides(
+      dragOverrides ?? null,
+      isDragStepped && !isReduced ? SPRING_PRESETS.dragSnap : null,
+      isReduced ? null : SPRING_PRESETS.layout,
+      performance.now(),
+    )
+    if (motion.isMoving()) scheduleFrame()
+    // The canvas repaints for new items by itself, but not for a new position.
+    requestDraw()
+  }, [motion, dragOverrides, isDragStepped, scheduleFrame, requestDraw])
 
   useEffect(
     () => () => {

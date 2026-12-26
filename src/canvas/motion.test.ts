@@ -219,3 +219,42 @@ test('setOverrides with null config snaps immediately', () => {
   expect(motion.isMoving()).toBe(false)
   expect(motion.getPosition(item)).toBe(item)
 })
+
+test('setDragOverrides follows the pointer at once and springs back on release', () => {
+  const motion = createCanvasMotion()
+  const item = at(100)
+  motion.syncItems([at(0), at(0, 0, 'b')], SPRING_PRESETS.layout, 0)
+  // Pick it up while it's still gliding.
+  motion.syncItems([item, at(0, 0, 'b')], SPRING_PRESETS.layout, 0)
+  motion.step(50)
+  for (const x of [40, 90, 100, 250]) {
+    motion.setDragOverrides(new Map([['a', { x, y: 7 }]]), null, SPRING_PRESETS.layout, 60)
+    expect(motion.getPosition(item)).toEqual({ x, y: 7 })
+    expect(motion.isMoving()).toBe(false)
+  }
+
+  // A layout change mid-drag moves the others, not the dragged item.
+  const next = [at(-300), at(80, 0, 'b')]
+  motion.syncItems(next, SPRING_PRESETS.layout, 70)
+  motion.step(130)
+  expect(motion.getPosition(next[0])).toEqual({ x: 250, y: 7 })
+  expect(motion.getPosition(next[1]).x).toBeGreaterThan(0)
+
+  motion.setDragOverrides(null, null, SPRING_PRESETS.layout, 130)
+  expect(motion.getPosition(next[0])).toEqual({ x: 250, y: 7 })
+  motion.step(190)
+  expect(motion.getPosition(next[0]).x).toBeLessThan(250)
+  stepUntilRest(motion, 190)
+  expect(motion.getPosition(next[0])).toBe(next[0])
+})
+
+test('a dragged item goes back to its override, not its real place', () => {
+  const motion = createCanvasMotion()
+  const item = at(1000)
+  motion.syncItems([item], null, 0)
+  motion.setOverrides(new Map([['a', { x: 200, y: 0 }]]), null, 0)
+  motion.setDragOverrides(new Map([['a', { x: 500, y: 0 }]]), null, null, 0)
+  expect(motion.getPosition(item)).toEqual({ x: 500, y: 0 })
+  motion.setDragOverrides(null, null, null, 0)
+  expect(motion.getPosition(item)).toEqual({ x: 200, y: 0 })
+})

@@ -25,7 +25,7 @@ import { Tooltip } from '../../components/ui/tooltip'
 import { isEntityNode } from '../../graph/model'
 import * as ops from '../../graph/operations'
 import { getSelectedNodeIds } from '../../graph/state'
-import { useExploreStore } from '../state/explore'
+import { useExploreStore, type ExploreMode } from '../state/explore'
 import { useGraph, useRun } from '../state/store'
 import { computeActionBarPlacement, MOD_KEY } from './types'
 
@@ -38,6 +38,8 @@ const BAR_BUTTON_CLASS =
 
 type Props = {
   canvasRef: RefObject<CanvasHandle | null>
+  /** The mode that places nodes. */
+  layoutMode: ExploreMode
   /** Raw hovered real node ID (null when hovering a proxy, edge, or background). */
   hoveredNodeId: string | null
   /** Whether a connection drag is currently active. */
@@ -61,6 +63,7 @@ type Props = {
  */
 export const NodeActionBar = memo(function NodeActionBar({
   canvasRef,
+  layoutMode,
   hoveredNodeId,
   isConnecting,
   isExternalMenuOpen,
@@ -166,14 +169,14 @@ export const NodeActionBar = memo(function NodeActionBar({
     targetNode.id !== moreMenuNodeId
   const isPivotHeaderTile =
     targetNode !== null &&
-    activeMode?.kind === 'pivot' &&
-    activeMode.mode === 'relation-matrix' &&
-    activeMode.colType === targetNode.type
+    layoutMode?.kind === 'pivot' &&
+    layoutMode.mode === 'relation-matrix' &&
+    layoutMode.colType === targetNode.type
   const isSheetHover =
     targetNode !== null &&
     isHoverOnly &&
-    activeMode?.kind === 'sheet' &&
-    activeMode.entityType === targetNode.type
+    layoutMode?.kind === 'sheet' &&
+    layoutMode.entityType === targetNode.type
 
   const activeNode =
     targetNode && !isPivotHeaderTile && !isSheetHover ? targetNode : null
@@ -277,9 +280,9 @@ export const NodeActionBar = memo(function NodeActionBar({
   const isUnfolded = unfoldedNodeId === nodeId
   const hasNotes = isEntity && Boolean(activeNode.data.notes?.trim())
   const canAddChild =
-    activeMode === null ||
-    activeMode.kind === 'gravity' ||
-    activeMode.kind === 'ribbon'
+    layoutMode === null ||
+    layoutMode.kind === 'gravity' ||
+    layoutMode.kind === 'ribbon'
   const isEmphasized = !isHoverOnly || moreMenuNodeId === nodeId
 
   const preventFocusSteal = (event: MouseEvent) => event.preventDefault()

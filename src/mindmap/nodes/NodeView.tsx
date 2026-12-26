@@ -63,6 +63,8 @@ export type NodeViewProps = {
   sheetColumns?: readonly SheetRowColumn[]
   compareKeys?: readonly CompareDiffKey[]
   customWidth?: number
+  /** A column header in a relationship Matrix. */
+  isPivotHeaderTile?: boolean
 }
 
 /** The frame, icon, ports and editing behavior shared by every node type. */
@@ -82,6 +84,7 @@ export const NodeView = memo(function NodeView({
   sheetColumns,
   compareKeys,
   customWidth,
+  isPivotHeaderTile = false,
 }: NodeViewProps) {
   const store = useMindMapStore()
   const run = useRun()
@@ -111,12 +114,6 @@ export const NodeView = memo(function NodeView({
     (state) =>
       state.activeMode?.kind === 'compare' &&
       state.activeMode.nodeIds.includes(id),
-  )
-  const isPivotHeaderTile = useExploreStore(
-    (state) =>
-      state.activeMode?.kind === 'pivot' &&
-      state.activeMode.mode === 'relation-matrix' &&
-      state.activeMode.colType === type,
   )
 
   const ref = useRef<HTMLDivElement>(null)

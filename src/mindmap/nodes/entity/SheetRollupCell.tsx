@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo } from 'react'
 import { evaluateRollup, type RollupSpec } from '../../../graph/queries'
 import { useExploreStore } from '../../state/explore'
-import { useGraph } from '../../state/store'
+import { useScopedDocument } from '../../state/scope'
 
 type Props = {
   nodeId: string
@@ -15,7 +15,7 @@ export const SheetRollupCell = memo(function SheetRollupCell({
   spec,
   width,
 }: Props) {
-  const document = useGraph((graph) => graph.document)
+  const document = useScopedDocument()
 
   const result = useMemo(
     () => evaluateRollup(document, nodeId, spec),

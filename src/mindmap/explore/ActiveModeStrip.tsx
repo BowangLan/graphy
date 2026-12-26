@@ -72,6 +72,7 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
     (state) => state.applyViewFilterInInspection,
   )
   const arrangePreview = useExploreStore((state) => state.arrangePreview)
+  const stageCount = useExploreStore((state) => state.stageCount)
   const activeLens = useExploreStore((state) => state.activeLens)
   const workingSetIds = useExploreStore((state) => state.workingSetIds)
   const pulledProxyIds = useExploreStore((state) => state.pulledProxyIds)
@@ -209,6 +210,7 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
   const hasAnyActive =
     arrangePreview !== null ||
     activeInspection !== null ||
+    stageCount !== null ||
     activeLens !== null ||
     workingSetIds.size > 0 ||
     pulledProxyIds.length > 0 ||
@@ -344,24 +346,6 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
               optionClassName="h-6 px-1.5 text-xs"
             />
           </div>
-          <Button
-            variant="ghost"
-            size="small"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() =>
-              setInspection((prev) =>
-                prev?.kind === 'compare'
-                  ? { ...prev, hideUnrelated: !prev.hideUnrelated }
-                  : prev,
-              )
-            }
-            className={cn(
-              STRIP_BTN_CLASS,
-              activeInspection.hideUnrelated && 'bg-hover text-foreground',
-            )}
-          >
-            Hide Unrelated
-          </Button>
           <Button
             variant="ghost"
             size="small"
@@ -553,6 +537,12 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
             Close (Esc)
           </Button>
         </>
+      )}
+
+      {stageCount && (
+        <span className="flex h-8 shrink-0 items-center px-2.5 text-muted tabular-nums">
+          {stageCount.shown} of {stageCount.total} shown
+        </span>
       )}
 
       {unfoldedLabel && (

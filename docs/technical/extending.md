@@ -31,6 +31,8 @@ Add it to `EDGE_TYPES` in [`model.ts`](../../src/graph/model.ts), its path in [`
 2. Add it to `LAYOUT_TYPES` and `layouts` in [`index.ts`](../../src/graph/layouts/index.ts). The tests in [`arrange.test.ts`](../../src/graph/operations/arrange.test.ts) run on every layout.
 3. Add its label in [`ArrangeMenu.tsx`](../../src/mindmap/toolbar/ArrangeMenu.tsx).
 
+To add a layout for a view or inspection instead, compute its positions in [`stage-layout.ts`](../../src/mindmap/explore/stage-layout.ts) from the filtered document. Never write them to the document; [`architecture.md`](architecture.md#rendering) explains why.
+
 ## Add a setting
 
 1. Add its type, default and allowed values in [`settings.ts`](../../src/mindmap/state/settings.ts). Saved values that aren't allowed fall back to the default.

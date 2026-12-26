@@ -11,11 +11,7 @@ import {
 import { Select, type SelectOption } from '../../components/ui/select'
 import { Separator } from '../../components/ui/separator'
 import { Switch } from '../../components/ui/switch'
-import {
-  isEntityNode,
-  type EntityNodeType,
-  type MindMapDocument,
-} from '../../graph/model'
+import { isEntityNode, type EntityNodeType } from '../../graph/model'
 import { getTypePropertyStats } from '../../graph/queries'
 import {
   CURTAIN_OPTIONS,
@@ -27,17 +23,31 @@ import { GraphColumnControls } from '../entity-types/GraphColumnControls'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import {
   getActiveView,
+  GRAPH_VIEW_ID,
   resolveCurtainMode,
+  resolveGraphLayout,
   useExploreStore,
   type CurtainMode,
   type EdgeLabelMode,
+  type GraphLayout,
   type RadarMode,
 } from '../state/explore'
 import { useSettings, type Settings } from '../state/settings'
 import { useEntityTypes, useGraph } from '../state/store'
+import {
+  changeSheetEntityType,
+  convertMatrixMode,
+  convertViewSpec,
+  createCardGrid,
+  NAME_SORT_KEY,
+  pickDefaultAxisProperty,
+  VIEW_KIND_LABELS,
+  VIEW_KINDS,
+  type MatrixViewConfig,
+} from './view-kinds'
+import { ViewKindIcon } from './ViewKindIcon'
 
 const NONE_OPTION = '__none__'
-const NAME_SORT_KEY = '__label'
 
 const BORDERED_OPTION = 'border-border data-checked:border-foreground'
 
@@ -48,6 +58,20 @@ const EDGE_LABEL_OPTIONS: readonly { value: EdgeLabelMode; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'always', label: 'Always' },
   { value: 'off', label: 'Off' },
+]
+
+const GRAPH_LAYOUT_OPTIONS: readonly { value: GraphLayout; label: string }[] = [
+  { value: 'freeform', label: 'Freeform' },
+  { value: 'columns', label: 'Columns' },
+  { value: 'cloud', label: 'Cloud' },
+]
+
+const MATRIX_MODE_OPTIONS: readonly {
+  value: MatrixViewConfig['mode']
+  label: string
+}[] = [
+  { value: 'card-grid', label: 'Card Grid' },
+  { value: 'relation-matrix', label: 'Relation Matrix' },
 ]
 
 const SORT_DIR_OPTIONS: readonly { value: 'asc' | 'desc'; label: string }[] = [
@@ -84,35 +108,6 @@ const RADAR_OPTIONS: readonly { value: RadarMode; label: string }[] = [
   { value: 'closed', label: 'Closed' },
 ]
 
-function pickDefaultAxisProperty(
-  document: MindMapDocument,
-  entityType: EntityNodeType,
-  isTimeline: boolean,
-): string {
-  const stats = getTypePropertyStats(document, entityType)
-  if (stats.length === 0) return ''
-  if (isTimeline) {
-    const preferred =
-      stats.find((s) => /year|date|quarter|month|released/i.test(s.key)) ??
-      stats.find((s) => s.isNumeric && s.distinctValues.length >= 2) ??
-      stats.find((s) => s.isNumeric) ??
-      stats[0]
-    return preferred?.key ?? ''
-  }
-  const preferred =
-    stats.find((s) =>
-      /^(stage|tier|status|segment|category|role|phase)$/i.test(s.key),
-    ) ??
-    stats.find(
-      (s) =>
-        !s.isCurrency &&
-        s.distinctValues.length >= 2 &&
-        s.distinctValues.length <= 10,
-    ) ??
-    stats[0]
-  return preferred?.key ?? ''
-}
-
 /** Complete presentation editor for the active view plus global canvas defaults. */
 export const DisplayPopover = memo(function DisplayPopover() {
   const document = useGraph((graph) => graph.document)
@@ -136,6 +131,8 @@ export const DisplayPopover = memo(function DisplayPopover() {
   const updateActiveViewSpec = useExploreStore(
     (state) => state.updateActiveViewSpec,
   )
+
+  const setArrangePreview = useExploreStore((state) => state.setArrangePreview)
 
   const grid = useSettings((settings) => settings.grid)
   const edgeType = useSettings((settings) => settings.edgeType)
@@ -261,10 +258,15 @@ export const DisplayPopover = memo(function DisplayPopover() {
             return b.coverage - a.coverage
           })
         : stats
-    return ordered.map((stat) => ({
+    const options = ordered.map((stat) => ({
       value: stat.key,
       label: `${stat.key} · ${stat.distinctValues.length}`,
     }))
+    // A property that was renamed or removed still shows what the view uses.
+    if (spec.propertyKey && !stats.some(({ key }) => key === spec.propertyKey)) {
+      options.push({ value: spec.propertyKey, label: spec.propertyKey })
+    }
+    return options
   }, [document, spec])
 
   // Matrix card-grid property options
@@ -319,9 +321,60 @@ export const DisplayPopover = memo(function DisplayPopover() {
         className="max-h-[80vh] w-80 gap-3 overflow-y-auto"
       >
         <div className="flex flex-col gap-3">
-          <span className="text-xs font-medium tracking-wide text-muted uppercase">
-            This View
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium tracking-wide text-muted uppercase">
+              This View
+            </span>
+            <span className="flex items-center gap-1.5 border border-border px-1.5 py-0.5 text-xs">
+              <ViewKindIcon kind={spec.kind} size={12} />
+              {VIEW_KIND_LABELS[spec.kind]}
+            </span>
+          </div>
+
+          {activeView.id !== GRAPH_VIEW_ID && (
+            <ChoiceGroup
+              label="View Kind"
+              options={VIEW_KINDS.map(({ value, label }) => ({
+                value,
+                label,
+                disabled: value !== 'graph' && entityTypes.length === 0,
+                content: (
+                  <span className="flex flex-col items-center gap-1">
+                    <ViewKindIcon kind={value} />
+                    <span className="text-xs">{label}</span>
+                  </span>
+                ),
+              }))}
+              value={spec.kind}
+              onValueChange={(kind) =>
+                updateActiveViewSpec((prev) =>
+                  convertViewSpec(prev, kind, document),
+                )
+              }
+              className="grid grid-cols-5 gap-1"
+              optionClassName={`${BORDERED_OPTION} h-11`}
+            />
+          )}
+
+          {spec.kind === 'graph' && (
+            <ChoiceGroup
+              label="Layout"
+              options={GRAPH_LAYOUT_OPTIONS.map((option) => ({
+                ...option,
+                disabled: option.value === 'columns' && entityTypes.length === 0,
+              }))}
+              value={resolveGraphLayout(spec, entityTypes)}
+              onValueChange={(layout) => {
+                // An open preview would cover the layout chosen here.
+                setArrangePreview(null)
+                updateActiveViewSpec((prev) =>
+                  prev.kind === 'graph' ? { ...prev, layout } : prev,
+                )
+              }}
+              className="grid grid-cols-3 gap-1"
+              optionClassName={BORDERED_OPTION}
+            />
+          )}
 
           {spec.kind === 'graph' && entityTypes.length > 0 && (
             <div className="flex flex-col gap-1">
@@ -358,6 +411,26 @@ export const DisplayPopover = memo(function DisplayPopover() {
 
           {spec.kind === 'sheet' && (
             <div className="flex flex-col gap-2.5">
+              <Field label="Entity Type">
+                <Select
+                  options={entityTypeOptions}
+                  value={spec.config.entityType}
+                  onValueChange={(entityType) =>
+                    updateActiveViewSpec((prev) =>
+                      prev.kind === 'sheet'
+                        ? {
+                            ...prev,
+                            config: changeSheetEntityType(
+                              prev.config,
+                              entityType,
+                              document,
+                            ),
+                          }
+                        : prev,
+                    )
+                  }
+                />
+              </Field>
               <Field label="Sort By">
                 <Select
                   options={sheetSortOptions}
@@ -474,7 +547,11 @@ export const DisplayPopover = memo(function DisplayPopover() {
                   options={axisPropertyOptions}
                   value={spec.propertyKey || null}
                   disabled={axisPropertyOptions.length === 0}
-                  placeholder="No Properties Available"
+                  placeholder={
+                    axisPropertyOptions.length === 0
+                      ? 'No Properties Available'
+                      : 'Choose Property…'
+                  }
                   onValueChange={(propertyKey) =>
                     updateActiveViewSpec((prev) =>
                       prev.kind === 'board' || prev.kind === 'timeline'
@@ -487,28 +564,36 @@ export const DisplayPopover = memo(function DisplayPopover() {
             </div>
           )}
 
+          {spec.kind === 'matrix' && (
+            <ChoiceGroup
+              label="Matrix Mode"
+              options={MATRIX_MODE_OPTIONS}
+              value={spec.mode}
+              onValueChange={(mode) =>
+                updateActiveViewSpec((prev) =>
+                  prev.kind === 'matrix'
+                    ? convertMatrixMode(prev, mode, document)
+                    : prev,
+                )
+              }
+              className="grid grid-cols-2 gap-1"
+              optionClassName={BORDERED_OPTION}
+            />
+          )}
+
           {spec.kind === 'matrix' && spec.mode === 'card-grid' && (
             <div className="flex flex-col gap-2.5">
               <Field label="Entity Type">
                 <Select
                   options={entityTypeOptions}
                   value={matrixGridEntityType}
-                  onValueChange={(nextType) => {
-                    const dotOptions = getDotPropertyOptions(document, nextType)
-                    const nextCol = dotOptions[0]?.value
-                    const nextRow =
-                      dotOptions[1]?.value ?? dotOptions[0]?.value
+                  onValueChange={(nextType) =>
                     updateActiveViewSpec((prev) =>
                       prev.kind === 'matrix' && prev.mode === 'card-grid'
-                        ? {
-                            ...prev,
-                            entityType: nextType,
-                            colKey: nextCol,
-                            rowKey: nextRow,
-                          }
+                        ? createCardGrid(document, nextType)
                         : prev,
                     )
-                  }}
+                  }
                 />
               </Field>
               <div className="grid grid-cols-2 gap-2">

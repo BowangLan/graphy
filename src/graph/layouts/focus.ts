@@ -1,7 +1,7 @@
-import type { Point, Rect, Size } from '../../geometry'
-import { boundsOf, centerOn } from '../geometry'
+import type { Point, Size } from '../../geometry'
+import { center, centerOn } from '../geometry'
 import type { MindMapDocument, MindMapNode } from '../model'
-import { groupByEntityType, scatterAround } from './shared'
+import { groupByEntityType } from './shared'
 
 /** Leaves room for edges and their labels, matching columns layout. */
 const SIDE_GAP = 160
@@ -69,27 +69,22 @@ export function classifyNeighbors(
  * Computes top-left positions for a focus layout centered on `focusNode` at
  * `(0, 0)`. Incoming nodes go on the left and outgoing on the right, each
  * grouped vertically by entity type. Bidirectional nodes go above and below.
- * When `scatterOthers` is true, unrelated nodes are scattered outside the
- * focus cluster.
+ * Leaves out unrelated nodes.
  */
 export function computeFocusPositions(
   document: MindMapDocument,
   focusNode: MindMapNode,
   sizeOf: (node: MindMapNode) => Size,
-  { scatterOthers = true }: { scatterOthers?: boolean } = {},
 ): Map<string, Point> {
   const positions = new Map<string, Point>()
-  const clusterRects: Rect[] = []
   const place = (node: MindMapNode, point: Point) => {
-    const size = sizeOf(node)
     positions.set(node.id, point)
-    clusterRects.push({ ...point, ...size })
   }
 
   const focusSize = sizeOf(focusNode)
   place(focusNode, centerOn(focusSize, { x: 0, y: 0 }))
 
-  const { incoming, outgoing, both, others } = classifyNeighbors(
+  const { incoming, outgoing, both } = classifyNeighbors(
     document,
     focusNode.id,
   )
@@ -131,10 +126,20 @@ export function computeFocusPositions(
     )
   }
 
-  if (scatterOthers && others.length) {
-    scatterAround(others, sizeOf, boundsOf(clusterRects), positions)
-  }
+  return positions
+}
 
+/** The same layout, moved so that `focusNode` keeps its center where it is. */
+export function computeAnchoredFocusPositions(
+  document: MindMapDocument,
+  focusNode: MindMapNode,
+  sizeOf: (node: MindMapNode) => Size,
+): Map<string, Point> {
+  const anchor = center({ x: focusNode.x, y: focusNode.y, ...sizeOf(focusNode) })
+  const positions = computeFocusPositions(document, focusNode, sizeOf)
+  for (const [id, { x, y }] of positions) {
+    positions.set(id, { x: x + anchor.x, y: y + anchor.y })
+  }
   return positions
 }
 

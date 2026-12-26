@@ -1,12 +1,10 @@
 import type { Point, Rect, Size } from '../../geometry'
-import { boundsOf } from '../geometry'
 import type { EntityNodeType, MindMapDocument, MindMapNode } from '../model'
 import {
   computeCardGridData,
   computeRelationMatrixData,
 } from '../queries/matrix'
 import { getNodeDisplayLabel } from '../queries/properties'
-import { scatterAround } from './shared'
 
 const CARD_CELL_PAD_X = 16
 const CARD_CELL_PAD_Y = 16
@@ -63,6 +61,8 @@ export type PivotGeometry = {
  * - `'card-grid'`: places entity cards into a 2D property/2-hop pivot grid.
  * - `'relation-matrix'`: places `rowType` nodes down the left axis and `colType`
  *   nodes across the top axis with relationship cells at intersections.
+ *
+ * Leaves out nodes with no place in the grid.
  */
 export function computePivotMatrixLayout(
   doc: MindMapDocument,
@@ -164,21 +164,6 @@ export function computePivotMatrixLayout(
       height: Math.max(totalH, MIN_ROW_HEIGHT),
     }
 
-    const others = doc.nodes.filter((n) => !activeIds.has(n.id))
-    if (others.length > 0) {
-      scatterAround(
-        others,
-        sizeOf,
-        {
-          x: gridRect.x - 160,
-          y: gridRect.y - 64,
-          width: gridRect.width + 180,
-          height: gridRect.height + 112,
-        },
-        positions,
-      )
-    }
-
     return {
       positions,
       geometry: {
@@ -229,7 +214,6 @@ export function computePivotMatrixLayout(
   const gridOriginY = topEdge + colHeaderHeight + REL_HEADER_GAP
 
   const activeIds = new Set<string>()
-  const headerRects: Rect[] = []
 
   let cx = gridOriginX
   const cols = data.cols.map((node, idx) => {
@@ -239,7 +223,6 @@ export function computePivotMatrixLayout(
     const y = topEdge + (colHeaderHeight - size.height)
     positions.set(node.id, { x, y })
     activeIds.add(node.id)
-    headerRects.push({ x, y, ...size })
     const entry = {
       key: node.id,
       label: getNodeDisplayLabel(node),
@@ -259,7 +242,6 @@ export function computePivotMatrixLayout(
     const y = cy + (height - size.height) / 2
     positions.set(node.id, { x, y })
     activeIds.add(node.id)
-    headerRects.push({ x, y, ...size })
     const entry = {
       key: node.id,
       label: getNodeDisplayLabel(node),
@@ -289,12 +271,6 @@ export function computePivotMatrixLayout(
       isContrast: cell.isContrast,
       edgeIds: cell.edgeIds,
     })
-  }
-
-  const stageBounds = boundsOf([...headerRects, gridRect])
-  const others = doc.nodes.filter((n) => !activeIds.has(n.id))
-  if (others.length > 0) {
-    scatterAround(others, sizeOf, stageBounds, positions)
   }
 
   return {

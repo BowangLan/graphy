@@ -18,6 +18,8 @@ const ARROWS: Record<string, Point> = {
 type Options = {
   /** Null when every node is visible. */
   visibleNodeIds: ReadonlySet<string> | null
+  /** Where nodes are shown. */
+  shown?: ops.ShownNodes
   cancelConnection: () => boolean
   revealSelection: () => void
   onOpenHelp: () => void
@@ -35,6 +37,7 @@ type Options = {
 /** The mind map's keys. Those it doesn't handle are left to the canvas. */
 export function useMindMapKeyboard({
   visibleNodeIds,
+  shown,
   cancelConnection,
   revealSelection,
   onOpenHelp,
@@ -47,6 +50,17 @@ export function useMindMapKeyboard({
   const store = useMindMapStore()
 
   const onKeyDown = (event: KeyboardEvent) => {
+    // Alt on its own only traverses neighbors. Leave its other keys to the system.
+    if (
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      event.key !== 'ArrowLeft' &&
+      event.key !== 'ArrowRight'
+    ) {
+      return
+    }
+
     const { graph, run } = store.getState()
     const { document, selection } = graph
     const explore = useExploreStore.getState()
@@ -133,7 +147,7 @@ export function useMindMapKeyboard({
         return
       }
       if (lower === 'a' && !event.shiftKey) {
-        run(ops.selectAll())
+        run(ops.selectAll(visibleNodeIds))
         event.preventDefault()
         return
       }
@@ -190,8 +204,9 @@ export function useMindMapKeyboard({
       if (neighbors.length > 0) {
         run(ops.moveSelectionTo(neighbors[0]))
         revealSelection()
-        event.preventDefault()
       }
+      // Even at a dead end, so the browser doesn't navigate away from the map.
+      event.preventDefault()
       return
     }
 
@@ -363,6 +378,7 @@ export function useMindMapKeyboard({
           ops.selectInDirection(
             ARROWS[event.key],
             visibleNodeIds ?? undefined,
+            shown,
           ),
         )
       ) {

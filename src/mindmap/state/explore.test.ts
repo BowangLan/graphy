@@ -206,6 +206,16 @@ describe('saved views & Graph invariant', () => {
     expect(useExploreStore.getState().activeMode).toMatchObject({ groupBy: 'owner' })
   })
 
+  test('hiding a type leaves the layout of Graph alone', () => {
+    const store = useExploreStore.getState()
+    const spec = () => getActiveView(useExploreStore.getState()).spec
+    store.toggleHiddenType('entity:team')
+    expect(spec()).toEqual({ kind: 'graph' })
+    store.updateActiveViewSpec(() => ({ kind: 'graph', layout: 'cloud' }))
+    store.toggleHiddenType('entity:team')
+    expect(spec()).toEqual({ kind: 'graph', layout: 'cloud' })
+  })
+
   test('openOrSelectSheetView creates once and re-pins existing sheet view', () => {
     const store = useExploreStore.getState()
     const firstId = store.openOrSelectSheetView('entity:service', 'Service')
@@ -443,7 +453,6 @@ describe('reveal overrides, arrange preview & nodeTypeBarExpanded', () => {
     store.setArrangePreview({
       layout: 'cloud',
       snapshot: {
-        positions: new Map([['n-1', { x: 10, y: 20 }]]),
         camera: { x: 0, y: 0, zoom: 1 },
         selection: { kind: 'nodes', ids: ['n-1'] },
       },
@@ -452,10 +461,6 @@ describe('reveal overrides, arrange preview & nodeTypeBarExpanded', () => {
 
     const state = useExploreStore.getState()
     expect(state.arrangePreview?.layout).toBe('cloud')
-    expect(state.arrangePreview?.snapshot.positions.get('n-1')).toEqual({
-      x: 10,
-      y: 20,
-    })
     expect(state.nodeTypeBarExpanded).toBe(true)
 
     store.setArrangePreview(null)

@@ -1,8 +1,8 @@
 import { Effect } from 'effect'
 import type { Point, Rect } from '../../geometry'
 import { findInDirection, intersects } from '../geometry'
-import { getNodeRect } from '../layout'
-import type { Selection } from '../model'
+import { getNodeRect, type WidthOf } from '../layout'
+import type { MindMapNode, Selection } from '../model'
 import {
   findNode,
   GraphEnvironment,
@@ -15,6 +15,12 @@ import {
   moveSelection,
   selectionOf,
 } from '../state'
+
+/** Where nodes are shown, when that isn't where the map has them. */
+export type ShownNodes = {
+  nodes: readonly MindMapNode[]
+  widthOf?: WidthOf
+}
 
 /** Also stops editing. */
 export const select =
@@ -64,8 +70,15 @@ export const toggleFocus = (): Operation => (state) => {
   )(state)
 }
 
-export const selectAll = (): Operation => (state) =>
-  selectNodes(state.document.nodes.map(({ id }) => id))(state)
+/** Selects every visible node. All of them are when `visibleNodeIds` is omitted. */
+export const selectAll =
+  (visibleNodeIds?: ReadonlySet<string> | null): Operation =>
+  (state) =>
+    selectNodes(
+      state.document.nodes
+        .filter(({ id }) => !visibleNodeIds || visibleNodeIds.has(id))
+        .map(({ id }) => id),
+    )(state)
 
 /** Adds a node to the selection, or removes it. */
 export const toggleNode = (id: string): Operation<NodeNotFound> =>
@@ -85,15 +98,17 @@ export const selectInRect = (
   rect: Rect,
   baseIds: readonly string[] = [],
   visibleIds?: ReadonlySet<string>,
+  shown?: ShownNodes,
 ): Operation =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
-    const hits = state.document.nodes
+    const { nodes, widthOf }: ShownNodes = shown ?? state.document
+    const hits = nodes
       .filter(
         (node) =>
           (!visibleIds || visibleIds.has(node.id)) &&
           !baseIds.includes(node.id) &&
-          intersects(rect, getNodeRect(node, heightOf)),
+          intersects(rect, getNodeRect(node, heightOf, widthOf)),
       )
       .map(({ id }) => id)
     const ids = [...baseIds, ...hits]
@@ -112,14 +127,16 @@ export const selectInRect = (
 export const selectInDirection = (
   direction: Point,
   visibleIds?: ReadonlySet<string>,
+  shown?: ShownNodes,
 ): Operation =>
   Effect.fnUntraced(function* (state) {
     const { heightOf } = yield* GraphEnvironment
-    const candidates = state.document.nodes
+    const { nodes, widthOf }: ShownNodes = shown ?? state.document
+    const candidates = nodes
       .filter((node) => !visibleIds || visibleIds.has(node.id))
       .map((node) => ({
         id: node.id,
-        rect: getNodeRect(node, heightOf),
+        rect: getNodeRect(node, heightOf, widthOf),
       }))
     const latestId = getSelectedNodeIds(state.selection).at(-1)
     const from = candidates.find(({ id }) => id === latestId)

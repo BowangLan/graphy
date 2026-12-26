@@ -134,13 +134,7 @@ export function BackgroundContextMenuItems({
       ? `Add ${primaryLabel} in ${axisLane.value}`
       : `Add ${primaryLabel} Here`
 
-  const handleSelectAll = () => {
-    if (visibleNodeIds) {
-      run(ops.selectNodes([...visibleNodeIds]))
-    } else {
-      run(ops.selectAll())
-    }
-  }
+  const handleSelectAll = () => run(ops.selectAll(visibleNodeIds))
 
   const handleResetAll = () => {
     resetActiveViewFilters()

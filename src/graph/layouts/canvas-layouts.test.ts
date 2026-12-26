@@ -39,8 +39,11 @@ function expectNoNodeOverlaps(
   positions: ReadonlyMap<string, { x: number; y: number }>,
   widthOverride?: ReadonlyMap<string, number>,
 ) {
-  const rects: Rect[] = doc.nodes.map((node) => {
-    const pos = positions.get(node.id) ?? { x: node.x, y: node.y }
+  // Layouts leave out the nodes they have no place for.
+  const placed = doc.nodes.filter((node) => positions.has(node.id))
+  expect(placed.length).toBeGreaterThan(1)
+  const rects: Rect[] = placed.map((node) => {
+    const pos = positions.get(node.id)!
     const size = defaultSizeOf(node)
     return {
       x: pos.x,
@@ -70,7 +73,7 @@ describe('layout.ts dynamic widthOf & rowAnchorY', () => {
     expect(rect.height).toBe(120)
 
     const hit = findNodeAt(
-      crm,
+      crm.nodes,
       { x: node.x + 480, y: node.y + 60 },
       () => 120,
       (id) => (id === node.id ? 520 : undefined),
@@ -195,7 +198,7 @@ describe('spatial layouts', () => {
     expect(Math.min(...bottomGaps)).toBe(LANE_PAD)
   })
 
-  test('computeGravityLayout frames matched nodes + hops and scatters non-matches', () => {
+  test('computeGravityLayout frames matched nodes + hops and leaves out the rest', () => {
     const crm = createCrmNetworkDocument()
     const { matchedIds } = evaluateQuery(crm, 'type:Deal stage=Negotiation')
     const { positions, geometry } = computeGravityLayout(
@@ -211,6 +214,8 @@ describe('spatial layouts', () => {
     expect(geometry.ringRects.length).toBe(2)
     expect(geometry.activeNodeIds.has('deal-renewal')).toBe(true)
     expect(geometry.rollupText).toBe('$1,035,000')
+    expect(new Set(positions.keys())).toEqual(geometry.activeNodeIds)
+    expect(positions.size).toBeLessThan(crm.nodes.length)
     expectNoNodeOverlaps(crm, positions)
   })
 

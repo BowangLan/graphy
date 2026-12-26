@@ -10,7 +10,7 @@ Create, edit, style, move, and delete nodes on your map.
 - Collapsed entity nodes show only their names by default. Open **Edit Entity Type** → **Collapsed Attributes** to choose which properties appear below the name. Missing and blank values are skipped.
 - Drag a node to move it. Its children stay where they are unless they're selected too.
 - Hover or select a node to reveal its **floating quick-action bar** directly above it (Edit, Unfold/Fold Card, Notes, Add Child, Connect, Duplicate for text notes, and **More Actions**).
-- Right-click any node (or multi-selection) to open its **context menu** for authoring, traversal, alignment/distribution, type/color conversion, copying, duplicating, disconnecting edges, or deleting.
+- Right-click any node (or multi-selection) to open its **context menu** for authoring, traversal, alignment/distribution, type/color conversion, copying, duplicating, disconnecting edges, or deleting. Align and Distribute work only when the map is arranged freely, not in columns or another view.
 - Delete a node to remove it and its edges. Its children stay, and its parent is selected.
 - Nodes have a fixed width. Text wraps and the node grows taller.
 

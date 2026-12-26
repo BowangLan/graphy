@@ -1,85 +1,55 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import type { Point } from '../../geometry'
+import { useLayoutEffect, useState } from 'react'
 import type { HeightOf } from '../../graph/layout'
-import { columnsLayout } from '../../graph/layouts/columns'
-import { groupByEntityType } from '../../graph/layouts/shared'
-import type { NodeType } from '../../graph/model'
-import { getNodeSpec } from '../../graph/node-types'
-import * as ops from '../../graph/operations'
-import type { ExploreMode, GraphViewConfig } from '../state/explore'
-import { useGraph, useMindMapStore } from '../state/store'
+import type { MindMapNode } from '../../graph/model'
 
-/** Read card heights after React commits the new rows, before the canvas paints. */
-export function useCollapsedCardHeights(
-  heightOf: HeightOf,
-  contentKey: string,
-  managedLayout: ExploreMode | GraphViewConfig,
-  columns: boolean,
-  hiddenTypes: ReadonlySet<NodeType>,
-) {
-  const store = useMindMapStore()
-  const editing = useGraph((graph) => graph.editing?.id)
-  const [heights, setHeights] = useState('')
-  const previousStacks = useRef(new Map<NodeType, string>())
+export type CardHeights = {
+  /** Without the unfolded card, whose height here is from before it unfolded. */
+  collapsed: ReadonlyMap<string, number>
+  unfolded: number | undefined
+}
+
+type Options = {
+  heightOf: HeightOf
+  nodes: readonly MindMapNode[]
+  unfoldedNodeId: string | null
+  /** Whether anything is laid out by these heights. */
+  enabled: boolean
+}
+
+/**
+ * Card heights for layouts to use while rendering. Only measures: layouts turn
+ * the heights into a placement, and the map keeps its own positions.
+ */
+export function useCollapsedCardHeights({
+  heightOf,
+  nodes,
+  unfoldedNodeId,
+  enabled,
+}: Options): CardHeights {
+  const [heights, setHeights] = useState<CardHeights>({
+    collapsed: new Map(),
+    unfolded: undefined,
+  })
+
+  // Cards can grow for many reasons, like wrapped labels, so this measures them
+  // after every render, and before paint so stale spacing never shows.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    const { graph, run } = store.getState()
-    const { entityTypes, nodes } = graph.document
-    const configured = new Set(
-      entityTypes
-        ?.filter((type) => type.collapsedAttributes !== undefined)
-        .map((type) => type.type),
-    )
-    if (!configured.size || (!managedLayout && (!columns || editing))) return
-    const measured: number[] = []
-    const positions = new Map<string, Point>()
-    for (const group of groupByEntityType(nodes, entityTypes)) {
-      const first = group[0]
-      if (
-        first.type === 'text' ||
-        !configured.has(first.type) ||
-        hiddenTypes.has(first.type)
-      )
-        continue
-      const { size } = getNodeSpec(first.type)
-      if (!managedLayout) group.sort((a, b) => a.y - b.y)
-      const sizes = group.map((node) => ({
-        ...size,
-        height: heightOf(node.id) ?? size.height,
-      }))
-      if (managedLayout) {
-        measured.push(...sizes.map((size) => size.height))
-      } else if (
-        group.length > 1 &&
-        group.every((node) => node.x === first.x)
-      ) {
-        const signature = JSON.stringify(
-          group.map((node, index) => [node.id, sizes[index].height]),
-        )
-        if (previousStacks.current.get(first.type) === signature) continue
-        previousStacks.current.set(first.type, signature)
-        // Preserve the top and order of an existing stack. Never arrange free-form nodes.
-        const [points] = columnsLayout([sizes])
-        group.forEach((node, index) => {
-          positions.set(node.id, {
-            x: node.x,
-            y: group[0].y + points[index].y - points[0].y,
-          })
-        })
-      }
+    if (!enabled) return
+    let collapsed: Map<string, number> | null = null
+    for (const { id } of nodes) {
+      const height = id === unfoldedNodeId ? undefined : heightOf(id)
+      // Hidden cards have no height, so keep the last one.
+      if (height === undefined || heights.collapsed.get(id) === height) continue
+      collapsed ??= new Map(heights.collapsed)
+      collapsed.set(id, height)
     }
-    if (positions.size) run(ops.shiftLayout({ kind: 'positions', positions }))
-    // The DOM is the source of truth for wrapped labels and attribute rows.
-    // Synchronize before paint so the layout never draws stale row spacing.
-    // oxlint-disable-next-line react/set-state-in-effect
-    setHeights(measured.join(','))
-  }, [
-    store,
-    heightOf,
-    contentKey,
-    editing,
-    managedLayout,
-    columns,
-    hiddenTypes,
-  ])
+    const unfolded = unfoldedNodeId ? heightOf(unfoldedNodeId) : undefined
+    if (collapsed || unfolded !== heights.unfolded) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setHeights({ collapsed: collapsed ?? heights.collapsed, unfolded })
+    }
+  })
+
   return heights
 }

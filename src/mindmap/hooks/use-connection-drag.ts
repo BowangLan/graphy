@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { CanvasHandle } from '../../canvas/types'
 import type { Point } from '../../geometry'
-import { findNodeAt, type HeightOf, type WidthOf } from '../../graph/layout'
+import { findNodeAt, type HeightOf } from '../../graph/layout'
 import {
   isEntityNodeType,
   type EdgeEnd,
@@ -17,7 +17,7 @@ import type { PortPointerHandler } from '../nodes/NodePort'
 import type { GhostSlotPreview } from '../overlays/draw-world-chrome'
 import { useExploreStore } from '../state/explore'
 import { useMindMapStore } from '../state/store'
-import type { AxisLaneDropTarget } from './use-explore-controller'
+import type { AxisLaneDropTarget, Placement } from './use-explore-controller'
 
 const CLICK_DISTANCE = 4
 const GHOST_CARD_WIDTH = 232
@@ -26,7 +26,7 @@ const GHOST_CARD_HALF_HEIGHT = 26
 type Options = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
-  widthOf?: WidthOf
+  placementRef: RefObject<Placement | null>
   /** The type of node to add when no schema pattern is predicted. */
   activeType: NodeType
   revealSelection: () => void
@@ -43,7 +43,7 @@ type Options = {
 export function useConnectionDrag({
   canvasRef,
   heightOf,
-  widthOf,
+  placementRef,
   activeType,
   revealSelection,
   getAxisLaneAt,
@@ -132,8 +132,22 @@ export function useConnectionDrag({
 
     const isClick = (e: PointerEvent) =>
       Math.hypot(e.clientX - clientX, e.clientY - clientY) < CLICK_DISTANCE
-    const findTarget = (point: Connection['pointer']) =>
-      findNodeAt(store.getState().graph.document, point, heightOf, widthOf)
+    const findTarget = (point: Connection['pointer']) => {
+      const placement = placementRef.current
+      return placement
+        ? findNodeAt(placement.nodes, point, heightOf, placement.widthOf)
+        : undefined
+    }
+    /** Where the map would have a point that's shown next to a node. */
+    const toMap = (point: Point, nextToId: string): Point => {
+      const shown = placementRef.current?.byId.get(nextToId)
+      const node = store
+        .getState()
+        .graph.document.nodes.find(({ id }) => id === nextToId)
+      return shown && node
+        ? { x: point.x + node.x - shown.x, y: point.y + node.y - shown.y }
+        : point
+    }
 
     handle.setPointerCapture(pointerId)
     run(ops.selectNodes([nodeId]))
@@ -248,19 +262,23 @@ export function useConnectionDrag({
                   label: '',
                   properties,
                   edgeLabel: activePattern?.verb || undefined,
-                  position: getGhostTopLeft(point),
+                  position: toMap(getGhostTopLeft(point), nodeId),
                 }),
               )
             ) {
               revealSelection()
             }
           } else if (
-            run(ops.addConnectedNode(from, point, { type: targetType }))
+            run(
+              ops.addConnectedNode(from, toMap(point, nodeId), {
+                type: targetType,
+              }),
+            )
           ) {
             revealSelection()
           }
         } else if (target.id !== nodeId) {
-          run(ops.connectAt(from, target.id, point))
+          run(ops.connectAt(from, target.id, toMap(point, target.id)))
         }
       },
       { signal },

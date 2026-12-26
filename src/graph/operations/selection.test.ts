@@ -83,6 +83,26 @@ test('selectAll selects every node, or nothing in an empty map', () => {
   expect(makeTestGraph().run(selectAll()).selection).toBeNull()
 })
 
+test('selectAll leaves hidden nodes out, so deleting afterwards spares them', () => {
+  const graph = chain()
+  const visible = new Set(['a', 'c'])
+  expect(graph.run(selectAll(visible)).selection).toEqual(
+    nodesSelected('a', 'c'),
+  )
+  const { document } = graph.run(deleteSelection())
+  expect(document.nodes.map(({ id }) => id)).toEqual(['b'])
+})
+
+test('selectAll selects every node for null, and nothing when all are hidden', () => {
+  const graph = chain()
+  for (const visible of [null, undefined]) {
+    expect(graph.run(selectAll(visible)).selection).toEqual(
+      nodesSelected('a', 'b', 'c'),
+    )
+  }
+  expect(graph.run(selectAll(new Set())).selection).toBeNull()
+})
+
 test('toggleNode adds and removes, down to an empty selection', () => {
   const graph = chain()
   expect(graph.run(toggleNode('c')).selection).toEqual(nodesSelected('a', 'c'))

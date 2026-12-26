@@ -10,7 +10,6 @@ import {
   getMultiHopNeighborhood,
   type TraversalDirection,
 } from '../queries/traversal'
-import { scatterAround } from './shared'
 
 const COL_GAP = 28
 const ROW_GAP = 20
@@ -111,7 +110,7 @@ function computeCurrencyRollup(nodes: readonly MindMapNode[]): string | undefine
 
 /**
  * Pulls matching + pinned nodes into a centered Gravity Frame with hop rings
- * (`0..hopDepth`) and scatters non-matching nodes outside the frame.
+ * (`0..hopDepth`). Leaves out every other node.
  */
 export function computeGravityLayout(
   doc: MindMapDocument,
@@ -251,11 +250,6 @@ export function computeGravityLayout(
     y: innerBounds.y - FRAME_PAD - 24,
     width: innerBounds.width + FRAME_PAD * 2,
     height: innerBounds.height + FRAME_PAD * 2 + 24,
-  }
-
-  const others = doc.nodes.filter((n) => !activeNodeIds.has(n.id))
-  if (others.length > 0) {
-    scatterAround(others, sizeOf, frameRect, positions)
   }
 
   const rollupText = computeCurrencyRollup(seedNodes)

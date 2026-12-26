@@ -13,7 +13,6 @@ import {
   getTypePropertyStats,
   parsePropertyNumber,
 } from '../queries/properties'
-import { scatterAround } from './shared'
 
 const LANE_GAP = 32
 /** Inset of a lane's header text and of its nodes, on every side. */
@@ -66,7 +65,7 @@ function summarizeLane(
 /**
  * Arranges entities of `config.entityType` into ordered property/timeline lanes,
  * flanking 1-hop incoming neighbors in a left rail and 1-hop outgoing neighbors
- * in a right rail ordered by barycenter, and scattering distant nodes outside.
+ * in a right rail ordered by barycenter. Leaves out nodes further away.
  */
 export function computeAxisLayout(
   doc: MindMapDocument,
@@ -271,16 +270,6 @@ export function computeAxisLayout(
   const stageBounds = stageRects.length
     ? boundsOf(stageRects)
     : { x: -160, y: -120, width: 320, height: 240 }
-
-  const activeIds = new Set<string>([
-    ...primaryIds,
-    ...incomingNeighborIds,
-    ...outgoingNeighborIds,
-  ])
-  const distantNodes = doc.nodes.filter((node) => !activeIds.has(node.id))
-  if (distantNodes.length > 0) {
-    scatterAround(distantNodes, sizeOf, stageBounds, positions)
-  }
 
   return {
     positions,

@@ -25,6 +25,8 @@ import { DEL_KEY, MOD_KEY } from './types'
 type Props = {
   nodeIds: readonly string[]
   clickedNodeId: string
+  /** Whether nodes stay where the user puts them, so they can be aligned. */
+  isFreeform: boolean
   anchorPoint: { x: number; y: number }
   onFitNodes: (nodeIds: readonly string[]) => void
   onFindPaths: (fromId: string, toId: string) => void
@@ -47,6 +49,7 @@ type Props = {
 export function MultiNodeContextMenuItems({
   nodeIds,
   clickedNodeId,
+  isFreeform,
   anchorPoint,
   onFitNodes,
   onFindPaths,
@@ -188,7 +191,7 @@ export function MultiNodeContextMenuItems({
       <MenuSeparator />
 
       <MenuSub>
-        <MenuSubTrigger>Align</MenuSubTrigger>
+        <MenuSubTrigger disabled={!isFreeform}>Align</MenuSubTrigger>
         <MenuContent
           side="right"
           align="start"
@@ -218,7 +221,7 @@ export function MultiNodeContextMenuItems({
       </MenuSub>
 
       <MenuSub>
-        <MenuSubTrigger disabled={count < 3}>Distribute</MenuSubTrigger>
+        <MenuSubTrigger disabled={!isFreeform || count < 3}>Distribute</MenuSubTrigger>
         <MenuContent
           side="right"
           align="start"

@@ -2,7 +2,6 @@ import type { Point, Rect, Size } from '../../geometry'
 import { boundsOf } from '../geometry'
 import type { MindMapDocument, MindMapNode } from '../model'
 import type { GraphPath } from '../queries/paths'
-import { scatterAround } from './shared'
 
 const COLUMN_GAP = 140
 const ROW_GAP = 28
@@ -25,7 +24,7 @@ export type RibbonGeometry = {
 
 /**
  * Arranges nodes along one or more shortest/simple paths into left-to-right
- * hop columns centered on `anchorCenter`, scattering non-path nodes outside.
+ * hop columns centered on `anchorCenter`. Leaves out nodes off the paths.
  */
 export function computePathRibbonPositions(
   doc: MindMapDocument,
@@ -39,9 +38,6 @@ export function computePathRibbonPositions(
   const hopByNodeId = new Map<string, number>()
 
   if (orderedPaths.length === 0) {
-    for (const node of doc.nodes) {
-      positions.set(node.id, { x: node.x, y: node.y })
-    }
     return {
       positions,
       geometry: {
@@ -137,21 +133,6 @@ export function computePathRibbonPositions(
   const corridorTop = ribbonBounds.y - CORRIDOR_PADDING_Y
   const corridorBottom =
     ribbonBounds.y + ribbonBounds.height + CORRIDOR_PADDING_Y
-
-  const others = doc.nodes.filter((node) => !ribbonNodeIds.has(node.id))
-  if (others.length > 0) {
-    scatterAround(
-      others,
-      sizeOf,
-      {
-        x: ribbonBounds.x,
-        y: corridorTop,
-        width: ribbonBounds.width,
-        height: corridorBottom - corridorTop,
-      },
-      positions,
-    )
-  }
 
   return {
     positions,

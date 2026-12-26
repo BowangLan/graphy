@@ -12,7 +12,11 @@ import { Input } from '../../components/ui/input'
 import {
   Menu,
   MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
   MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuSeparator,
   MenuTrigger,
 } from '../../components/ui/menu'
@@ -30,24 +34,17 @@ import {
   type ViewKind,
 } from '../state/explore'
 import { useEntityTypes, useGraph } from '../state/store'
+import {
+  convertViewSpec,
+  describeView,
+  VIEW_KIND_LABELS,
+  VIEW_KINDS,
+} from './view-kinds'
+import { ViewKindIcon } from './ViewKindIcon'
+import { ViewNameDialog } from './ViewNameDialog'
 
 export type ViewsBarProps = {
   onSelectView: (viewId: string) => void
-}
-
-function getViewKindBadge(kind: ViewKind): string {
-  switch (kind) {
-    case 'graph':
-      return 'Graph'
-    case 'sheet':
-      return 'Table'
-    case 'board':
-      return 'Board'
-    case 'timeline':
-      return 'Timeline'
-    case 'matrix':
-      return 'Matrix'
-  }
 }
 
 /**
@@ -66,6 +63,9 @@ export const ViewsBar = memo(function ViewsBar({
   const setViewPinned = useExploreStore((state) => state.setViewPinned)
   const deleteView = useExploreStore((state) => state.deleteView)
   const createView = useExploreStore((state) => state.createView)
+  const updateActiveViewSpec = useExploreStore(
+    (state) => state.updateActiveViewSpec,
+  )
 
   const document = useGraph((graph) => graph.document)
   const entityTypes = useEntityTypes()
@@ -85,17 +85,16 @@ export const ViewsBar = memo(function ViewsBar({
   )
   const [tableName, setTableName] = useState('')
 
-  const [renameTarget, setRenameTarget] = useState<{
-    id: string
-    name: string
-  } | null>(null)
+  const [graphDialogOpen, setGraphDialogOpen] = useState(false)
+  const [graphName, setGraphName] = useState('')
+
+  const [renameTargetId, setRenameTargetId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
 
   const calmFinalFocus = useReturnFocus(calmMenuOpen)
   const addFinalFocus = useReturnFocus(addMenuOpen)
   const lifecycleFinalFocus = useReturnFocus(lifecycleMenuOpen)
   const tableFinalFocus = useReturnFocus(tableDialogOpen)
-  const renameFinalFocus = useReturnFocus(renameTarget !== null)
 
   const pinnedViews = useMemo(
     () => views.filter((view) => view.pinned),
@@ -180,21 +179,20 @@ export const ViewsBar = memo(function ViewsBar({
     setTableDialogOpen(false)
   }
 
-  const openRenameDialog = (view: SavedView) => {
-    setRenameTarget({ id: view.id, name: view.name })
-    setRenameDraft(view.name)
+  const openGraphDialog = () => {
+    const count = views.filter((view) => view.spec.kind === 'graph').length
+    setGraphName(`Graph ${count + 1}`)
+    setGraphDialogOpen(true)
   }
 
-  const handleConfirmRename = () => {
-    if (!renameTarget) return
-    const trimmed = renameDraft.trim()
-    if (!trimmed) return
-    renameView(renameTarget.id, trimmed)
-    setRenameTarget(null)
+  const openRenameDialog = (view: SavedView) => {
+    setRenameTargetId(view.id)
+    setRenameDraft(view.name)
   }
 
   const renderNewViewMenuItems = () => (
     <>
+      <MenuItem onClick={openGraphDialog}>New Graph View…</MenuItem>
       <MenuItem disabled={!hasEntityTypes} onClick={openTableDialog}>
         New Table View…
       </MenuItem>
@@ -237,8 +235,9 @@ export const ViewsBar = memo(function ViewsBar({
               ) : null}
               <span className="truncate">{view.name}</span>
             </span>
-            <span className="shrink-0 text-xs text-muted">
-              {getViewKindBadge(view.spec.kind)}
+            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+              <ViewKindIcon kind={view.spec.kind} size={12} />
+              {VIEW_KIND_LABELS[view.spec.kind]}
             </span>
           </span>
         </MenuItem>
@@ -253,11 +252,13 @@ export const ViewsBar = memo(function ViewsBar({
             render={
               <Button
                 variant="ghost"
+                title={activeView && describeView(activeView)}
                 onMouseDown={(event) => event.preventDefault()}
                 className="h-8 border-border bg-surface px-2.5 text-sm"
               />
             }
           >
+            <ViewKindIcon kind="graph" />
             <span>Graph</span>
             <ChevronDownIcon width={12} height={12} className="text-muted" />
           </MenuTrigger>
@@ -290,11 +291,7 @@ export const ViewsBar = memo(function ViewsBar({
                       <button
                         type="button"
                         onMouseDown={(event) => event.preventDefault()}
-                        title={
-                          isUnpinned
-                            ? 'Unpinned view — click to pin or manage'
-                            : 'Manage view'
-                        }
+                        title={describeView(view)}
                         className={cn(
                           'flex h-full items-center gap-1.5 px-2.5 text-sm font-medium whitespace-nowrap transition-colors select-none hover:bg-hover hover:text-foreground data-popup-open:bg-hover data-popup-open:text-foreground',
                           activeInspection === null
@@ -309,6 +306,7 @@ export const ViewsBar = memo(function ViewsBar({
                         <Icon name="pin" size={11} />
                       </span>
                     )}
+                    <ViewKindIcon kind={view.spec.kind} className="shrink-0" />
                     <span className={cn(isUnpinned && 'italic')}>
                       {view.name}
                     </span>
@@ -322,6 +320,31 @@ export const ViewsBar = memo(function ViewsBar({
                     finalFocus={lifecycleFinalFocus}
                     className="min-w-48"
                   >
+                    <MenuGroup>
+                      <MenuGroupLabel>View Kind</MenuGroupLabel>
+                      <MenuRadioGroup
+                        value={view.spec.kind}
+                        onValueChange={(kind: ViewKind) =>
+                          updateActiveViewSpec((prev) =>
+                            convertViewSpec(prev, kind, document),
+                          )
+                        }
+                      >
+                        {VIEW_KINDS.map(({ value, label }) => (
+                          <MenuRadioItem
+                            key={value}
+                            value={value}
+                            disabled={value !== 'graph' && !hasEntityTypes}
+                          >
+                            <span className="flex items-center gap-1.5">
+                              <ViewKindIcon kind={value} />
+                              {label}
+                            </span>
+                          </MenuRadioItem>
+                        ))}
+                      </MenuRadioGroup>
+                    </MenuGroup>
+                    <MenuSeparator />
                     <MenuItem onClick={() => openRenameDialog(view)}>
                       Rename View…
                     </MenuItem>
@@ -354,6 +377,7 @@ export const ViewsBar = memo(function ViewsBar({
               <button
                 key={view.id}
                 type="button"
+                title={describeView(view)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onSelectView(view.id)}
                 className={cn(
@@ -370,6 +394,7 @@ export const ViewsBar = memo(function ViewsBar({
                     <Icon name="pin" size={11} />
                   </span>
                 )}
+                <ViewKindIcon kind={view.spec.kind} className="shrink-0" />
                 <span className={cn(isUnpinned && 'italic')}>{view.name}</span>
               </button>
             )
@@ -469,48 +494,30 @@ export const ViewsBar = memo(function ViewsBar({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={renameTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setRenameTarget(null)
+      <ViewNameDialog
+        open={graphDialogOpen}
+        onClose={() => setGraphDialogOpen(false)}
+        title="New Graph View"
+        description="Create another view of the whole map, with its own layout and filters."
+        confirmLabel="Create Graph View"
+        name={graphName}
+        onNameChange={setGraphName}
+        onConfirm={(name) =>
+          onSelectView(createView({ name, spec: { kind: 'graph' } }))
+        }
+      />
+
+      <ViewNameDialog
+        open={renameTargetId !== null}
+        onClose={() => setRenameTargetId(null)}
+        title="Rename View"
+        confirmLabel="Save"
+        name={renameDraft}
+        onNameChange={setRenameDraft}
+        onConfirm={(name) => {
+          if (renameTargetId) renameView(renameTargetId, name)
         }}
-      >
-        <DialogContent
-          dimmed={false}
-          finalFocus={renameFinalFocus}
-          title="Rename View"
-          className="max-w-sm"
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setRenameTarget(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!renameDraft.trim()}
-                onClick={handleConfirmRename}
-              >
-                Save
-              </Button>
-            </>
-          }
-        >
-          <Field label="View Name">
-            <Input
-              value={renameDraft}
-              onChange={(event) => setRenameDraft(event.target.value)}
-              placeholder="View Name"
-              autoFocus
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && renameDraft.trim()) {
-                  event.preventDefault()
-                  handleConfirmRename()
-                }
-              }}
-            />
-          </Field>
-        </DialogContent>
-      </Dialog>
+      />
     </>
   )
 })

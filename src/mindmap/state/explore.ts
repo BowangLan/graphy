@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 import type { Camera } from '../../canvas/camera'
-import type { Point } from '../../geometry'
 import type { LayoutType } from '../../graph/layouts'
 import type {
   EntityNodeType,
+  EntityTypeConfig,
   MindMapDocument,
   NodeType,
   Selection,
@@ -83,7 +83,6 @@ export type CompareExploreMode = {
   kind: 'compare'
   nodeIds: readonly string[]
   depth: 1 | 2
-  hideUnrelated: boolean
 }
 
 export type PivotExploreMode = {
@@ -154,10 +153,24 @@ export type GraphColumn = {
   sort?: { key: string; dir: 'asc' | 'desc' }
 }
 
+export type GraphLayout = LayoutType | 'freeform'
+
 export type GraphViewConfig = {
   kind: 'graph'
-  layout?: LayoutType
+  /** Undefined shows columns once a type has a grouping, and is freeform until then. */
+  layout?: GraphLayout
   columns?: Partial<Record<EntityNodeType, GraphColumn>>
+}
+
+/** Where the Graph view shows a map: `'freeform'` is the user's own arrangement. */
+export function resolveGraphLayout(
+  { layout, columns }: GraphViewConfig,
+  entityTypes: readonly EntityTypeConfig[] | undefined,
+): GraphLayout {
+  if (layout) return layout
+  return columns || entityTypes?.some((t) => t.defaultGroupBy !== undefined)
+    ? 'columns'
+    : 'freeform'
 }
 
 export function updateGraphColumn(
@@ -206,10 +219,11 @@ export type CreateViewInput = {
   display?: Partial<ViewDisplayState>
 }
 
+export type StageCount = { shown: number; total: number }
+
 export type ArrangePreviewState = {
   layout: LayoutType
   snapshot: {
-    positions: Map<string, Point>
     camera: Camera | null
     selection: Selection
   }
@@ -249,6 +263,8 @@ export type ExploreState = {
   revealOverrideNodeIds: ReadonlySet<string>
   /** Active reversible arrange preview session, if any. */
   arrangePreview: ArrangePreviewState | null
+  /** How many nodes the current layout leaves in, or null when it's all of them. */
+  stageCount: StageCount | null
   /** Null = auto collapse/expand; boolean = explicit user override. */
   nodeTypeBarExpanded: boolean | null
 
@@ -316,6 +332,7 @@ export type ExploreActions = {
   ) => void
   clearActiveMode: () => void
   setArrangePreview: (preview: ArrangePreviewState | null) => void
+  setStageCount: (count: StageCount | null) => void
   revealNodesAcrossFilter: (nodeIds: readonly string[]) => void
   clearRevealOverrides: () => void
   setNodeTypeBarExpanded: (expanded: boolean | null) => void
@@ -726,6 +743,7 @@ export function createInitialExploreState(): ExploreState {
     applyViewFilterInInspection: false,
     revealOverrideNodeIds: new Set<string>(),
     arrangePreview: null,
+    stageCount: null,
     nodeTypeBarExpanded: null,
     unfoldedNodeId: null,
     fullNotesNodeId: null,
@@ -783,15 +801,25 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
   },
 
   updateActiveViewSpec: (updater) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const nextSpec = updater(view.spec)
-        if (view.id === GRAPH_VIEW_ID && nextSpec.kind !== 'graph') {
-          return view
-        }
-        return { ...view, spec: nextSpec }
-      }),
-    ),
+    set((state) => {
+      const activeView = getActiveView(state)
+      const nextSpec = updater(activeView.spec)
+      const isNewKind = nextSpec.kind !== activeView.spec.kind
+      if (activeView.id === GRAPH_VIEW_ID && isNewKind) return state
+      const next = updateActiveView(state, (view) => ({
+        ...view,
+        spec: nextSpec,
+      }))
+      if (!isNewKind) return next
+      // Like opening another view, so nothing covers the new kind.
+      return {
+        ...syncViewDerivedFields(next.views, activeView.id, null),
+        unfoldedNodeId: null,
+        hygieneOpen: false,
+        applyViewFilterInInspection: false,
+        revealOverrideNodeIds: new Set<string>(),
+      }
+    }),
 
   renameView: (viewId, name) =>
     set((state) => {
@@ -975,9 +1003,6 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
         else next.add(type)
         return {
           ...view,
-          spec: view.spec.kind === 'graph'
-            ? { ...view.spec, layout: view.spec.layout ?? 'columns' }
-            : view.spec,
           filter: { ...view.filter, hiddenTypes: next },
         }
       }),
@@ -1141,6 +1166,8 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
   },
 
   setArrangePreview: (arrangePreview) => set({ arrangePreview }),
+
+  setStageCount: (stageCount) => set({ stageCount }),
 
   revealNodesAcrossFilter: (nodeIds) =>
     set((state) => {

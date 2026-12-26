@@ -7,10 +7,9 @@ import {
   type MindMapDocument,
   type MindMapNode,
 } from '../model'
-import { computeHygieneReport } from '../queries/hygiene'
+import { computeHygieneReport, type HygieneReport } from '../queries/hygiene'
 import { getEntityProperty, getTypePropertyStats } from '../queries/properties'
 import { predictNextPatterns } from '../queries/topology'
-import { scatterAround } from './shared'
 
 const ZONE_GAP = 48
 const ZONE_PAD_X = 20
@@ -25,6 +24,8 @@ export type CorralTab = 'missing' | 'broken' | 'single-threaded'
 export type CorralZone = {
   id: string
   label: string
+  /** The type whose nodes can be dropped here to set the property. */
+  entityType?: EntityNodeType
   propertyKey?: string
   propertyValue?: string
   rect: Rect
@@ -75,15 +76,18 @@ function placeZoneColumn(
  * - `'missing'`: missing-property corral on the left + drop-target value buckets on the right.
  * - `'broken'`: broken-link corral on the left + likely target peers on the right.
  * - `'single-threaded'`: sole-neighbor -> at-risk node pairs + 2-hop manager rescue candidates with suggested wires.
+ *
+ * Leaves out nodes with nothing to repair. When `doc` is filtered, pass the
+ * `report` of the whole document, as links to hidden nodes aren't broken.
  */
 export function computeCorralLayout(
   doc: MindMapDocument,
   tab: CorralTab,
   sizeOf: (node: MindMapNode) => Size,
+  report: HygieneReport = computeHygieneReport(doc),
 ): { positions: Map<string, Point>; geometry: CorralGeometry } {
   const positions = new Map<string, Point>()
   const nodeById = new Map(doc.nodes.map((n) => [n.id, n]))
-  const report = computeHygieneReport(doc)
 
   const zones: CorralZone[] = []
   const suggestedWires: { fromId: string; toId: string; verb: string }[] = []
@@ -167,7 +171,11 @@ export function computeCorralLayout(
           topY,
           sizeOf,
           positions,
-          { propertyKey: primary.key, propertyValue: value },
+          {
+            entityType: primary.entityType,
+            propertyKey: primary.key,
+            propertyValue: value,
+          },
         )
         zones.push(zone)
         cursorX += zone.rect.width + ZONE_GAP
@@ -329,15 +337,6 @@ export function computeCorralLayout(
         },
       })
     }
-  }
-
-  const stageBounds = zones.length
-    ? boundsOf(zones.map((z) => z.rect))
-    : { x: -200, y: -120, width: 400, height: 240 }
-
-  const others = doc.nodes.filter((n) => !activeIds.has(n.id))
-  if (others.length > 0) {
-    scatterAround(others, sizeOf, stageBounds, positions)
   }
 
   return {

@@ -7,7 +7,7 @@ Select single items or groups of nodes to move, style, or delete them together.
 - Drag empty canvas to draw a selection box. Every node it touches is selected as you drag.
 - Drawing a box never starts the focus layout, whatever your [Settings](settings.md), even if it selects a single node. Click the node to focus it.
 - Hold `Shift`, `Ctrl`, or `Cmd` while dragging to add to the selection, or while clicking a node to add or remove it.
-- Press `Ctrl/Cmd+A` to select every node.
+- Press `Ctrl/Cmd+A` to select every visible node. Hidden nodes are left out.
 - Drag any selected node to move them all. Press `Delete` or `Backspace` to remove them all.
 
 ## Clearing and changing selection

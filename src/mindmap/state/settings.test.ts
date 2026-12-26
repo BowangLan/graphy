@@ -20,19 +20,16 @@ test('parseSettings accepts valid focus behavior settings and drops invalid ones
   expect(
     parseSettings({
       focusBehavior: 'relayout',
-      focusHideOthers: true,
       focusExpandNode: true,
     }),
   ).toEqual({
     ...DEFAULT_SETTINGS,
     focusBehavior: 'relayout',
-    focusHideOthers: true,
     focusExpandNode: true,
   })
   expect(
     parseSettings({
       focusBehavior: 'invalid',
-      focusHideOthers: 'yes',
       focusExpandNode: 1,
     }),
   ).toEqual(DEFAULT_SETTINGS)

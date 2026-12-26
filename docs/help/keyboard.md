@@ -15,6 +15,7 @@ To view shortcuts inside the app, press `?` or click the keyboard button in the 
 | `Space` (tap)          | Edit                            | Type a space           | –                        |
 | `Shift+Enter`          | –                               | New line               | –                        |
 | Arrow keys             | Select the nearest node that way | Move the cursor       | Pan                      |
+| `Alt+←` or `Alt+→`     | Select a connected node, against or along its edge | –   | –                        |
 | `Delete` or `Backspace` | Delete                         | Delete text            | –                        |
 | `Escape`               | Deselect                        | Undo this edit         | –                        |
 
@@ -23,5 +24,5 @@ To view shortcuts inside the app, press `?` or click the keyboard button in the 
 ## Tips
 
 - Adding a sibling to a node without a parent adds another unconnected node below it.
-- `Ctrl/Cmd+Enter` works when **Focus node behavior** is set to Highlight (in [Settings](settings.md)) and one node is selected. The focus layout follows the arrow keys and nodes you add. Press it again or press `Escape` to return to the earlier layout with the node still selected; another `Escape` deselects it. Clicking another node or empty canvas also returns. It does nothing while an explore mode or an unfolded card is open.
+- `Ctrl/Cmd+Enter` works when **Focus node behavior** is set to Highlight (in [Settings](settings.md)) and one node is selected. The focus layout shows only the node and those connected to it, and follows the arrow keys and nodes you add. Press it again or press `Escape` to return to the earlier layout with the node still selected; another `Escape` deselects it. Clicking another node or empty canvas also returns. It does nothing while an explore mode or an unfolded card is open.
 - Holding `Space` and dragging pans the canvas, with or without a node selected. Only a tap starts editing.

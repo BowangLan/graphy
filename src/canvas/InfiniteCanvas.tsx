@@ -61,9 +61,15 @@ type Props<Item extends CanvasItem> = CanvasPointerEvents &
   dimmedIds?: ReadonlySet<string>
   /** Ephemeral world-coordinate overrides that spring in and back out cleanly. */
   positionOverrides?: ReadonlyMap<string, Point> | null
+  /**
+   * Where dragged items are, for a caller that leaves `items` alone until the
+   * drop. They follow the pointer without springs, then glide to their place
+   * in `items` when this is cleared.
+   */
+  dragOverrides?: ReadonlyMap<string, Point> | null
   /** Transparent space `renderItem` leaves around each item. */
   itemGutter?: number
-  /** `onItemMove` moves items in steps, so ease between them. */
+  /** Dragging moves items in steps, so ease between them. */
   isDragStepped?: boolean
   grid?: GridStyle
   /** Ctrl or Cmd always zooms, and Shift always pans. */
@@ -108,6 +114,7 @@ export function InfiniteCanvas<Item extends CanvasItem>({
   raisedIds = NO_IDS,
   dimmedIds,
   positionOverrides,
+  dragOverrides,
   itemGutter = 0,
   isDragStepped = false,
   grid = 'dots',
@@ -179,6 +186,7 @@ export function InfiniteCanvas<Item extends CanvasItem>({
     motion,
     items,
     positionOverrides,
+    dragOverrides,
     cameraRef,
     gestureRef,
     isDragStepped,

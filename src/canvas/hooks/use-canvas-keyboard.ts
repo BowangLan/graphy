@@ -19,66 +19,75 @@ type Options = {
   onSpaceTap?: () => void
 }
 
-/** Zoom shortcuts, arrow keys, and holding Space to pan. */
-export function useCanvasKeyboard({
-  containerRef,
-  cameraRef,
-  gestureRef,
-  setCamera,
-  zoomIn,
-  zoomOut,
-  resetZoom,
-  updateCursor,
-  onKeyDown,
-  onSpaceTap,
-}: Options) {
-  const handleKeyDown = useEventCallback((event: KeyboardEvent) => {
-    // Leave keys pressed in dialogs, menus and other overlays alone.
-    const target = event.target as Node
-    if (
-      event.defaultPrevented ||
-      (target !== document.body && !containerRef.current?.contains(target))
-    ) {
-      return
-    }
+/** Offers a key to `onKeyDown` first, then pans or zooms if it's unhandled. */
+export function handleCanvasKeyDown(
+  event: KeyboardEvent,
+  {
+    containerRef,
+    cameraRef,
+    gestureRef,
+    setCamera,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    updateCursor,
+    onKeyDown,
+  }: Options,
+) {
+  // Leave keys pressed in dialogs, menus and other overlays alone.
+  const target = event.target as Node
+  if (
+    event.defaultPrevented ||
+    (target !== document.body && !containerRef.current?.contains(target))
+  ) {
+    return
+  }
 
-    if (event.ctrlKey || event.metaKey) {
-      if (event.key === '=' || event.key === '+') {
-        zoomIn()
-      } else if (event.key === '-') {
-        zoomOut()
-      } else if (event.key === '0') {
-        resetZoom()
-      } else {
-        if (!isInteractive(event.target)) onKeyDown?.(event)
-        return
-      }
-      event.preventDefault()
-      return
-    }
-
-    if (event.altKey || isInteractive(event.target)) return
-    onKeyDown?.(event)
-    if (event.defaultPrevented) return
-
-    const camera = cameraRef.current
-    if (event.code === 'Space') {
-      if (!event.repeat) gestureRef.current.isSpaceTap = true
-      gestureRef.current.isSpaceHeld = true
-      updateCursor()
-    } else if (event.key === 'ArrowLeft') {
-      setCamera(panBy(camera, ARROW_PAN, 0))
-    } else if (event.key === 'ArrowRight') {
-      setCamera(panBy(camera, -ARROW_PAN, 0))
-    } else if (event.key === 'ArrowUp') {
-      setCamera(panBy(camera, 0, ARROW_PAN))
-    } else if (event.key === 'ArrowDown') {
-      setCamera(panBy(camera, 0, -ARROW_PAN))
+  if (event.ctrlKey || event.metaKey) {
+    if (event.key === '=' || event.key === '+') {
+      zoomIn()
+    } else if (event.key === '-') {
+      zoomOut()
+    } else if (event.key === '0') {
+      resetZoom()
     } else {
+      if (!isInteractive(event.target)) onKeyDown?.(event)
       return
     }
     event.preventDefault()
-  })
+    return
+  }
+
+  if (isInteractive(event.target)) return
+  onKeyDown?.(event)
+  // Alt chords can be handled above, but never pan the canvas.
+  if (event.defaultPrevented || event.altKey) return
+
+  const camera = cameraRef.current
+  if (event.code === 'Space') {
+    if (!event.repeat) gestureRef.current.isSpaceTap = true
+    gestureRef.current.isSpaceHeld = true
+    updateCursor()
+  } else if (event.key === 'ArrowLeft') {
+    setCamera(panBy(camera, ARROW_PAN, 0))
+  } else if (event.key === 'ArrowRight') {
+    setCamera(panBy(camera, -ARROW_PAN, 0))
+  } else if (event.key === 'ArrowUp') {
+    setCamera(panBy(camera, 0, ARROW_PAN))
+  } else if (event.key === 'ArrowDown') {
+    setCamera(panBy(camera, 0, -ARROW_PAN))
+  } else {
+    return
+  }
+  event.preventDefault()
+}
+
+/** Zoom shortcuts, arrow keys, and holding Space to pan. */
+export function useCanvasKeyboard(options: Options) {
+  const { gestureRef, updateCursor, onSpaceTap } = options
+  const handleKeyDown = useEventCallback((event: KeyboardEvent) =>
+    handleCanvasKeyDown(event, options),
+  )
 
   const releaseSpace = useEventCallback(() => {
     gestureRef.current.isSpaceHeld = false

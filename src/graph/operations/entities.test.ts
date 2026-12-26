@@ -3,6 +3,7 @@ import {
   createEntityNodeType,
   isEntityNodeType,
   type EntityTypeConfig,
+  type MindMapNode,
 } from '../model'
 import { createNode, getNodeSpec } from '../node-types'
 import { GRAPH_PRESETS } from '../presets'
@@ -10,6 +11,7 @@ import { makeTestGraph, testEdge, testNode } from '../testing'
 import { setEdgeLabel } from './edges'
 import {
   addEntityType,
+  batchSetProperties,
   loadDocument,
   removeEntityType,
   setNodeType,
@@ -237,5 +239,96 @@ describe('graph presets', () => {
       }
       expect(new Set(counts).size).toBeGreaterThan(1)
     }
+  })
+})
+
+describe('batchSetProperties', () => {
+  const TASK: EntityTypeConfig = {
+    ...PERSON,
+    type: 'entity:task',
+    label: 'Task',
+    attributes: [
+      { key: 'status', kind: 'singleChoice', options: ['Open', 'Done'] },
+      { key: 'points', kind: 'number' },
+    ],
+  }
+  const task = (id: string, properties: { key: string; value: string }[]) => ({
+    ...createNode(id, 'entity:task', { x: 0, y: 0 }, null, [TASK]),
+    data: { label: id, properties },
+  })
+  const setup = () =>
+    makeTestGraph({
+      entityTypes: [TASK],
+      nodes: [
+        task('a', [
+          { key: 'status', value: 'Open' },
+          { key: 'points', value: '1' },
+        ]),
+        task('b', [{ key: 'points', value: '2' }]),
+        task('c', []),
+      ] as MindMapNode[],
+    })
+
+  it('sets and removes several properties across nodes at once', () => {
+    const graph = setup()
+    graph.run(
+      batchSetProperties(['a', 'b'], [
+        { key: 'status', value: 'Done' },
+        { key: 'points', value: null },
+      ]),
+    )
+    const done = [{ key: 'status', value: 'Done' }]
+    expect(graph.node('a').data).toMatchObject({ properties: done })
+    expect(graph.node('b').data).toMatchObject({ properties: done })
+    expect(graph.node('c').data).toMatchObject({ properties: [] })
+  })
+
+  it('changes nothing if any change is invalid, or a node is missing', () => {
+    const graph = setup()
+    const before = graph.state
+    expect(
+      graph.run(
+        batchSetProperties(['a', 'b'], [
+          { key: 'status', value: 'Done' },
+          { key: 'points', value: 'many' },
+        ]),
+      ),
+    ).toBe(before)
+    const error = graph.fail(
+      batchSetProperties(['a', 'nope'], [{ key: 'status', value: 'Done' }]),
+    )
+    expect(error._tag).toBe('NodeNotFound')
+    expect(graph.state).toBe(before)
+  })
+
+  it('keeps the state when there is nothing to change', () => {
+    const graph = setup()
+    const before = graph.state
+    graph.run(
+      batchSetProperties([], [{ key: 'status', value: 'Done' }]),
+      batchSetProperties(['a'], []),
+      batchSetProperties(['a'], [{ key: 'status', value: 'Open' }]),
+      batchSetProperties(['c'], [{ key: 'points', value: null }]),
+    )
+    expect(graph.state).toBe(before)
+  })
+
+  it('is not blocked by an invalid value the node already has', () => {
+    const graph = makeTestGraph({
+      entityTypes: [TASK],
+      nodes: [task('a', [{ key: 'points', value: 'many' }])] as MindMapNode[],
+    })
+    graph.run(
+      batchSetProperties(['a'], [
+        { key: 'status', value: 'Done' },
+        { key: 'points', value: 'many' },
+      ]),
+    )
+    expect(graph.node('a').data).toMatchObject({
+      properties: [
+        { key: 'points', value: 'many' },
+        { key: 'status', value: 'Done' },
+      ],
+    })
   })
 })

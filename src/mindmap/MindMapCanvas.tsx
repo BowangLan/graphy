@@ -15,7 +15,12 @@ import type { Point, Size } from '../geometry'
 import { boundsOf, centerOn } from '../graph/geometry'
 import { getNodeRect, type HeightOf } from '../graph/layout'
 import type { LayoutType } from '../graph/layouts'
-import type { EntityNode, MindMapNode, NodeType } from '../graph/model'
+import type {
+  EntityNode,
+  MindMapDocument,
+  MindMapNode,
+  NodeType,
+} from '../graph/model'
 import { createNode, getNodeSpec } from '../graph/node-types'
 import * as ops from '../graph/operations'
 import { getFocusedNodeId, getSelectedNodeIds } from '../graph/state'
@@ -35,9 +40,8 @@ import {
   stripProxyNodeId,
   useExploreController,
   type AxisLaneDropTarget,
+  type Placement,
 } from './hooks/use-explore-controller'
-import { useFocusLayout } from './hooks/use-focus-layout'
-import type { FocusSnapshot } from './hooks/use-layout-shift'
 import { useMindMapKeyboard } from './hooks/use-mind-map-keyboard'
 import { useMindMapPointer } from './hooks/use-mind-map-pointer'
 import { NODE_GUTTER } from './nodes/gutter'
@@ -49,6 +53,7 @@ import {
   type GhostSlotPreview,
 } from './overlays/draw-world-chrome'
 import { useExploreStore } from './state/explore'
+import { ScopedDocumentContext } from './state/scope'
 import { useSettings } from './state/settings'
 import { useGraph, useMindMapStore } from './state/store'
 import { CanvasActions } from './toolbar/CanvasActions'
@@ -56,7 +61,9 @@ import { CanvasActions } from './toolbar/CanvasActions'
 type Props = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
-  focusSnapshotRef: RefObject<FocusSnapshot | null>
+  /** Filled in with what's on the canvas, for the UI around it. */
+  placementRef: RefObject<Placement | null>
+  onPlacementChange: () => void
   /** The type of node to add. */
   activeType: NodeType
   onOpenHelp: () => void
@@ -80,7 +87,7 @@ type Props = {
 }
 
 /** Nodes where they're drawn, so edges stay attached while they move. */
-const placeNodes = (nodes: readonly MindMapNode[], getPosition: GetPosition) =>
+const animateNodes = (nodes: readonly MindMapNode[], getPosition: GetPosition) =>
   nodes.map((node) => {
     const position = getPosition(node)
     return position === node ? node : { ...node, ...position }
@@ -90,7 +97,8 @@ const placeNodes = (nodes: readonly MindMapNode[], getPosition: GetPosition) =>
 export const MindMapCanvas = memo(function MindMapCanvas({
   canvasRef,
   heightOf,
-  focusSnapshotRef,
+  placementRef,
+  onPlacementChange,
   activeType,
   onOpenHelp,
   onOpenSettings,
@@ -115,9 +123,6 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const scroll = useSettings((settings) => settings.scroll)
   const snapToGrid = useSettings((settings) => settings.snapToGrid)
   const edgeType = useSettings((settings) => settings.edgeType)
-  const isExploreLayoutActive = useExploreStore(
-    (s) => s.activeMode !== null || s.unfoldedNodeId !== null,
-  )
   const unfoldedNodeId = useExploreStore((s) => s.unfoldedNodeId)
 
   const [hovered, setHovered] = useState<Hovered>(null)
@@ -130,6 +135,8 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     anchorPoint: { x: number; y: number }
   } | null>(null)
   const ghostSlotRef = useRef<GhostSlotPreview | null>(null)
+  /** Every pass of a frame draws the same nodes, so the first computes them. */
+  const frameDocRef = useRef<MindMapDocument | null>(null)
   const actionBarSyncRef = useRef<(() => void) | null>(null)
 
   const registerActionBarSync = useCallback((fn: (() => void) | null) => {
@@ -143,34 +150,34 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     return set
   }, [selection, unfoldedNodeId])
 
-  const { visibleNodeIds: focusVisibleNodeIds } = useFocusLayout({
-    canvasRef,
-    heightOf,
-    focusSnapshotRef,
-    disabled: isExploreLayoutActive,
-  })
-
   const explore = useExploreController({
     canvasRef,
     heightOf,
-    focusSnapshotRef,
-    focusVisibleNodeIds,
+    placementRef,
+    onPlacementChange,
     ghostSlotRef,
     onRevealNode,
   })
 
   /** Pans to the selected node. Call it after an operation that selects one. */
   const revealSelection = useCallback(() => {
-    const { document, selection: curSelection } = store.getState().graph
-    // The focus layout frames the node itself.
-    const focusOnSelect = useSettings.getState().focusBehavior === 'relayout'
-    if (getFocusedNodeId(curSelection, focusOnSelect)) return
-    const id = getSelectedNodeIds(curSelection).at(-1)
-    const node = document.nodes.find((candidate) => candidate.id === id)
-    if (node) {
-      canvasRef.current?.reveal(getNodeRect(node, heightOf, explore.widthOf))
-    }
-  }, [store, canvasRef, heightOf, explore.widthOf])
+    // The new node isn't placed until the canvas has rendered it.
+    requestAnimationFrame(() => {
+      const { selection: curSelection } = store.getState().graph
+      const { activeMode } = useExploreStore.getState()
+      // The focus layout frames the node itself.
+      const focusOnSelect = useSettings.getState().focusBehavior === 'relayout'
+      if (!activeMode && getFocusedNodeId(curSelection, focusOnSelect)) return
+      const id = getSelectedNodeIds(curSelection).at(-1)
+      const placement = placementRef.current
+      const node = id && placement?.byId.get(id)
+      if (node) {
+        canvasRef.current?.reveal(
+          getNodeRect(node, heightOf, placement?.widthOf),
+        )
+      }
+    })
+  }, [store, canvasRef, placementRef, heightOf])
 
   const addChild = useCallback(
     (nodeId: string) => {
@@ -197,15 +204,14 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     (nodeIds: readonly string[]) => {
       if (nodeIds.length === 0) return
       const idSet = new Set(nodeIds)
-      const rects = store
-        .getState()
-        .graph.document.nodes.filter((node) => idSet.has(node.id))
+      const rects = explore.placedNodes
+        .filter((node) => idSet.has(node.id))
         .map((node) => getNodeRect(node, heightOf, explore.widthOf))
       if (rects.length > 0) {
         canvasRef.current?.fit(boundsOf(rects))
       }
     },
-    [store, heightOf, explore.widthOf, canvasRef],
+    [explore.placedNodes, heightOf, explore.widthOf, canvasRef],
   )
 
   const resetZoom = useCallback(() => {
@@ -221,7 +227,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   } = useConnectionDrag({
       canvasRef,
       heightOf,
-      widthOf: explore.widthOf,
+      placementRef,
       activeType,
       revealSelection,
       getAxisLaneAt: explore.getAxisLaneAt,
@@ -438,15 +444,11 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         }
       }
 
-      // Hit-test edges using live positions (including active explore position overrides).
-      const liveNodes = explore.positionOverrides
-        ? explore.visibleRealNodes.map((node) => {
-            const override = explore.positionOverrides?.get(node.id)
-            return override ? { ...node, x: override.x, y: override.y } : node
-          })
-        : explore.visibleRealNodes
       const edge = findEdgeAt(
-        { ...store.getState().graph.document, nodes: liveNodes },
+        {
+          ...store.getState().graph.document,
+          nodes: [...explore.placedNodes],
+        },
         worldPoint,
         canvasRef.current?.getZoom() ?? 1,
         heightOf,
@@ -490,6 +492,8 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     widthOf: explore.widthOf,
     activeType,
     visibleNodeIds: explore.visibleNodeIds,
+    placedNodes: explore.placedNodes,
+    onItemMove: explore.onItemMove,
     hiddenEdgeLabels: explore.hiddenEdgeLabels,
     rowAnchorY: explore.rowAnchorYForHitTest,
     compareBottomPortNodeIds: explore.compareBottomPortNodeIds,
@@ -510,6 +514,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
 
   const keyboardEvents = useMindMapKeyboard({
     visibleNodeIds: explore.visibleNodeIds,
+    shown: { nodes: explore.placedNodes, widthOf: explore.widthOf },
     cancelConnection,
     revealSelection,
     onOpenHelp,
@@ -527,8 +532,11 @@ export const MindMapCanvas = memo(function MindMapCanvas({
 
   const drawUnderlay = useCallback(
     (ctx: CanvasRenderingContext2D, getPosition: GetPosition) => {
-      const placedNodes = placeNodes(explore.visibleRealNodes, getPosition)
-      const placedDoc = { ...map, nodes: placedNodes }
+      const placedDoc = {
+        ...map,
+        nodes: animateNodes(explore.visibleRealNodes, getPosition),
+      }
+      frameDocRef.current = placedDoc
       drawWorldUnderlay(
         ctx,
         explore.buildWorldChromeScene(placedDoc),
@@ -536,7 +544,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         explore.hitRegistryRef.current,
       )
 
-      const nodeById = new Map(placedNodes.map((node) => [node.id, node]))
+      const nodeById = new Map(placedDoc.nodes.map((node) => [node.id, node]))
       const rowAnchorY = explore.createLiveRowAnchorY(nodeById, getPosition)
 
       drawEdges(ctx, {
@@ -578,8 +586,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
 
   const drawOverlay = useCallback(
     (ctx: CanvasRenderingContext2D, getPosition: GetPosition) => {
-      const placedNodes = placeNodes(explore.visibleRealNodes, getPosition)
-      const placedDoc = { ...map, nodes: placedNodes }
+      const placedDoc = frameDocRef.current ?? map
       drawWorldOverlay(ctx, explore.buildWorldChromeScene(placedDoc), getPosition)
 
       const aperture = explore.apertureRef.current
@@ -597,8 +604,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       viewport: Size,
       getPosition: GetPosition,
     ) => {
-      const placedNodes = placeNodes(explore.visibleRealNodes, getPosition)
-      const placedDoc = { ...map, nodes: placedNodes }
+      const placedDoc = frameDocRef.current ?? map
       drawScreenChrome(
         ctx,
         camera,
@@ -612,17 +618,20 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     [explore, map],
   )
 
+  const { plannedWidthOf } = explore
   const renderNode = useCallback(
     ({ id, type, data, appearance }: MindMapNode) => {
       const isProxy = isProxyNodeId(id)
-      const sheetCols = isProxy ? undefined : explore.sheetColumns.get(type)
+      // Unfolded nodes are cards, even in a table.
+      const sheetCols =
+        isProxy || id === unfoldedNodeId
+          ? undefined
+          : explore.sheetColumns?.get(type)
       const cmpKeys =
         !isProxy && explore.compareNodeIds?.includes(id)
           ? explore.compareKeys
           : undefined
-      const customW = !isProxy
-        ? explore.sheetWidthByNodeId.get(id)
-        : undefined
+      const customW = sheetCols && plannedWidthOf(id)
 
       return (
         <NodeView
@@ -641,6 +650,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
           sheetColumns={sheetCols}
           compareKeys={cmpKeys}
           customWidth={customW}
+          isPivotHeaderTile={!isProxy && explore.pivotTileType === type}
         />
       )
     },
@@ -654,7 +664,9 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       explore.sheetColumns,
       explore.compareNodeIds,
       explore.compareKeys,
-      explore.sheetWidthByNodeId,
+      plannedWidthOf,
+      explore.pivotTileType,
+      unfoldedNodeId,
     ],
   )
 
@@ -669,36 +681,40 @@ export const MindMapCanvas = memo(function MindMapCanvas({
 
   return (
     <>
-      <InfiniteCanvas
-        ref={canvasRef}
-        items={explore.canvasItems}
-        renderItem={renderNode}
-        raisedIds={raisedIds}
-        dimmedIds={explore.dimmedIds}
-        positionOverrides={explore.positionOverrides}
-        itemGutter={NODE_GUTTER}
-        isDragStepped={snapToGrid}
-        grid={grid}
-        scroll={scroll}
-        {...pointerEvents}
-        onHover={handleCanvasHover}
-        onItemDragStart={explore.onItemDragStart}
-        onItemDragEnd={explore.onItemDragEnd}
-        onScreenPointerMove={explore.onScreenPointerMove}
-        onScreenClick={explore.onScreenClick}
-        onContextMenu={handleContextMenu}
-        {...keyboardEvents}
-        onCameraChange={handleCameraChange}
-        drawUnderlay={drawUnderlay}
-        drawOverlay={drawOverlay}
-        drawScreenOverlay={drawScreenOverlay}
-        toolbar={
-          <CanvasActions
-            onOpenHelp={onOpenHelp}
-            onOpenSettings={onOpenSettings}
-          />
-        }
-      />
+      <ScopedDocumentContext value={explore.scopedDoc}>
+        <InfiniteCanvas
+          ref={canvasRef}
+          items={explore.canvasItems}
+          renderItem={renderNode}
+          raisedIds={raisedIds}
+          dimmedIds={explore.dimmedIds}
+          positionOverrides={explore.positionOverrides}
+          dragOverrides={explore.dragOverrides}
+          itemGutter={NODE_GUTTER}
+          isDragStepped={snapToGrid && explore.isFreeform}
+          grid={grid}
+          scroll={scroll}
+          {...pointerEvents}
+          onHover={handleCanvasHover}
+          onItemDragStart={explore.onItemDragStart}
+          onItemDragEnd={explore.onItemDragEnd}
+          onItemDragCancel={explore.onItemDragCancel}
+          onScreenPointerMove={explore.onScreenPointerMove}
+          onScreenClick={explore.onScreenClick}
+          onContextMenu={handleContextMenu}
+          {...keyboardEvents}
+          onCameraChange={handleCameraChange}
+          drawUnderlay={drawUnderlay}
+          drawOverlay={drawOverlay}
+          drawScreenOverlay={drawScreenOverlay}
+          toolbar={
+            <CanvasActions
+              onOpenHelp={onOpenHelp}
+              onOpenSettings={onOpenSettings}
+            />
+          }
+        />
+      </ScopedDocumentContext>
 
       {explore.typeEditor && explore.editingType && (
         <EntityTypePopover
@@ -746,6 +762,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
 
       <NodeActionBar
         canvasRef={canvasRef}
+        layoutMode={explore.layoutMode}
         hoveredNodeId={hoveredRealNodeId}
         isConnecting={isConnecting}
         isExternalMenuOpen={
@@ -762,6 +779,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         onClose={closeContextMenu}
         activeType={activeType}
         visibleNodeIds={explore.visibleNodeIds}
+        isFreeform={explore.isFreeform}
         onAddNodeAt={handleAddNodeAt}
         onAddChild={addChild}
         onAddSibling={addSibling}

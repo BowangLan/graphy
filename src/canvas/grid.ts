@@ -4,6 +4,8 @@ export type GridStyle = 'dots' | 'lines' | 'none'
 
 /** World units between grid points. One point is at the origin. */
 export const GRID_SIZE = 24
+export const snapToGrid = (value: number) =>
+  Math.round(value / GRID_SIZE) * GRID_SIZE
 const MIN_SPACING = 16
 
 /** Draws in screen coordinates, so points and lines stay thin at any zoom. */

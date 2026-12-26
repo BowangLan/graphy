@@ -7,7 +7,13 @@ import {
   isInteractive,
   toCanvasPoint,
 } from '../dom'
-import { distance, midpoint, rectBetween, type Gesture } from '../gesture'
+import {
+  distance,
+  midpoint,
+  rectBetween,
+  type Drag,
+  type Gesture,
+} from '../gesture'
 import type { GetPosition } from '../motion'
 import type { CanvasItem } from '../types'
 
@@ -40,8 +46,13 @@ export type CanvasPointerEvents = {
 export type CanvasPointerExtensions = {
   /** Fired once when an item drag crosses DRAG_THRESHOLD. */
   onItemDragStart?: (id: string) => void
-  /** Fired once when an item drag ends with its final world and screen coordinates. */
+  /** Fired once when an item is dropped, with its final world and screen coordinates. */
   onItemDragEnd?: (id: string, worldPoint: Point, screenPoint: Point) => void
+  /**
+   * Fired once instead of `onItemDragEnd` when a drag is interrupted: the
+   * browser cancels the pointer, capture is lost, or another gesture starts.
+   */
+  onItemDragCancel?: (id: string) => void
   /**
    * Fired on hover, move, and leave with world and screen coordinates (both
    * null on leave).
@@ -89,6 +100,7 @@ export function useCanvasPointer({
   onItemMove,
   onItemDragStart,
   onItemDragEnd,
+  onItemDragCancel,
   onHover,
   onScreenPointerMove,
   onItemPress,
@@ -103,6 +115,10 @@ export function useCanvasPointer({
   const isMac =
     typeof navigator !== 'undefined' &&
     /Mac|iPhone|iPad/.test(navigator.userAgent)
+
+  const cancelItemDrag = (drag: Drag | null) => {
+    if (drag?.mode === 'item' && drag.moved) onItemDragCancel?.(drag.id)
+  }
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     const gesture = gestureRef.current
@@ -129,7 +145,9 @@ export function useCanvasPointer({
 
     const world = screenToWorld(cameraRef.current, point)
     if (forcePan || !isFirst) {
+      const interruptedDrag = gesture.drag
       gesture.drag = { mode: 'pan', start: point, moved: !isFirst }
+      cancelItemDrag(interruptedDrag)
       requestDraw() // Clears the marquee if a second finger ended it.
     } else if (item) {
       const position = getPosition(item)
@@ -235,25 +253,21 @@ export function useCanvasPointer({
     }
   }
 
-  // Also fires after pointerup and pointercancel.
-  const onLostPointerCapture = (event: PointerEvent<HTMLCanvasElement>) => {
+  /**
+   * Handles pointercancel and lostpointercapture. The latter also follows
+   * pointerup, which has already ended a completed item drag by then.
+   */
+  const releasePointer = (event: PointerEvent<HTMLCanvasElement>) => {
     const gesture = gestureRef.current
-    const lastPoint = gesture.pointers.get(event.pointerId)
-    const endedDrag = gesture.drag
-    gesture.pointers.delete(event.pointerId)
+    if (!gesture.pointers.delete(event.pointerId)) return
+    const interruptedDrag = gesture.drag
     const [remaining] = gesture.pointers.values()
     gesture.drag = remaining
       ? { mode: 'pan', start: remaining, moved: true }
       : null
     updateCursor()
     requestDraw()
-    if (endedDrag?.mode === 'item' && endedDrag.moved && lastPoint) {
-      onItemDragEnd?.(
-        endedDrag.id,
-        screenToWorld(cameraRef.current, lastPoint),
-        lastPoint,
-      )
-    }
+    cancelItemDrag(interruptedDrag)
   }
 
   const handleDoubleClick = (event: MouseEvent<HTMLCanvasElement>) => {
@@ -275,10 +289,12 @@ export function useCanvasPointer({
 
     const gesture = gestureRef.current
     if (gesture.drag?.moved) {
+      const interruptedDrag = gesture.drag
       gesture.drag = null
       gesture.pointers.clear()
       updateCursor()
       requestDraw()
+      cancelItemDrag(interruptedDrag)
       return
     }
 
@@ -301,7 +317,8 @@ export function useCanvasPointer({
       onScreenPointerMove?.(null, null)
     },
     onPointerUp,
-    onLostPointerCapture,
+    onPointerCancel: releasePointer,
+    onLostPointerCapture: releasePointer,
     onDoubleClick: handleDoubleClick,
     onContextMenu: handleContextMenu,
   }

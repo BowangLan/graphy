@@ -1,10 +1,10 @@
 import { useRef, type RefObject } from 'react'
-import { GRID_SIZE } from '../../canvas/grid'
+import { snapToGrid } from '../../canvas/grid'
 import type { CanvasPointerEvents } from '../../canvas/hooks/use-canvas-pointer'
 import type { CanvasHandle } from '../../canvas/types'
 import type { Point } from '../../geometry'
 import type { HeightOf, WidthOf } from '../../graph/layout'
-import type { NodeType } from '../../graph/model'
+import type { MindMapNode, NodeType } from '../../graph/model'
 import * as ops from '../../graph/operations'
 import { getSelectedNodeIds, selectionOf } from '../../graph/state'
 import type { RowAnchorY } from '../edges/anchors'
@@ -15,8 +15,6 @@ import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
 import { isProxyNodeId, stripProxyNodeId } from './use-explore-controller'
 
-const snap = (value: number) => Math.round(value / GRID_SIZE) * GRID_SIZE
-
 type Options = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
@@ -25,6 +23,10 @@ type Options = {
   activeType: NodeType
   /** Null when every node is visible. */
   visibleNodeIds: ReadonlySet<string> | null
+  /** The visible nodes, where they're shown. */
+  placedNodes: readonly MindMapNode[]
+  /** Returns whether it handled the drag, so the map stays as it is. */
+  onItemMove: (id: string, x: number, y: number) => boolean
   hiddenEdgeLabels?: ReadonlySet<string>
   rowAnchorY?: RowAnchorY
   compareBottomPortNodeIds?: ReadonlySet<string> | null
@@ -43,6 +45,8 @@ export function useMindMapPointer({
   widthOf,
   activeType,
   visibleNodeIds,
+  placedNodes,
+  onItemMove,
   hiddenEdgeLabels,
   rowAnchorY,
   compareBottomPortNodeIds,
@@ -66,14 +70,8 @@ export function useMindMapPointer({
     getSelectedNodeIds(store.getState().graph.selection)
   const getEdgeAt = (point: Point) => {
     const { document } = store.getState().graph
-    const visibleDoc = visibleNodeIds
-      ? {
-          ...document,
-          nodes: document.nodes.filter((node) => visibleNodeIds.has(node.id)),
-        }
-      : document
     return findEdgeAt(
-      visibleDoc,
+      { ...document, nodes: [...placedNodes] },
       point,
       canvasRef.current?.getZoom() ?? 1,
       heightOf,
@@ -89,10 +87,12 @@ export function useMindMapPointer({
 
   return {
     onItemMove: (id, x, y) => {
-      if (isProxyNodeId(id)) return
-      const { snapToGrid } = useSettings.getState()
+      if (isProxyNodeId(id) || onItemMove(id, x, y)) return
+      const { snapToGrid: isSnapping } = useSettings.getState()
       run(
-        snapToGrid ? ops.moveNode(id, snap(x), snap(y)) : ops.moveNode(id, x, y),
+        isSnapping
+          ? ops.moveNode(id, snapToGrid(x), snapToGrid(y))
+          : ops.moveNode(id, x, y),
       )
     },
     onHover: (nodeId, point) => {
@@ -138,6 +138,7 @@ export function useMindMapPointer({
           rect,
           marqueeBaseRef.current,
           visibleNodeIds ?? undefined,
+          { nodes: placedNodes, widthOf },
         ),
       ),
     onBackgroundClick: (point, additive) => {

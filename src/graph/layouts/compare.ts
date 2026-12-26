@@ -3,7 +3,6 @@ import { boundsOf } from '../geometry'
 import { isEntityNode, type MindMapDocument, type MindMapNode } from '../model'
 import { findSharedNeighbors } from '../queries/paths'
 import { getEntityProperty, getNodeDisplayLabel } from '../queries/properties'
-import { scatterAround } from './shared'
 
 const COMPARE_GAP = 64
 const SECTION_GAP_Y = 96
@@ -49,7 +48,7 @@ function stackColumn(
 /**
  * Spatial Venn comparison layout: compared nodes sit in a top comparison row,
  * shared neighbors gather in a central bridge zone below, and each seed's
- * unique neighbors align in dedicated flanking columns.
+ * unique neighbors align in dedicated flanking columns. Leaves out the rest.
  */
 export function computeCompareLayout(
   doc: MindMapDocument,
@@ -123,7 +122,6 @@ export function computeCompareLayout(
     height: topRawBounds.height + ZONE_PAD * 2,
   }
 
-  const allZoneRects: Rect[] = [topRowRect]
   const lowerStartY = topRowRect.y + topRowRect.height + SECTION_GAP_Y
 
   // 2. Measure columns for unique + shared zones so we can lay them out without overlap.
@@ -179,7 +177,6 @@ export function computeCompareLayout(
         width: sb.width + ZONE_PAD * 2,
         height: sb.height + ZONE_PAD * 2 + 20,
       }
-      allZoneRects.push(sharedRect)
     }
 
     const leftEntry = uniqueEntries[0]
@@ -203,7 +200,6 @@ export function computeCompareLayout(
           label: leftEntry.label,
           rect,
         })
-        allZoneRects.push(rect)
       }
     }
 
@@ -222,7 +218,6 @@ export function computeCompareLayout(
           label: rightEntry.label,
           rect,
         })
-        allZoneRects.push(rect)
       }
     }
   } else {
@@ -248,7 +243,6 @@ export function computeCompareLayout(
         width: sb.width + ZONE_PAD * 2,
         height: sb.height + ZONE_PAD * 2 + 20,
       }
-      allZoneRects.push(sharedRect)
       nextY = sharedRect.y + sharedRect.height + SECTION_GAP_Y
     }
 
@@ -267,16 +261,9 @@ export function computeCompareLayout(
       )
       if (rect) {
         uniqueRects.push({ seedId: entry.seedId, label: entry.label, rect })
-        allZoneRects.push(rect)
       }
       ux += entry.width + ZONE_PAD * 2 + ZONE_GAP_X
     }
-  }
-
-  const stageBounds = boundsOf(allZoneRects)
-  const others = doc.nodes.filter((n) => !activeIds.has(n.id))
-  if (others.length > 0) {
-    scatterAround(others, sizeOf, stageBounds, positions)
   }
 
   return {

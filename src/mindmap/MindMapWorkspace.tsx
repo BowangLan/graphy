@@ -22,7 +22,8 @@ import {
   SelectionDock,
   SummonStrip,
 } from './explore'
-import { useLayoutShift, type FocusSnapshot } from './hooks/use-layout-shift'
+import type { Placement } from './hooks/use-explore-controller'
+import { useLayoutShift } from './hooks/use-layout-shift'
 import { MindMapCanvas } from './MindMapCanvas'
 import { FullNotesDialog } from './nodes/entity/FullNotesDialog'
 import { SpatialRadar } from './radar/SpatialRadar'
@@ -66,7 +67,7 @@ export function MindMapWorkspace({
   const store = useMindMapStore()
   useMapSounds()
   const entityTypes = useEntityTypes()
-  const focusSnapshotRef = useRef<FocusSnapshot | null>(null)
+  const placementRef = useRef<Placement | null>(null)
   const radarRepaintRef = useRef<(() => void) | null>(null)
   const {
     loadDocument,
@@ -77,7 +78,7 @@ export function MindMapWorkspace({
   } = useLayoutShift({
     canvasRef,
     heightOf,
-    focusSnapshotRef,
+    placementRef,
   })
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
@@ -103,18 +104,24 @@ export function MindMapWorkspace({
     radarRepaintRef.current = fn
   }, [])
 
-  const handleCameraChange = useCallback(() => {
+  const repaintRadar = useCallback(() => {
     radarRepaintRef.current?.()
   }, [])
 
   const revealNode = useCallback(
     (nodeId: string) => {
-      const node = store
-        .getState()
-        .graph.document.nodes.find((candidate) => candidate.id === nodeId)
-      if (node) canvasRef.current?.reveal(getNodeRect(node, heightOf))
+      // Callers often change what's shown first, so wait for its placement.
+      requestAnimationFrame(() => {
+        const placement = placementRef.current
+        const node = placement?.byId.get(nodeId)
+        if (node) {
+          canvasRef.current?.reveal(
+            getNodeRect(node, heightOf, placement?.widthOf),
+          )
+        }
+      })
     },
-    [store, canvasRef, heightOf],
+    [canvasRef, heightOf],
   )
 
   const handleTrace = useCallback(
@@ -190,7 +197,6 @@ export function MindMapWorkspace({
       kind: 'compare',
       nodeIds: nodeIds.slice(0, 5),
       depth: 1,
-      hideUnrelated: false,
     })
   }, [])
 
@@ -212,12 +218,14 @@ export function MindMapWorkspace({
       const ids = [...result.nodeIds]
       if (ids.length === 0) return
       run(ops.selectNodes(ids))
-      const rects = graph.document.nodes
-        .filter((node) => result.nodeIds.has(node.id))
-        .map((node) => getNodeRect(node, heightOf))
-      if (rects.length > 0) {
-        canvasRef.current?.reveal(boundsOf(rects))
-      }
+      requestAnimationFrame(() => {
+        const placement = placementRef.current
+        const rects = ids.flatMap((id) => {
+          const node = placement?.byId.get(id)
+          return node ? [getNodeRect(node, heightOf, placement?.widthOf)] : []
+        })
+        if (rects.length > 0) canvasRef.current?.reveal(boundsOf(rects))
+      })
     },
     [store, canvasRef, heightOf],
   )
@@ -239,7 +247,7 @@ export function MindMapWorkspace({
           const targetView = getActiveView(nextState)
           const node = document.nodes.find((n) => n.id === selectedId)
           if (node && !targetView.filter.hiddenTypes.has(node.type)) {
-            requestAnimationFrame(() => revealNode(selectedId))
+            revealNode(selectedId)
           }
         }
       }
@@ -278,7 +286,8 @@ export function MindMapWorkspace({
       <MindMapCanvas
         canvasRef={canvasRef}
         heightOf={heightOf}
-        focusSnapshotRef={focusSnapshotRef}
+        placementRef={placementRef}
+        onPlacementChange={repaintRadar}
         activeType={activeType}
         onOpenHelp={openHelp}
         onOpenSettings={openSettings}
@@ -293,7 +302,7 @@ export function MindMapWorkspace({
         onApplyArrangePreview={applyArrangePreview}
         onCancelArrangePreview={cancelArrangePreview}
         onExpandHops={handleExpandHops}
-        onCameraChange={handleCameraChange}
+        onCameraChange={repaintRadar}
       />
 
       <div className="pointer-events-none fixed top-4 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-1.5">
@@ -305,11 +314,7 @@ export function MindMapWorkspace({
             onActiveTypeChange={setChosenType}
             onOpenTypes={openTypes}
           />
-          <ArrangeMenu
-            canvasRef={canvasRef}
-            heightOf={heightOf}
-            focusSnapshotRef={focusSnapshotRef}
-          />
+          <ArrangeMenu onPreviewArrange={previewArrange} />
         </div>
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <FilterPopover />
@@ -341,6 +346,7 @@ export function MindMapWorkspace({
       <SpatialRadar
         canvasRef={canvasRef}
         heightOf={heightOf}
+        placementRef={placementRef}
         onRegisterRepaint={registerRadarRepaint}
       />
       <EntityTypesSheet open={isTypesOpen} onOpenChange={setIsTypesOpen} />

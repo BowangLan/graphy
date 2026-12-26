@@ -1,31 +1,25 @@
 import { useCallback, type RefObject } from 'react'
-import type { Camera } from '../../canvas/camera'
 import type { CanvasHandle } from '../../canvas/types'
-import type { Point } from '../../geometry'
 import { boundsOf } from '../../graph/geometry'
 import { getNodeRect, type HeightOf } from '../../graph/layout'
 import { DEFAULT_LAYOUT, type LayoutType } from '../../graph/layouts'
-import { classifyNeighbors } from '../../graph/layouts/focus'
 import type { EdgeType, MindMapDocument } from '../../graph/model'
 import * as ops from '../../graph/operations'
+import { getFocusedNodeId } from '../../graph/state'
 import { useExploreStore } from '../state/explore'
+import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
-
-export type FocusSnapshot = {
-  positions: Map<string, Point>
-  camera: Camera | null
-}
+import type { Placement } from './use-explore-controller'
 
 type Options = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
-  focusSnapshotRef: RefObject<FocusSnapshot | null>
+  placementRef: RefObject<Placement | null>
 }
 
 /**
- * Unified coordinator for all UI layout shifts: runs the graph layout shift
- * operation, manages focus snapshots and reversible arrange previews, and
- * frames the camera in lockstep.
+ * Arranging the map, which is the only layout that changes where it keeps its
+ * nodes, and only once applied. Also loads maps and shows all of one.
  *
  * Does not subscribe to nodes or selection so callers like `MindMapWorkspace`
  * never re-render when the graph changes.
@@ -33,158 +27,75 @@ type Options = {
 export function useLayoutShift({
   canvasRef,
   heightOf,
-  focusSnapshotRef,
+  placementRef,
 }: Options) {
   const store = useMindMapStore()
 
+  /** Fits everything on the canvas, once pending changes are placed on it. */
   const showAll = useCallback(
     (options?: { instant?: boolean }) => {
-      const { nodes } = store.getState().graph.document
-      if (!nodes.length) return
-      canvasRef.current?.fit(
-        boundsOf(nodes.map((node) => getNodeRect(node, heightOf))),
-        options,
-      )
+      requestAnimationFrame(() => {
+        const placement = placementRef.current
+        if (!placement?.nodes.length) return
+        const { nodes, frameBounds, widthOf } = placement
+        const rects = nodes.map((node) => getNodeRect(node, heightOf, widthOf))
+        canvasRef.current?.fit(
+          boundsOf(frameBounds ? [...rects, frameBounds] : rects),
+          options,
+        )
+      })
     },
-    [store, canvasRef, heightOf],
+    [placementRef, canvasRef, heightOf],
   )
 
-  /** Arranges every node with a layout, clears any focus snapshot, and fits the map. */
-  const arrange = useCallback(
-    (layout: LayoutType, options?: { instant?: boolean }) => {
-      const explore = useExploreStore.getState()
-      explore.setArrangePreview(null)
-      explore.clearActiveMode()
-      explore.setUnfoldedNode(null)
-      explore.setHygieneOpen(false)
-      focusSnapshotRef.current = null
-      store.getState().run(ops.shiftLayout({ kind: 'arrange', layout }))
-      showAll(options)
-    },
-    [store, focusSnapshotRef, showAll],
-  )
-
-  /**
-   * Previews an arrangement non-destructively, capturing the original node
-   * positions, camera, and selection so the user can switch layouts or cancel
-   * cleanly without compounding coordinates.
-   */
+  /** Shows an arrangement without changing the map, until it's applied. */
   const previewArrange = useCallback(
     (layout: LayoutType) => {
       const { graph, run } = store.getState()
       const explore = useExploreStore.getState()
-      const existingPreview = explore.arrangePreview
-
-      if (existingPreview) {
-        run(
-          ops.shiftLayout({
-            kind: 'restore',
-            positions: existingPreview.snapshot.positions,
-          }),
-        )
-        explore.setArrangePreview({
-          layout,
-          snapshot: existingPreview.snapshot,
-        })
-      } else {
-        const snapshot = {
-          positions: new Map(
-            graph.document.nodes.map((node) => [
-              node.id,
-              { x: node.x, y: node.y },
-            ]),
-          ),
-          camera: canvasRef.current?.getCamera() ?? null,
-          selection: graph.selection,
-        }
-        explore.setArrangePreview({ layout, snapshot })
+      const snapshot = explore.arrangePreview?.snapshot ?? {
+        camera: canvasRef.current?.getCamera() ?? null,
+        selection: graph.selection,
       }
-
       explore.setUnfoldedNode(null)
       explore.clearInspection()
-      focusSnapshotRef.current = null
-      run(ops.shiftLayout({ kind: 'arrange', layout }))
+      explore.setArrangePreview({ layout, snapshot })
+      // A focused node would bring its own layout back once this is applied.
+      const focusOnSelect = useSettings.getState().focusBehavior === 'relayout'
+      if (getFocusedNodeId(graph.selection, focusOnSelect)) {
+        run(ops.select(null))
+      }
       showAll()
     },
-    [store, canvasRef, focusSnapshotRef, showAll],
+    [store, canvasRef, showAll],
   )
 
-  /** Commits the current arranged preview positions by closing the preview session. */
+  /** Moves the map's nodes to where the preview shows them. */
   const applyArrangePreview = useCallback(() => {
     const explore = useExploreStore.getState()
     const layout = explore.arrangePreview?.layout
-    if (layout) {
-      explore.updateActiveViewSpec((spec) =>
-        spec.kind === 'graph' ? { ...spec, layout } : spec,
-      )
-    }
+    if (!layout) return
+    store.getState().run(ops.shiftLayout({ kind: 'arrange', layout }))
+    // The map itself is a cloud now, so its nodes can be dragged from there.
+    explore.updateActiveViewSpec((spec) =>
+      spec.kind === 'graph'
+        ? { ...spec, layout: layout === 'cloud' ? 'freeform' : layout }
+        : spec,
+    )
     explore.setArrangePreview(null)
-  }, [])
+  }, [store])
 
-  /** Reverts an active arrange preview back to its captured positions, selection, and camera. */
+  /** Goes back to the selection and camera from before the preview. */
   const cancelArrangePreview = useCallback(() => {
     const explore = useExploreStore.getState()
     const preview = explore.arrangePreview
     if (!preview) return
     explore.setArrangePreview(null)
-    const { run } = store.getState()
-    run(
-      ops.shiftLayout({
-        kind: 'restore',
-        positions: preview.snapshot.positions,
-      }),
-    )
-    run(ops.select(preview.snapshot.selection))
+    store.getState().run(ops.select(preview.snapshot.selection))
     if (preview.snapshot.camera) {
       canvasRef.current?.glideTo(preview.snapshot.camera)
     }
   }, [store, canvasRef])
-
-  /** Focuses the layout around `nodeId`, saving a pre-focus snapshot if needed. */
-  const focus = useCallback(
-    (nodeId: string, { scatterOthers }: { scatterOthers: boolean }) => {
-      const { graph, run } = store.getState()
-      const currentNodes = graph.document.nodes
-      const snapshot = focusSnapshotRef.current
-      const isStale =
-        snapshot !== null &&
-        !currentNodes.some((node) => snapshot.positions.has(node.id))
-
-      if (!snapshot || isStale) {
-        focusSnapshotRef.current = {
-          positions: new Map(
-            currentNodes.map((node) => [node.id, { x: node.x, y: node.y }]),
-          ),
-          camera: canvasRef.current?.getCamera() ?? null,
-        }
-      }
-
-      run(ops.shiftLayout({ kind: 'focus', nodeId, scatterOthers }))
-
-      const { document } = store.getState().graph
-      const { focusIds } = classifyNeighbors(document, nodeId)
-      const clusterRects = document.nodes
-        .filter((node) => focusIds.has(node.id))
-        .map((node) => getNodeRect(node, heightOf))
-      if (clusterRects.length) {
-        canvasRef.current?.fit(boundsOf(clusterRects))
-      }
-    },
-    [store, canvasRef, heightOf, focusSnapshotRef],
-  )
-
-  /** Restores the pre-focus node positions and camera, if a snapshot is active. */
-  const restoreFocus = useCallback(() => {
-    const snapshot = focusSnapshotRef.current
-    if (!snapshot) return
-    focusSnapshotRef.current = null
-    store
-      .getState()
-      .run(ops.shiftLayout({ kind: 'restore', positions: snapshot.positions }))
-    if (snapshot.camera) {
-      canvasRef.current?.glideTo(snapshot.camera)
-    }
-  }, [store, canvasRef, focusSnapshotRef])
 
   /** Loads a fresh document, seeds preset starter views, arranges it, and frames it instantly. */
   const loadDocument = useCallback(
@@ -195,22 +106,18 @@ export function useLayoutShift({
       } else {
         useExploreStore.getState().resetExplore()
       }
-      focusSnapshotRef.current = null
       run(ops.loadDocument(document))
       run(ops.shiftLayout({ kind: 'arrange', layout: DEFAULT_LAYOUT }))
       run(ops.setEdgeType(edgeType))
       showAll({ instant: true })
     },
-    [store, focusSnapshotRef, showAll],
+    [store, showAll],
   )
 
   return {
-    arrange,
     previewArrange,
     applyArrangePreview,
     cancelArrangePreview,
-    focus,
-    restoreFocus,
     loadDocument,
     showAll,
   }

@@ -36,7 +36,6 @@ const set = (change: Partial<Settings>) => useSettings.setState(change)
 export function SettingsForm() {
   const settings = useSettings()
   const snapHintId = useId()
-  const hideOthersHintId = useId()
   const expandNodeHintId = useId()
 
   return (
@@ -90,31 +89,17 @@ export function SettingsForm() {
             : 'Center the selected node with incoming nodes on the left, outgoing on the right, and bidirectional above or below.'}
         </p>
       </div>
-      <div className="flex flex-col gap-3 border-l border-border pl-3">
-        <div className="flex flex-col gap-1.5">
-          <Switch
-            label="Hide Other Nodes"
-            aria-describedby={hideOthersHintId}
-            checked={settings.focusHideOthers}
-            onCheckedChange={(focusHideOthers) => set({ focusHideOthers })}
-          />
-          <p id={hideOthersHintId} className="text-sm text-muted">
-            Hide nodes not connected to the focused node instead of scattering
-            them around.
-          </p>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Switch
-            label="Expand Focused Node"
-            aria-describedby={expandNodeHintId}
-            checked={settings.focusExpandNode}
-            onCheckedChange={(focusExpandNode) => set({ focusExpandNode })}
-          />
-          <p id={expandNodeHintId} className="text-sm text-muted">
-            Show the focused entity node’s type and properties without editing
-            it.
-          </p>
-        </div>
+      <div className="flex flex-col gap-1.5 border-l border-border pl-3">
+        <Switch
+          label="Expand Focused Node"
+          aria-describedby={expandNodeHintId}
+          checked={settings.focusExpandNode}
+          onCheckedChange={(focusExpandNode) => set({ focusExpandNode })}
+        />
+        <p id={expandNodeHintId} className="text-sm text-muted">
+          Show the focused entity node’s type and properties without editing
+          it.
+        </p>
       </div>
       <p className="text-sm text-muted">
         Visual canvas options like Grid and Edge Shape are in Display.

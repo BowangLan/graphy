@@ -18,6 +18,8 @@ export type CanvasContextMenuProps = {
   onClose: () => void
   activeType: NodeType
   visibleNodeIds: ReadonlySet<string> | null
+  /** Whether nodes stay where the user puts them. */
+  isFreeform: boolean
   onAddNodeAt: (
     point: Point,
     type: NodeType,
@@ -64,6 +66,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
   onClose,
   activeType,
   visibleNodeIds,
+  isFreeform,
   onAddNodeAt,
   onAddChild,
   onAddSibling,
@@ -150,6 +153,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
           <MultiNodeContextMenuItems
             nodeIds={target.nodeIds}
             clickedNodeId={target.clickedNodeId}
+            isFreeform={isFreeform}
             anchorPoint={anchorPoint}
             onFitNodes={onFitNodes}
             onFindPaths={onFindPaths}

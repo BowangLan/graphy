@@ -22,8 +22,6 @@ export type Settings = {
   newNodeColor: NodeColor | 'none'
   /** Highlight the selected node, or relayout around it. */
   focusBehavior: FocusBehavior
-  /** In focus layout, hide nodes not connected to the focused node. */
-  focusHideOthers: boolean
   /** In focus layout, expand the focused node to show its details. */
   focusExpandNode: boolean
 }
@@ -37,7 +35,6 @@ export const DEFAULT_SETTINGS: Settings = {
   edgeType: 'curve',
   newNodeColor: 'none',
   focusBehavior: 'highlight',
-  focusHideOthers: false,
   focusExpandNode: false,
 }
 
@@ -50,7 +47,6 @@ const ALLOWED: { [K in keyof SimpleSettings]: readonly Settings[K][] } = {
   edgeType: EDGE_TYPES,
   newNodeColor: ['none', ...NODE_COLORS],
   focusBehavior: ['highlight', 'relayout'],
-  focusHideOthers: [true, false],
   focusExpandNode: [true, false],
 }
 

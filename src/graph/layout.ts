@@ -55,7 +55,7 @@ export function getEndAnchor(
 
 /** The topmost node at a point. */
 export function findNodeAt(
-  { nodes }: MindMapDocument,
+  nodes: readonly MindMapNode[],
   point: Point,
   heightOf: HeightOf,
   widthOf?: WidthOf,

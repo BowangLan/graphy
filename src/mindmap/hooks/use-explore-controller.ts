@@ -8,33 +8,17 @@ import {
   type RefObject,
 } from 'react'
 import type { Camera } from '../../canvas/camera'
+import { snapToGrid } from '../../canvas/grid'
 import type { GetPosition } from '../../canvas/motion'
 import type { CanvasHandle } from '../../canvas/types'
-import type { Point, Rect, Size } from '../../geometry'
+import type { Point, Rect } from '../../geometry'
+import { findAttribute } from '../../graph/attributes'
 import { boundsOf, contains, intersects } from '../../graph/geometry'
 import { getNodeRect, type HeightOf, type WidthOf } from '../../graph/layout'
-import {
-  computeAxisLayout,
-  computeCompareLayout,
-  computeCorralLayout,
-  computeGravityLayout,
-  computePartWatersPositions,
-  computePathRibbonPositions,
-  computePivotMatrixLayout,
-  computeSheetColumnsLayout,
-  type AxisGeometry,
-  type CompareGeometry,
-  type CorralGeometry,
-  type GravityGeometry,
-  type PivotGeometry,
-  type PivotMatrixConfig,
-  type RibbonGeometry,
-  type SheetColumnHeader,
-} from '../../graph/layouts'
-import { groupByEntityType } from '../../graph/layouts/shared'
+import { computePartWatersPositions } from '../../graph/layouts'
+import { separateStack } from '../../graph/layouts/columns'
 import {
   isEntityNode,
-  isEntityNodeType,
   type EntityNodeType,
   type MindMapDocument,
   type MindMapNode,
@@ -42,17 +26,18 @@ import {
 } from '../../graph/model'
 import { getEntityTypeConfig, getNodeSpec } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
+import { computeArrangePositions } from '../../graph/operations/arrange'
+import {
+  placeBesideNeighbor,
+  placeNodes,
+  scopeDocument,
+} from '../../graph/placement'
 import {
   computeHygieneReport,
-  evaluateQuery,
-  findAllSimplePaths,
   getEntityProperty,
-  getMultiHopNeighborhood,
   getTopologyLensMatches,
   getTypePropertyStats,
   parsePropertyNumber,
-  traceDirectional,
-  type GraphPath,
 } from '../../graph/queries'
 import { getFocusedNodeId, getSelectedNodeIds, selectionOf } from '../../graph/state'
 import { useEventCallback } from '../../hooks/use-event-callback'
@@ -62,11 +47,20 @@ import {
   getEntityTypeLabel,
   getSummonCandidates,
 } from '../explore/explore-helpers'
-import type {
-  CompareDiffKey,
-  RowAnchorsChangeHandler,
-  SheetRowColumn,
-} from '../nodes/entity/types'
+import { createStageCamera } from '../explore/stage-camera'
+import {
+  computeCloudLayout,
+  computeFocusLayout,
+  computeHomeLayout,
+  computeInspectionLayout,
+  computeNeutralColumnHeaders,
+  computeRibbonLayout,
+  computeRibbonMembers,
+  computeViewLayout,
+  createCardSizeOf,
+  serializeModeKey,
+} from '../explore/stage-layout'
+import type { CompareDiffKey, RowAnchorsChangeHandler } from '../nodes/entity/types'
 import { NODE_GUTTER } from '../nodes/gutter'
 import type { ScreenChromeScene } from '../overlays/draw-screen-chrome'
 import type {
@@ -75,34 +69,32 @@ import type {
   SummonFootprint,
   WorldChromeScene,
 } from '../overlays/draw-world-chrome'
-import { computeGraphColumns, SHEET_ROW_HEIGHT } from '../explore/graph-columns'
 import { createHitRegistry } from '../overlays/hit-registry'
 import {
   GRAPH_VIEW_ID,
   getActiveView,
+  isInspectionMode,
   updateGraphColumn,
   resolveCurtainMode,
+  resolveGraphLayout,
   useExploreStore,
+  viewSpecToExploreMode,
   type ExploreMode,
+  type SheetExploreMode,
 } from '../state/explore'
 import { playSound } from '../sounds/player'
 import { useSettings } from '../state/settings'
 import { useGraph, useMindMapStore } from '../state/store'
 import { useCollapsedCardHeights } from './use-collapsed-card-heights'
-import { useLayoutShift, type FocusSnapshot } from './use-layout-shift'
 
 export const PROXY_ID_PREFIX = 'proxy:'
 
 const UNFOLDED_CARD_WIDTH = 340
 const UNFOLDED_CARD_MIN_HEIGHT = 320
-const COMPARE_CARD_WIDTH = 248
-const PIVOT_COL_TILE_WIDTH = 148
 const SUMMON_FAR_DISTANCE = 420
 const SUMMON_SLOT_GAP = 180
 const PROXY_RAIL_GAP = 72
 const PROXY_STACK_GAP = 14
-const COLLAPSED_HEADER_HEIGHT = 42
-const COLLAPSED_HEADER_GAP = 12
 const DEFAULT_APERTURE_HALF_SIZE = 80
 const MIN_APERTURE_HALF_SIZE = 40
 const MAX_APERTURE_HALF_SIZE = 180
@@ -134,13 +126,44 @@ export type AxisLaneDropTarget = {
   value: string | null
 }
 
+/** What's on the canvas, and where. Read this rather than the map's positions. */
+export type Placement = {
+  nodes: readonly MindMapNode[]
+  byId: ReadonlyMap<string, MindMapNode>
+  /** Bounds of the layout around the nodes, if there is one. */
+  frameBounds: Rect | null
+  widthOf: WidthOf
+}
+
+type ItemDrag = {
+  id: string
+  starts: ReadonlyMap<string, Point>
+  positions: ReadonlyMap<string, Point> | null
+}
+
 type Options = {
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
-  focusSnapshotRef: RefObject<FocusSnapshot | null>
-  focusVisibleNodeIds: ReadonlySet<string> | null
+  /** Filled in with what's on the canvas, for code outside it. */
+  placementRef: RefObject<Placement | null>
+  onPlacementChange?: () => void
   ghostSlotRef: RefObject<GhostSlotPreview | null>
   onRevealNode: (nodeId: string) => void
+}
+
+/** Changes the Table view's setup, leaving any inspection above it open. */
+function updateSheet(
+  change: (
+    config: Omit<SheetExploreMode, 'kind'>,
+  ) => Partial<Omit<SheetExploreMode, 'kind'>>,
+) {
+  useExploreStore
+    .getState()
+    .updateActiveViewSpec((spec) =>
+      spec.kind === 'sheet'
+        ? { ...spec, config: { ...spec.config, ...change(spec.config) } }
+        : spec,
+    )
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -151,279 +174,29 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 /**
- * Computes collapsed `TYPE · COUNT [Unfold Sheet]` headers positioned directly
- * above entity columns when the map is currently laid out in vertical columns.
- */
-function computeNeutralColumnHeaders(
-  doc: MindMapDocument,
-  sizeOf: (node: MindMapNode) => Size,
-): SheetColumnHeader[] {
-  const groups = groupByEntityType(doc.nodes, doc.entityTypes)
-  const headers: SheetColumnHeader[] = []
-  const intervals: Array<{ minX: number; maxX: number }> = []
-
-  for (const group of groups) {
-    const first = group[0]
-    if (!first || !isEntityNodeType(first.type)) continue
-    let minX = Infinity
-    let maxX = -Infinity
-    let minY = Infinity
-    let maxW = 232
-    for (const node of group) {
-      if (node.x < minX) minX = node.x
-      if (node.x > maxX) maxX = node.x
-      if (node.y < minY) minY = node.y
-      const w = sizeOf(node).width
-      if (w > maxW) maxW = w
-    }
-    // Only show column headers when same-type nodes are vertically aligned in a column.
-    if (group.length >= 2 && maxX - minX > 48) return []
-    const colInterval = { minX, maxX: minX + maxW }
-    for (const other of intervals) {
-      if (colInterval.minX < other.maxX - 12 && other.minX < colInterval.maxX - 12) {
-        return []
-      }
-    }
-    intervals.push(colInterval)
-
-    const label =
-      getEntityTypeConfig(doc.entityTypes, first.type)?.label ??
-      first.type.replace(/^entity:/, '')
-    headers.push({
-      entityType: first.type,
-      label,
-      count: group.length,
-      rect: {
-        x: minX,
-        y: minY - COLLAPSED_HEADER_HEIGHT - COLLAPSED_HEADER_GAP,
-        width: maxW,
-        height: COLLAPSED_HEADER_HEIGHT,
-      },
-      isUnfolded: false,
-    })
-  }
-
-  return headers
-}
-
-/**
- * Reorders non-sheet columns vertically by barycenter of connected sheet rows
- * when Sheet `alignNeighbors` is enabled.
- */
-function alignSheetNeighbors(
-  doc: MindMapDocument,
-  sheetEntityType: EntityNodeType,
-  positions: Map<string, Point>,
-  sizeOf: (node: MindMapNode) => Size,
-) {
-  const sheetIds = new Set<string>()
-  for (const node of doc.nodes) {
-    if (node.type === sheetEntityType) sheetIds.add(node.id)
-  }
-
-  const neighborTargets = new Map<string, number[]>()
-  const addLink = (neighborId: string, sheetId: string) => {
-    const pos = positions.get(sheetId)
-    if (!pos) return
-    let list = neighborTargets.get(neighborId)
-    if (!list) {
-      list = []
-      neighborTargets.set(neighborId, list)
-    }
-    list.push(pos.y)
-  }
-
-  for (const edge of doc.edges) {
-    const fromSheet = sheetIds.has(edge.from.nodeId)
-    const toSheet = sheetIds.has(edge.to.nodeId)
-    if (fromSheet && !toSheet) addLink(edge.to.nodeId, edge.from.nodeId)
-    else if (toSheet && !fromSheet) addLink(edge.from.nodeId, edge.to.nodeId)
-  }
-
-  const groups = groupByEntityType(doc.nodes, doc.entityTypes)
-  for (const group of groups) {
-    const first = group[0]
-    if (!first || first.type === sheetEntityType) continue
-    const hasLinked = group.some((n) => neighborTargets.has(n.id))
-    if (!hasLinked) continue
-
-    const colX = positions.get(first.id)?.x ?? first.x
-    const ranked = [...group].sort((a, b) => {
-      const ya = neighborTargets.get(a.id)
-      const yb = neighborTargets.get(b.id)
-      const ba = ya ? ya.reduce((s, v) => s + v, 0) / ya.length : Infinity
-      const bb = yb ? yb.reduce((s, v) => s + v, 0) / yb.length : Infinity
-      if (ba !== bb) return ba - bb
-      return (positions.get(a.id)?.y ?? a.y) - (positions.get(b.id)?.y ?? b.y)
-    })
-
-    const totalH =
-      ranked.reduce((sum, n) => sum + sizeOf(n).height, 0) +
-      Math.max(0, ranked.length - 1) * 16
-    let y = -totalH / 2
-    for (const node of ranked) {
-      positions.set(node.id, { x: colX, y })
-      y += sizeOf(node).height + 16
-    }
-  }
-}
-
-/** Synthesizes ordered `GraphPath` chains from a directional trace for ribbon unrolling. */
-function buildTracePaths(
-  doc: MindMapDocument,
-  seedIds: readonly string[],
-  hopByNodeId: ReadonlyMap<string, number>,
-  edgeIds: ReadonlySet<string>,
-  direction: 'upstream' | 'downstream' | 'both',
-): GraphPath[] {
-  const validSeeds = seedIds.filter((id) => hopByNodeId.has(id))
-  if (validSeeds.length === 0) return []
-
-  const parentByNode = new Map<string, { prevId: string; edgeId: string }>()
-  for (const edge of doc.edges) {
-    if (!edgeIds.has(edge.id)) continue
-    const fromHop = hopByNodeId.get(edge.from.nodeId)
-    const toHop = hopByNodeId.get(edge.to.nodeId)
-    if (fromHop === undefined || toHop === undefined) continue
-    if (direction === 'upstream') {
-      if (fromHop === toHop + 1 && !parentByNode.has(edge.from.nodeId)) {
-        parentByNode.set(edge.from.nodeId, {
-          prevId: edge.to.nodeId,
-          edgeId: edge.id,
-        })
-      }
-    } else if (toHop === fromHop + 1 && !parentByNode.has(edge.to.nodeId)) {
-      parentByNode.set(edge.to.nodeId, {
-        prevId: edge.from.nodeId,
-        edgeId: edge.id,
-      })
-    } else if (
-      direction === 'both' &&
-      fromHop === toHop + 1 &&
-      !parentByNode.has(edge.from.nodeId)
-    ) {
-      parentByNode.set(edge.from.nodeId, {
-        prevId: edge.to.nodeId,
-        edgeId: edge.id,
-      })
-    }
-  }
-
-  const paths: GraphPath[] = []
-  const orderedNodes = [...hopByNodeId.entries()].sort((a, b) => b[1] - a[1])
-  for (const [nodeId] of orderedNodes) {
-    const chain: string[] = [nodeId]
-    const chainEdges: string[] = []
-    let cursor = nodeId
-    const guard = new Set<string>([nodeId])
-    while (parentByNode.has(cursor)) {
-      const step = parentByNode.get(cursor)!
-      if (guard.has(step.prevId)) break
-      guard.add(step.prevId)
-      chainEdges.push(step.edgeId)
-      chain.push(step.prevId)
-      cursor = step.prevId
-    }
-    chain.reverse()
-    chainEdges.reverse()
-    paths.push({ nodeIds: chain, edgeIds: chainEdges })
-  }
-
-  return paths.length > 0 ? paths : [{ nodeIds: validSeeds, edgeIds: [] }]
-}
-
-/** Builds a position-independent signature of document structure & properties. */
-function computeDocumentDataKey(doc: MindMapDocument): string {
-  let acc = `${JSON.stringify(doc.entityTypes)}:${doc.nodes.length}:${doc.edges.length}|`
-  for (const node of doc.nodes) {
-    if (isEntityNode(node)) {
-      acc += `${node.id}:${node.type}:${node.data.label}:`
-      for (const p of node.data.properties) {
-        acc += `${p.key}=${p.value};`
-      }
-      acc += '|'
-    } else {
-      acc += `${node.id}:t:${node.data.text}|`
-    }
-  }
-  for (const edge of doc.edges) {
-    acc += `${edge.id}:${edge.from.nodeId}>${edge.to.nodeId}:${edge.label ?? ''}|`
-  }
-  return acc
-}
-
-function serializeModeKey(mode: ExploreMode): string {
-  if (!mode) return 'none'
-  switch (mode.kind) {
-    case 'sheet':
-      return [
-        'sheet',
-        mode.entityType,
-        mode.sortKey ?? '',
-        mode.sortDir,
-        mode.groupBy ?? '',
-        String(mode.alignNeighbors),
-        mode.filterQuery,
-        String(mode.compactMatches),
-        mode.rollups.map((r) => r.id).join(','),
-      ].join('|')
-    case 'axis':
-      return `axis|${mode.entityType}|${mode.propertyKey}|${mode.isTimeline}`
-    case 'gravity':
-      return [
-        'gravity',
-        mode.query,
-        mode.hopDepth,
-        mode.direction,
-        [...mode.pinnedIds].sort().join(','),
-        [...mode.excludedIds].sort().join(','),
-      ].join('|')
-    case 'compare':
-      return `compare|${mode.nodeIds.join(',')}|${mode.depth}|${mode.hideUnrelated}`
-    case 'pivot':
-      return `pivot|${mode.mode}|${mode.entityType ?? ''}|${mode.colKey ?? ''}|${mode.rowKey ?? ''}|${mode.rowType ?? ''}|${mode.colType ?? ''}|${mode.maxHops ?? 1}`
-    case 'ribbon':
-      return [
-        'ribbon',
-        mode.mode,
-        mode.seedIds.join(','),
-        mode.direction,
-        mode.maxHops,
-        mode.directed,
-        mode.activePathIndex,
-        mode.showAllPaths,
-        [...mode.extraNodeIds].sort().join(','),
-        mode.isUnrolled,
-      ].join('|')
-    case 'corral':
-      return `corral|${mode.tab}`
-  }
-}
-
-/**
  * Master controller for all Always-Canvas-First exploration interactions:
- * spatial mode layouts, FocusSnapshot save/restore, Patchbay row anchors,
+ * where views and inspections place nodes, Patchbay row anchors,
  * Magnetic Summon Handshake, Telescope Pull proxies, Hold-X X-Ray Aperture,
  * Drag-to-Mutate + counterfactual Axis deltas, and canvas world/screen hits.
+ *
+ * Layouts never change the map. They place its nodes for display, on top of
+ * each other: the view, then an inspection that has its own layout, then room
+ * for an unfolded card, then the drag.
  */
 export function useExploreController({
   canvasRef,
   heightOf,
-  focusSnapshotRef,
-  focusVisibleNodeIds,
+  placementRef,
+  onPlacementChange,
   ghostSlotRef,
   onRevealNode,
 }: Options) {
   const store = useMindMapStore()
   const { run } = store.getState()
-  const { restoreFocus } = useLayoutShift({
-    canvasRef,
-    heightOf,
-    focusSnapshotRef,
-  })
 
   const map = useGraph((graph) => graph.document)
   const selection = useGraph((graph) => graph.selection)
+  const editingId = useGraph((graph) => graph.editing?.id ?? null)
   const focusBehavior = useSettings((settings) => settings.focusBehavior)
 
   const activeMode = useExploreStore((s) => s.activeMode)
@@ -579,529 +352,248 @@ export function useExploreController({
     [canvasRef],
   )
 
-  const graphSpec = useExploreStore((s) => getActiveView(s).spec)
-  const previewLayout = useExploreStore((s) => s.arrangePreview?.layout)
-  const hasFocusLayout =
-    getFocusedNodeId(selection, focusBehavior === 'relayout') !== null
-  // Leave manually arranged maps alone until a column preference is set.
+  const activeView = useExploreStore(getActiveView)
+  const arrangeLayout = useExploreStore((s) => s.arrangePreview?.layout)
+  const viewSpec = activeView.spec
+  const viewMode = useMemo(() => {
+    const mode = viewSpecToExploreMode(viewSpec)
+    return isInspectionMode(mode) ? null : mode
+  }, [viewSpec])
+
+  const graphLayout =
+    viewSpec.kind === 'graph'
+      ? (arrangeLayout ?? resolveGraphLayout(viewSpec, map.entityTypes))
+      : null
   const homeSpec =
-    graphSpec.kind === 'graph' &&
-    !activeMode &&
-    !unfoldedNodeId &&
-    !hasFocusLayout &&
-    (previewLayout ?? graphSpec.layout) !== 'cloud' &&
-    (graphSpec.columns ||
-      effectiveHiddenTypes.size > 0 ||
-      graphSpec.layout === 'columns' ||
-      map.entityTypes?.some((t) => t.defaultGroupBy !== undefined))
-      ? graphSpec
+    viewSpec.kind === 'graph' && graphLayout === 'columns' ? viewSpec : null
+  const isCloud = graphLayout === 'cloud' && !arrangeLayout
+
+  const focusedId =
+    activeMode === null && !arrangeLayout
+      ? getFocusedNodeId(selection, focusBehavior === 'relayout')
       : null
 
-  // Exclude x/y so applying a layout never triggers another layout.
-  const contentKey = useMemo(() => computeDocumentDataKey(map), [map])
-  const modeKey = useMemo(() => serializeModeKey(activeMode), [activeMode])
-  const cardHeights = useCollapsedCardHeights(
-    heightOf,
-    contentKey,
-    activeMode ?? homeSpec,
-    !hasFocusLayout && !unfoldedNodeId &&
-      graphSpec.kind === 'graph' && (previewLayout ?? graphSpec.layout) !== 'cloud',
-    effectiveHiddenTypes,
+  // Filters apply before layouts, so counts and gaps match what's shown.
+  const scopedDoc = useMemo(
+    () =>
+      scopeDocument(map, {
+        hiddenTypes: effectiveHiddenTypes,
+        hiddenEdgeLabels: effectiveHiddenEdgeLabels,
+        hideUnconnected: effectiveHideUnconnected,
+        revealedIds: revealOverrideNodeIds,
+      }),
+    [
+      map,
+      effectiveHiddenTypes,
+      effectiveHiddenEdgeLabels,
+      effectiveHideUnconnected,
+      revealOverrideNodeIds,
+    ],
   )
-  const dataKey = contentKey + '|' + cardHeights
-  const ribbonFilterKey = useMemo(() => {
-    if (activeMode?.kind !== 'ribbon') return ''
-    if (
-      effectiveHiddenTypes.size === 0 &&
-      effectiveHiddenEdgeLabels.size === 0
-    ) {
-      return 'full'
+
+  /** Types whose cards show attributes, which makes them outgrow their slots. */
+  const attributeTypes = useMemo(
+    () =>
+      new Set<NodeType>(
+        map.entityTypes
+          ?.filter((type) => type.collapsedAttributes !== undefined)
+          .map(({ type }) => type),
+      ),
+    [map.entityTypes],
+  )
+  const cardHeights = useCollapsedCardHeights({
+    heightOf,
+    nodes: map.nodes,
+    unfoldedNodeId,
+    enabled:
+      homeSpec !== null ||
+      isCloud ||
+      activeMode !== null ||
+      focusedId !== null ||
+      unfoldedNodeId !== null ||
+      arrangeLayout !== undefined ||
+      attributeTypes.size > 0,
+  })
+  const collapsedHeightOf = useCallback<HeightOf>(
+    (id) => cardHeights.collapsed.get(id),
+    [cardHeights.collapsed],
+  )
+
+  /** The view's own layout, or null when nodes are where the user put them. */
+  const base = useMemo(() => {
+    if (homeSpec) return computeHomeLayout(scopedDoc, homeSpec, collapsedHeightOf)
+    if (isCloud) return computeCloudLayout(scopedDoc, collapsedHeightOf)
+    return viewMode && computeViewLayout(scopedDoc, viewMode, collapsedHeightOf)
+  }, [scopedDoc, homeSpec, isCloud, viewMode, collapsedHeightOf])
+
+  const [isFreeDragging, setIsFreeDragging] = useState(false)
+  /** Differences from the map's own positions while no layout is active. */
+  const freePositions = useMemo(() => {
+    if (homeSpec || isCloud || viewMode) return null
+    if (arrangeLayout) {
+      return computeArrangePositions(map, arrangeLayout, collapsedHeightOf)
     }
-    return [
-      'filtered',
-      [...effectiveHiddenTypes].sort().join(','),
-      [...effectiveHiddenEdgeLabels].sort().join(','),
-      [...revealOverrideNodeIds].sort().join(','),
-    ].join('|')
+    if (isFreeDragging || !attributeTypes.size) return null
+    const sizeOf = createCardSizeOf(scopedDoc, collapsedHeightOf)
+    const positions = new Map<string, Point>()
+    for (const type of attributeTypes) {
+      const stack = scopedDoc.nodes.filter((node) => node.type === type)
+      for (const [id, point] of separateStack(stack, sizeOf)) {
+        positions.set(id, point)
+      }
+    }
+    return positions.size ? positions : null
   }, [
-    activeMode?.kind,
-    effectiveHiddenTypes,
-    effectiveHiddenEdgeLabels,
-    revealOverrideNodeIds,
+    homeSpec,
+    isCloud,
+    viewMode,
+    arrangeLayout,
+    map,
+    collapsedHeightOf,
+    isFreeDragging,
+    attributeTypes,
+    scopedDoc,
   ])
 
-  const connectedToVisibleEdge = useMemo(() => {
-    if (!effectiveHideUnconnected || !effectiveHiddenEdgeLabels.size) return null
-    const ids = new Set<string>()
-    for (const edge of map.edges) {
-      if (effectiveHiddenEdgeLabels.has(edge.label ?? '')) continue
-      ids.add(edge.from.nodeId)
-      ids.add(edge.to.nodeId)
-    }
-    return ids
-  }, [effectiveHideUnconnected, effectiveHiddenEdgeLabels, map.edges])
-
-  // Helper to measure a node's size for spatial layouts without reading refs during render.
-  const createLayoutSizeOf = useCallback(
-    (doc: MindMapDocument, mode: ExploreMode) =>
-      (node: MindMapNode): Size => {
-        const spec = getNodeSpec(node.type, doc.entityTypes)
-        const baseW = spec.size.width
-        const baseH = heightOf(node.id) ?? spec.size.height
-
-        if (mode?.kind === 'sheet' && node.type === mode.entityType) {
-          return { width: baseW, height: SHEET_ROW_HEIGHT }
-        }
-        if (mode?.kind === 'compare' && mode.nodeIds.includes(node.id)) {
-          return { width: COMPARE_CARD_WIDTH, height: Math.max(baseH, 92) }
-        }
-        if (
-          mode?.kind === 'pivot' &&
-          mode.mode === 'relation-matrix' &&
-          mode.colType === node.type
-        ) {
-          return { width: PIVOT_COL_TILE_WIDTH, height: Math.max(baseH, 44) }
-        }
-        return { width: baseW, height: baseH }
-      },
-    [heightOf],
+  /** Where nodes are before an inspection or focus moves them. */
+  const baseDoc = useMemo<MindMapDocument>(
+    () => ({
+      ...scopedDoc,
+      nodes: [...placeNodes(scopedDoc.nodes, base?.positions ?? freePositions)],
+    }),
+    [scopedDoc, base, freePositions],
   )
 
-  // Compute spatial mode layout + geometry whenever `modeKey` or `dataKey` changes.
-  const modeComputation = useMemo(() => {
-    void dataKey
-    void modeKey
-    void ribbonFilterKey
-    const doc = store.getState().graph.document
-    const sizeOf = createLayoutSizeOf(doc, activeMode)
+  const ribbon = useMemo(
+    () =>
+      activeInspection?.kind === 'ribbon'
+        ? computeRibbonMembers(scopedDoc, activeInspection)
+        : null,
+    [scopedDoc, activeInspection],
+  )
+  const hygieneReport = useMemo(
+    () =>
+      activeInspection?.kind === 'corral' ? computeHygieneReport(map) : undefined,
+    [activeInspection?.kind, map],
+  )
 
-    let positions: Map<string, Point> | null = null
-    let frameBounds: Rect | null = null
-    let sheetHeaders: SheetColumnHeader[] | undefined
-    let sheetWidthByNodeId = new Map<string, number>()
-    const sheetColumns = new Map<NodeType, SheetRowColumn[]>()
-    let home: ReturnType<typeof computeGraphColumns> | undefined
-    let sheetFilteredOutIds: Set<string> | null = null
-    let sheetHiddenIds: Set<string> | null = null
-    let axisGeometry: AxisGeometry | null = null
-    let axisActiveIds: Set<string> | null = null
-    let timelineArcNodeIds: Set<string> | null = null
-    let gravityGeometry: GravityGeometry | null = null
-    let gravityMatchIds: Set<string> | null = null
-    let compareGeometry: CompareGeometry | null = null
-    let compareBottomPortNodeIds: Set<string> | null = null
-    let pivotGeometry: PivotGeometry | null = null
-    let ribbonGeometry: RibbonGeometry | null = null
-    let ribbonActiveNodeIds: Set<string> | null = null
-    let ribbonActiveEdgeIds: Set<string> | null = null
-    let corralGeometry: CorralGeometry | null = null
-
-    if (homeSpec) {
-      const nodes = doc.nodes.filter(
-        (node) =>
-          revealOverrideNodeIds.has(node.id) ||
-          (!effectiveHiddenTypes.has(node.type) &&
-            (!connectedToVisibleEdge || connectedToVisibleEdge.has(node.id))),
-      )
-      home = computeGraphColumns({ ...doc, nodes }, homeSpec, sizeOf)
-      sheetHeaders = home.headers
-      sheetWidthByNodeId = home.sheetWidthByNodeId
-      frameBounds = home.bounds
-      for (const header of sheetHeaders) {
-        if (header.columns) sheetColumns.set(header.entityType, header.columns)
-      }
-    } else if (activeMode?.kind === 'sheet') {
-      let docForSheet = doc
-      if (activeMode.filterQuery.trim()) {
-        const { matchedIds } = evaluateQuery(doc, activeMode.filterQuery)
-        const nonMatches = new Set<string>()
-        for (const node of doc.nodes) {
-          if (node.type === activeMode.entityType && !matchedIds.has(node.id)) {
-            nonMatches.add(node.id)
-          }
-        }
-        if (nonMatches.size > 0) {
-          sheetFilteredOutIds = nonMatches
-          if (activeMode.compactMatches) {
-            sheetHiddenIds = nonMatches
-            docForSheet = {
-              ...doc,
-              nodes: doc.nodes.filter((n) => !nonMatches.has(n.id)),
-            }
-          }
-        }
-      }
-
-      const sortBy = activeMode.sortKey
-        ? new Map([
-            [
-              activeMode.entityType,
-              { key: activeMode.sortKey, dir: activeMode.sortDir },
-            ],
-          ])
-        : undefined
-      const groupBy = activeMode.groupBy
-        ? new Map([[activeMode.entityType, activeMode.groupBy]])
-        : undefined
-      const rollupsByType =
-        activeMode.rollups.length > 0
-          ? new Map([[activeMode.entityType, activeMode.rollups]])
-          : undefined
-
-      const res = computeSheetColumnsLayout(
-        docForSheet,
-        {
-          unfoldedTypes: new Set([activeMode.entityType]),
-          sortBy,
-          groupBy,
-          rollupsByType,
-        },
-        sizeOf,
-      )
-      if (activeMode.alignNeighbors) {
-        alignSheetNeighbors(docForSheet, activeMode.entityType, res.positions, sizeOf)
-      }
-      positions = res.positions
-      sheetHeaders = res.headers
-      sheetWidthByNodeId = res.sheetWidthByNodeId
-
-      const unfoldedHeader = res.headers.find(
-        (h) => h.entityType === activeMode.entityType && h.isUnfolded,
-      )
-      if (unfoldedHeader?.columns) {
-        const rollupById = new Map(activeMode.rollups.map((r) => [r.id, r]))
-        sheetColumns.set(activeMode.entityType, unfoldedHeader.columns.map((col) => ({
-          key: col.key,
-          label: col.label,
-          width: col.width,
-          ...(col.isRollup ? { isRollup: true } : {}),
-          ...(col.rollupId && rollupById.has(col.rollupId)
-            ? { rollupSpec: rollupById.get(col.rollupId) }
-            : {}),
-        })))
-        const rects: Rect[] = [
-          {
-            ...unfoldedHeader.rect,
-            y: unfoldedHeader.rect.y - 36,
-            height: unfoldedHeader.rect.height + 36,
-          },
-        ]
-        if (unfoldedHeader.footerRect) rects.push(unfoldedHeader.footerRect)
-        frameBounds = boundsOf(rects)
-      }
-    } else if (activeMode?.kind === 'axis') {
-      const res = computeAxisLayout(
-        doc,
-        {
-          entityType: activeMode.entityType,
-          propertyKey: activeMode.propertyKey,
-          isTimeline: activeMode.isTimeline,
-        },
-        sizeOf,
-      )
-      positions = res.positions
-      axisGeometry = res.geometry
-      frameBounds = res.geometry.stageBounds
-
-      const primaryIds = new Set<string>()
-      for (const lane of res.geometry.lanes) {
-        for (const id of lane.nodeIds) primaryIds.add(id)
-      }
-      axisActiveIds = new Set(primaryIds)
-      for (const edge of doc.edges) {
-        if (primaryIds.has(edge.from.nodeId)) axisActiveIds.add(edge.to.nodeId)
-        if (primaryIds.has(edge.to.nodeId)) axisActiveIds.add(edge.from.nodeId)
-      }
-      if (res.geometry.isTimeline) {
-        timelineArcNodeIds = primaryIds
-      }
-    } else if (activeMode?.kind === 'gravity') {
-      const { matchedIds } = evaluateQuery(doc, activeMode.query)
-      gravityMatchIds = matchedIds
-      const res = computeGravityLayout(
-        doc,
-        {
-          matchIds: matchedIds,
-          hopDepth: activeMode.hopDepth,
-          direction: activeMode.direction,
-          pinnedIds: activeMode.pinnedIds,
-          excludedIds: activeMode.excludedIds,
-          queryLabel: activeMode.query,
-        },
-        sizeOf,
-      )
-      positions = res.positions
-      gravityGeometry = res.geometry
-      frameBounds = res.geometry.frameRect
-    } else if (activeMode?.kind === 'compare') {
-      const res = computeCompareLayout(
-        doc,
-        activeMode.nodeIds,
-        activeMode.depth,
-        sizeOf,
-      )
-      positions = res.positions
-      compareGeometry = res.geometry
-      compareBottomPortNodeIds = new Set(res.geometry.compareIds)
-      const zoneRects: Rect[] = [res.geometry.topRowRect]
-      if (res.geometry.sharedRect) zoneRects.push(res.geometry.sharedRect)
-      for (const u of res.geometry.uniqueRects) zoneRects.push(u.rect)
-      frameBounds = boundsOf(zoneRects)
-    } else if (activeMode?.kind === 'pivot') {
-      let pivotConfig: PivotMatrixConfig | null = null
-      if (
-        activeMode.mode === 'card-grid' &&
-        activeMode.entityType &&
-        activeMode.colKey &&
-        activeMode.rowKey
-      ) {
-        pivotConfig = {
-          mode: 'card-grid',
-          entityType: activeMode.entityType,
-          colKey: activeMode.colKey,
-          rowKey: activeMode.rowKey,
-        }
-      } else if (
-        activeMode.mode === 'relation-matrix' &&
-        activeMode.rowType &&
-        activeMode.colType
-      ) {
-        pivotConfig = {
-          mode: 'relation-matrix',
-          rowType: activeMode.rowType,
-          colType: activeMode.colType,
-          maxHops: activeMode.maxHops ?? 1,
-        }
-      }
-      if (pivotConfig) {
-        const res = computePivotMatrixLayout(doc, pivotConfig, sizeOf)
-        positions = res.positions
-        pivotGeometry = res.geometry
-        const padLeft = pivotConfig.mode === 'card-grid' ? 160 : 260
-        const padTop = pivotConfig.mode === 'card-grid' ? 56 : 90
-        frameBounds = {
-          x: res.geometry.gridRect.x - padLeft,
-          y: res.geometry.gridRect.y - padTop,
-          width: res.geometry.gridRect.width + padLeft + 24,
-          height: res.geometry.gridRect.height + padTop + 24,
-        }
-      }
-    } else if (activeMode?.kind === 'ribbon') {
-      const docForRibbon: MindMapDocument =
-        effectiveHiddenTypes.size > 0 || effectiveHiddenEdgeLabels.size > 0
-          ? {
-              ...doc,
-              nodes: doc.nodes.filter(
-                (node) =>
-                  !effectiveHiddenTypes.has(node.type) ||
-                  revealOverrideNodeIds.has(node.id),
-              ),
-              edges: doc.edges.filter(
-                (edge) => !effectiveHiddenEdgeLabels.has(edge.label ?? ''),
-              ),
-            }
-          : doc
-      let activePaths: GraphPath[] = []
-      const nodeIds = new Set<string>(activeMode.seedIds)
-      const edgeIds = new Set<string>()
-
-      if (activeMode.mode === 'paths' && activeMode.seedIds.length >= 2) {
-        const allPaths = findAllSimplePaths(
-          docForRibbon,
-          activeMode.seedIds[0],
-          activeMode.seedIds[1],
-          { maxHops: activeMode.maxHops, directed: activeMode.directed },
-        )
-        if (allPaths.length > 0) {
-          activePaths = activeMode.showAllPaths
-            ? allPaths
-            : [allPaths[Math.min(activeMode.activePathIndex, allPaths.length - 1)]]
-        }
-        for (const p of activePaths) {
-          for (const nid of p.nodeIds) nodeIds.add(nid)
-          for (const eid of p.edgeIds) edgeIds.add(eid)
-        }
-      } else if (activeMode.mode === 'trace' && activeMode.seedIds.length >= 1) {
-        const traceRes =
-          activeMode.direction === 'upstream' ||
-          activeMode.direction === 'downstream'
-            ? Number.isFinite(activeMode.maxHops)
-              ? getMultiHopNeighborhood(
-                  docForRibbon,
-                  activeMode.seedIds,
-                  activeMode.maxHops,
-                  activeMode.direction === 'upstream' ? 'in' : 'out',
-                )
-              : traceDirectional(
-                  docForRibbon,
-                  activeMode.seedIds[0],
-                  activeMode.direction,
-                )
-            : getMultiHopNeighborhood(
-                docForRibbon,
-                activeMode.seedIds,
-                activeMode.maxHops,
-                'both',
-              )
-        for (const nid of traceRes.nodeIds) nodeIds.add(nid)
-        for (const eid of traceRes.edgeIds) edgeIds.add(eid)
-        activePaths = buildTracePaths(
-          docForRibbon,
-          activeMode.seedIds,
-          traceRes.hopByNodeId,
-          traceRes.edgeIds,
-          activeMode.direction,
-        )
-      }
-
-      // Include any ribbon nodes expanded via `+N` triggers.
-      if (activeMode.extraNodeIds.size > 0) {
-        for (const extraId of activeMode.extraNodeIds) {
-          nodeIds.add(extraId)
-        }
-        for (const edge of docForRibbon.edges) {
-          if (nodeIds.has(edge.from.nodeId) && nodeIds.has(edge.to.nodeId)) {
-            edgeIds.add(edge.id)
-          }
-        }
-        if (activeMode.isUnrolled && activePaths.length > 0) {
-          const inPaths = new Set(activePaths.flatMap((p) => p.nodeIds))
-          const extras: GraphPath[] = []
-          for (const extraId of activeMode.extraNodeIds) {
-            if (inPaths.has(extraId)) continue
-            const hostEdge = docForRibbon.edges.find(
-              (e) =>
-                (e.from.nodeId === extraId && inPaths.has(e.to.nodeId)) ||
-                (e.to.nodeId === extraId && inPaths.has(e.from.nodeId)),
-            )
-            if (!hostEdge) continue
-            const hostId =
-              hostEdge.from.nodeId === extraId
-                ? hostEdge.to.nodeId
-                : hostEdge.from.nodeId
-            const hostPath = activePaths.find((p) => p.nodeIds.includes(hostId))
-            if (!hostPath) continue
-            const idx = hostPath.nodeIds.indexOf(hostId)
-            extras.push({
-              nodeIds: [...hostPath.nodeIds.slice(0, idx + 1), extraId],
-              edgeIds: [...hostPath.edgeIds.slice(0, idx), hostEdge.id],
-            })
-          }
-          if (extras.length > 0) {
-            activePaths = [...activePaths, ...extras]
-          }
-        }
-      }
-
-      ribbonActiveNodeIds = nodeIds
-      ribbonActiveEdgeIds = edgeIds
-
-      if (activeMode.isUnrolled && activePaths.length > 0) {
-        const seedPoints = activeMode.seedIds
-          .map((id) => {
-            const n = doc.nodes.find((candidate) => candidate.id === id)
-            return n ? { x: n.x, y: n.y } : null
-          })
-          .filter((p): p is Point => p !== null)
-        const anchorCenter: Point =
-          seedPoints.length > 0
-            ? {
-                x:
-                  seedPoints.reduce((s, p) => s + p.x, 0) / seedPoints.length,
-                y:
-                  seedPoints.reduce((s, p) => s + p.y, 0) / seedPoints.length,
-              }
-            : { x: 0, y: 0 }
-
-        const res = computePathRibbonPositions(
-          doc,
-          activePaths,
-          anchorCenter,
-          sizeOf,
-        )
-        positions = res.positions
-        ribbonGeometry = res.geometry
-        if (res.geometry.columns.length > 0) {
-          const firstCol = res.geometry.columns[0]
-          const lastCol = res.geometry.columns[res.geometry.columns.length - 1]
-          frameBounds = {
-            x: firstCol.x - 24,
-            y: res.geometry.corridorTop - 44,
-            width: lastCol.x + lastCol.width - firstCol.x + 48,
-            height:
-              res.geometry.corridorBottom - res.geometry.corridorTop + 72,
-          }
-        }
-      }
-    } else if (activeMode?.kind === 'corral') {
-      const res = computeCorralLayout(doc, activeMode.tab, sizeOf)
-      positions = res.positions
-      corralGeometry = res.geometry
-      if (res.geometry.zones.length > 0) {
-        frameBounds = boundsOf(res.geometry.zones.map((z) => z.rect))
-      }
+  /**
+   * A layout that replaces the view's while it's open. Trace and Paths don't
+   * have one until they're unrolled, so the view stays as it is under them.
+   */
+  const stage = useMemo(() => {
+    if (activeInspection?.kind === 'ribbon') {
+      return activeInspection.isUnrolled && ribbon
+        ? computeRibbonLayout(baseDoc, activeInspection, ribbon, collapsedHeightOf)
+        : null
     }
-
-    return {
-      positions,
-      frameBounds,
-      sheetHeaders,
-      sheetWidthByNodeId,
-      homePositions: home?.positions,
-      homeSort: home?.sortBy,
-      sheetColumns,
-      sheetFilteredOutIds,
-      sheetHiddenIds,
-      axisGeometry,
-      axisActiveIds,
-      timelineArcNodeIds,
-      gravityGeometry,
-      gravityMatchIds,
-      compareGeometry,
-      compareBottomPortNodeIds,
-      pivotGeometry,
-      ribbonGeometry,
-      ribbonActiveNodeIds,
-      ribbonActiveEdgeIds,
-      corralGeometry,
+    if (activeInspection) {
+      return computeInspectionLayout(
+        scopedDoc,
+        activeInspection,
+        collapsedHeightOf,
+        hygieneReport,
+      )
     }
+    const focusNode =
+      focusedId && baseDoc.nodes.find(({ id }) => id === focusedId)
+    return focusNode
+      ? computeFocusLayout(baseDoc, focusNode, collapsedHeightOf)
+      : null
   }, [
-    activeMode,
-    homeSpec,
-    connectedToVisibleEdge,
-    dataKey,
-    modeKey,
-    ribbonFilterKey,
-    effectiveHiddenTypes,
-    effectiveHiddenEdgeLabels,
-    revealOverrideNodeIds,
-    store,
-    createLayoutSizeOf,
+    activeInspection,
+    ribbon,
+    baseDoc,
+    scopedDoc,
+    collapsedHeightOf,
+    hygieneReport,
+    focusedId,
+  ])
+
+  const layout = stage ?? base
+  /** The mode that places nodes, which isn't `activeMode` for a folded ribbon. */
+  const layoutMode: ExploreMode = stage ? activeInspection : viewMode
+  /** Whether nodes are where the user puts them, so dragging moves them. */
+  const isFreeform = layout === null && !arrangeLayout && viewMode === null
+
+  // Nodes that aren't part of the layout are left out rather than moved aside.
+  const visibleMapNodes = useMemo(() => {
+    if (!layout && scopedDoc === map) return map.nodes
+    const scopedIds = new Set(scopedDoc.nodes.map(({ id }) => id))
+    return map.nodes.filter(
+      ({ id }) =>
+        id === editingId ||
+        (scopedIds.has(id) && (!layout || layout.positions.has(id))),
+    )
+  }, [layout, scopedDoc, map, editingId])
+  const visibleNodeIds = useMemo<ReadonlySet<string> | null>(
+    () =>
+      visibleMapNodes.length === map.nodes.length
+        ? null
+        : new Set(visibleMapNodes.map(({ id }) => id)),
+    [visibleMapNodes, map.nodes],
+  )
+  const settledNodes = useMemo(() => {
+    const positions = layout?.positions ?? freePositions
+    const edited =
+      layout && !layout.positions.has(editingId ?? '')
+        ? visibleMapNodes.find(({ id }) => id === editingId)
+        : undefined
+    return placeNodes(
+      visibleMapNodes,
+      positions,
+      edited && layout
+        ? new Map([
+            [edited.id, placeBesideNeighbor(map, edited, layout.positions)],
+          ])
+        : null,
+    )
+  }, [layout, freePositions, visibleMapNodes, editingId, map])
+
+  const unfoldedRect = useMemo<Rect | null>(() => {
+    const node = settledNodes.find(({ id }) => id === unfoldedNodeId)
+    return node
+      ? {
+          x: node.x,
+          y: node.y,
+          width: UNFOLDED_CARD_WIDTH,
+          height: Math.max(cardHeights.unfolded ?? 0, UNFOLDED_CARD_MIN_HEIGHT),
+        }
+      : null
+  }, [settledNodes, unfoldedNodeId, cardHeights.unfolded])
+
+  /** Nodes where they come to rest, unless they're dragged or summoned. */
+  const visibleRealNodes = useMemo(() => {
+    if (!unfoldedNodeId || !unfoldedRect) return settledNodes
+    const cardSizeOf = createCardSizeOf(scopedDoc, collapsedHeightOf)
+    const parted = computePartWatersPositions(
+      { ...scopedDoc, nodes: [...settledNodes] },
+      unfoldedNodeId,
+      unfoldedRect,
+      (node) => {
+        const size = cardSizeOf(node)
+        const width = layout?.widthByNodeId?.get(node.id) ?? size.width
+        return { ...size, width }
+      },
+    )
+    return placeNodes(settledNodes, parted)
+  }, [
+    unfoldedNodeId,
+    unfoldedRect,
+    settledNodes,
+    scopedDoc,
+    collapsedHeightOf,
+    layout,
   ])
 
   const selectedIds = useMemo(() => getSelectedNodeIds(selection), [selection])
   // Pure planned width lookup (safe during render / useMemo, zero ref reads).
   const plannedWidthOf = useCallback<WidthOf>(
-    (id) => {
-      if (unfoldedNodeId === id) return UNFOLDED_CARD_WIDTH
-      const sheetW = modeComputation.sheetWidthByNodeId.get(id)
-      if (sheetW !== undefined) return sheetW
-      if (activeMode?.kind === 'compare' && activeMode.nodeIds.includes(id)) {
-        return COMPARE_CARD_WIDTH
-      }
-      if (
-        activeMode?.kind === 'pivot' &&
-        activeMode.mode === 'relation-matrix' &&
-        activeMode.colType
-      ) {
-        const node = store
-          .getState()
-          .graph.document.nodes.find((n) => n.id === id)
-        if (node?.type === activeMode.colType) return PIVOT_COL_TILE_WIDTH
-      }
-      return undefined
-    },
-    [unfoldedNodeId, modeComputation.sheetWidthByNodeId, activeMode, store],
+    (id) =>
+      unfoldedNodeId === id
+        ? UNFOLDED_CARD_WIDTH
+        : layout?.widthByNodeId?.get(id),
+    [unfoldedNodeId, layout],
   )
 
   // Dynamic `widthOf` combining planned mode widths with live measured DOM sizes
@@ -1116,194 +608,129 @@ export function useExploreController({
     [plannedWidthOf, canvasRef],
   )
 
-  // Neutral collapsed column headers when no mode/unfold/focus is active.
+  // Collapsed column headers above nodes the user has lined up by type.
   const neutralSheetHeaders = useMemo(() => {
-    if (homeSpec || activeMode !== null || unfoldedNodeId !== null) return undefined
-    if (hasFocusLayout) return undefined
-    const sizeOf = (node: MindMapNode): Size => {
-      const spec = getNodeSpec(node.type, map.entityTypes)
-      return {
-        width: plannedWidthOf(node.id) ?? spec.size.width,
-        height: heightOf(node.id) ?? spec.size.height,
-      }
-    }
-    const headers = computeNeutralColumnHeaders(map, sizeOf)
+    if (layout || viewMode) return undefined
+    const headers = computeNeutralColumnHeaders(
+      baseDoc,
+      createCardSizeOf(baseDoc, collapsedHeightOf),
+    )
     return headers.length > 0 ? headers : undefined
-  }, [
-    activeMode,
-    unfoldedNodeId,
-    hasFocusLayout,
-    homeSpec,
-    map,
-    plannedWidthOf,
-    heightOf,
-  ])
+  }, [layout, viewMode, baseDoc, collapsedHeightOf])
 
-  const effectiveSheetHeaders =
-    modeComputation.sheetHeaders ?? neutralSheetHeaders
+  const effectiveSheetHeaders = layout?.sheetHeaders ?? neutralSheetHeaders
 
-  // FocusSnapshot lifecycle: save before spatial shift, apply positions, restore on exit.
-  const isSpatialShiftActive =
-    modeComputation.positions !== null ||
-    (activeMode === null && unfoldedNodeId !== null)
-  const wasSpatialShiftActiveRef = useRef(false)
-  const lastAppliedShiftKeyRef = useRef<string | null>(null)
-  const lastFramedKeyRef = useRef<string | null>(null)
-
-  const frameModeKey =
-    activeMode === null
-      ? unfoldedNodeId
-        ? `unfold:${unfoldedNodeId}`
-        : 'none'
-      : modeKey
-
+  // The camera follows layouts as they open and close.
+  const [stageCamera] = useState(createStageCamera)
+  const frameRef = useRef(0)
+  const framingRef = useRef({ layoutBounds: null as Rect | null, unfoldedRect })
   useLayoutEffect(() => {
-    const doc = store.getState().graph.document
-
-    if (!isSpatialShiftActive) {
-      if (wasSpatialShiftActiveRef.current) {
-        wasSpatialShiftActiveRef.current = false
-        lastAppliedShiftKeyRef.current = null
-        lastFramedKeyRef.current = null
-        restoreFocus()
-      }
-      return
+    const freeformRects =
+      graphLayout === 'freeform'
+        ? settledNodes.map((node) => getNodeRect(node, collapsedHeightOf))
+        : []
+    framingRef.current = {
+      layoutBounds: layout
+        ? layout.frameBounds
+        : freeformRects.length
+          ? boundsOf(freeformRects)
+          : null,
+      unfoldedRect,
     }
-
-    const ensureSnapshot = () => {
-      const existing = focusSnapshotRef.current
-      const isStale =
-        existing !== null &&
-        !doc.nodes.some((node) => existing.positions.has(node.id))
-      if (!existing || isStale) {
-        focusSnapshotRef.current = {
-          positions: new Map(
-            doc.nodes.map((node) => [node.id, { x: node.x, y: node.y }]),
-          ),
-          camera: canvasRef.current?.getCamera() ?? null,
+  }, [layout, unfoldedRect, graphLayout, settledNodes, collapsedHeightOf])
+  /** Waits for cards to be measured, so it frames their final placement. */
+  const scheduleFraming = useCallback(
+    (target: 'layout' | 'unfold') => {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = requestAnimationFrame(() => {
+        const { layoutBounds, unfoldedRect: card } = framingRef.current
+        if (target === 'layout') {
+          if (layoutBounds) canvasRef.current?.fit(layoutBounds)
+        } else if (card) {
+          canvasRef.current?.reveal({
+            x: card.x - 24,
+            y: card.y - 24,
+            width: card.width + 48,
+            height: card.height + 48,
+          })
         }
-      }
+      })
+    },
+    [canvasRef],
+  )
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
+
+  const viewKey = viewMode && `${activeView.id}|${serializeModeKey(viewMode)}`
+  const stageKey =
+    stage &&
+    (activeInspection
+      ? serializeModeKey(activeInspection)
+      : `focus|${focusedId}`)
+  const unfoldKey = unfoldedRect && unfoldedNodeId
+  useLayoutEffect(() => {
+    const move = stageCamera.update(
+      { view: viewKey, stage: stageKey, unfold: unfoldKey },
+      canvasRef.current?.getCamera() ?? null,
+    )
+    if (move?.kind === 'frame') {
+      scheduleFraming(move.level === 'unfold' ? 'unfold' : 'layout')
+    } else if (move) {
+      cancelAnimationFrame(frameRef.current)
+      canvasRef.current?.glideTo(move.camera)
     }
+  }, [stageCamera, viewKey, stageKey, unfoldKey, canvasRef, scheduleFraming])
 
-    if (modeComputation.positions) {
-      const shiftKey = `${modeKey}::${dataKey}::${ribbonFilterKey}`
-      if (lastAppliedShiftKeyRef.current === shiftKey) return
-      ensureSnapshot()
-      wasSpatialShiftActiveRef.current = true
-      lastAppliedShiftKeyRef.current = shiftKey
-
-      run(
-        ops.shiftLayout({
-          kind: 'positions',
-          positions: modeComputation.positions,
-        }),
-      )
-      if (
-        modeComputation.frameBounds &&
-        lastFramedKeyRef.current !== frameModeKey
-      ) {
-        lastFramedKeyRef.current = frameModeKey
-        canvasRef.current?.fit(modeComputation.frameBounds)
-      }
-      return
-    }
-
-    // Part-the-Waters Focus Card when `activeMode === null && unfoldedNodeId !== null`.
-    if (activeMode === null && unfoldedNodeId !== null) {
-      const shiftKey = `unfold:${unfoldedNodeId}`
-      if (lastAppliedShiftKeyRef.current === shiftKey) return
-      const target = doc.nodes.find((n) => n.id === unfoldedNodeId)
-      if (!target) return
-
-      ensureSnapshot()
-      wasSpatialShiftActiveRef.current = true
-      lastAppliedShiftKeyRef.current = shiftKey
-
-      const snapPositions = focusSnapshotRef.current?.positions
-      const baseDoc: MindMapDocument = snapPositions
-        ? {
-            ...doc,
-            nodes: doc.nodes.map((node) => {
-              const orig = snapPositions.get(node.id)
-              return orig ? { ...node, x: orig.x, y: orig.y } : node
-            }),
-          }
-        : doc
-
-      const baseTarget = baseDoc.nodes.find((n) => n.id === unfoldedNodeId) ?? target
-      const expandedRect: Rect = {
-        x: baseTarget.x,
-        y: baseTarget.y,
-        width: UNFOLDED_CARD_WIDTH,
-        height: Math.max(heightOf(unfoldedNodeId) ?? UNFOLDED_CARD_MIN_HEIGHT, UNFOLDED_CARD_MIN_HEIGHT),
-      }
-      const sizeOf = (node: MindMapNode): Size => {
-        const spec = getNodeSpec(node.type, doc.entityTypes)
-        const measured = canvasRef.current?.getItemSize(node.id)
-        return {
-          width: measured ? measured.width - NODE_GUTTER * 2 : spec.size.width,
-          height: heightOf(node.id) ?? spec.size.height,
-        }
-      }
-      const parted = computePartWatersPositions(
-        baseDoc,
-        unfoldedNodeId,
-        expandedRect,
-        sizeOf,
-      )
-      run(ops.shiftLayout({ kind: 'positions', positions: parted }))
-      if (lastFramedKeyRef.current !== frameModeKey) {
-        lastFramedKeyRef.current = frameModeKey
-        canvasRef.current?.reveal({
-          x: expandedRect.x - 24,
-          y: expandedRect.y - 24,
-          width: expandedRect.width + 48,
-          height: expandedRect.height + 48,
-        })
-      }
+  // Graph layouts are framed when their setup changes, not when coming back.
+  const homeFrameKey = !homeSpec
+    ? isCloud
+      ? JSON.stringify(['cloud', ...hiddenTypes])
+      : graphLayout
+    : JSON.stringify([
+      map.entityTypes?.map(({ type, defaultGroupBy, collapsedAttributes }) => {
+        const column = homeSpec.columns?.[type]
+        return [
+          type,
+          column?.view,
+          column?.groupBy === undefined ? defaultGroupBy : column.groupBy,
+          collapsedAttributes,
+        ]
+      }),
+      [...hiddenTypes],
+    ])
+  const lastHomeFrameRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    // An arrange preview frames itself.
+    if (viewMode || stageKey || unfoldKey || arrangeLayout) return
+    if (lastHomeFrameRef.current === homeFrameKey) return
+    const isFirst = lastHomeFrameRef.current === null
+    lastHomeFrameRef.current = homeFrameKey
+    // A map the user arranged is only framed when it replaces another layout.
+    if (isFirst && homeFrameKey === 'freeform') return
+    if (homeFrameKey && !store.getState().graph.editing) {
+      scheduleFraming('layout')
     }
   }, [
-    isSpatialShiftActive,
-    activeMode,
-    unfoldedNodeId,
-    modeComputation.positions,
-    modeComputation.frameBounds,
-    modeKey,
-    dataKey,
-    ribbonFilterKey,
-    frameModeKey,
+    homeFrameKey,
+    viewMode,
+    stageKey,
+    unfoldKey,
+    arrangeLayout,
+    scheduleFraming,
     store,
-    run,
-    focusSnapshotRef,
-    canvasRef,
-    heightOf,
-    restoreFocus,
   ])
 
-  // Home positions belong to the graph itself, outside inspection snapshots.
-  const homeFrameKey = homeSpec && JSON.stringify([
-    map.entityTypes?.map(({ type, defaultGroupBy }) => {
-      const column = homeSpec.columns?.[type]
-      return [type, column?.view, column?.groupBy === undefined ? defaultGroupBy : column.groupBy]
-    }),
-    [...effectiveHiddenTypes],
-    cardHeights,
-    previewLayout,
-  ])
-  const lastHomeFrame = useRef<string | null>(null)
+  const shownCount = visibleMapNodes.length
+  const totalCount = scopedDoc.nodes.length
+  const stageCount = useMemo(
+    () =>
+      layout && shownCount < totalCount
+        ? { shown: shownCount, total: totalCount }
+        : null,
+    [layout, shownCount, totalCount],
+  )
   useLayoutEffect(() => {
-    if (modeComputation.homePositions) {
-      run(ops.shiftLayout({ kind: 'positions', positions: modeComputation.homePositions }))
-      if (
-        modeComputation.frameBounds &&
-        lastHomeFrame.current !== homeFrameKey &&
-        !store.getState().graph.editing
-      ) {
-        canvasRef.current?.fit(modeComputation.frameBounds)
-      }
-    }
-    lastHomeFrame.current = homeFrameKey
-  }, [modeComputation, homeFrameKey, run, canvasRef, store])
+    useExploreStore.getState().setStageCount(stageCount)
+  }, [stageCount])
 
   // Magnetic Summon & Handshake (`positionOverrides` + `summonFootprints`).
   const { positionOverrides, summonFootprints } = useMemo(() => {
@@ -1313,7 +740,8 @@ export function useExploreController({
         summonFootprints: undefined as SummonFootprint[] | undefined,
       }
     }
-    const sourceNode = map.nodes.find((n) => n.id === summon.sourceId)
+    const shownById = new Map(visibleRealNodes.map((node) => [node.id, node]))
+    const sourceNode = shownById.get(summon.sourceId)
     if (!sourceNode) {
       return {
         positionOverrides: null,
@@ -1322,7 +750,9 @@ export function useExploreController({
     }
 
     const sourceRect = getNodeRect(sourceNode, heightOf, plannedWidthOf)
-    const candidates = getSummonCandidates(map, summon).slice(0, 3)
+    const candidates = getSummonCandidates(map, summon)
+      .slice(0, 3)
+      .flatMap(({ id }) => shownById.get(id) ?? [])
     const farCandidates = candidates.filter((candidate) => {
       const dx = candidate.x - sourceNode.x
       const dy = candidate.y - sourceNode.y
@@ -1366,7 +796,33 @@ export function useExploreController({
     })
 
     return { positionOverrides: overrides, summonFootprints: footprints }
-  }, [summon, map, heightOf, plannedWidthOf])
+  }, [summon, map, visibleRealNodes, heightOf, plannedWidthOf])
+
+  /** Null unless the drag only shows where nodes would go. */
+  const dragRef = useRef<ItemDrag | null>(null)
+  const [dragOverrides, setDragOverrides] = useState<ReadonlyMap<
+    string,
+    Point
+  > | null>(null)
+
+  // Everything that reads positions gets them from here.
+  const placedNodes = useMemo(
+    () => placeNodes(visibleRealNodes, positionOverrides, dragOverrides),
+    [visibleRealNodes, positionOverrides, dragOverrides],
+  )
+  const placedById = useMemo(
+    () => new Map(placedNodes.map((node) => [node.id, node])),
+    [placedNodes],
+  )
+  useLayoutEffect(() => {
+    placementRef.current = {
+      nodes: placedNodes,
+      byId: placedById,
+      frameBounds: layout?.frameBounds ?? null,
+      widthOf,
+    }
+    onPlacementChange?.()
+  }, [placementRef, placedNodes, placedById, layout, widthOf, onPlacementChange])
 
   // Topology lens matches & hygiene report for badges/notches/bearing ticks.
   const lensMatches = useMemo(
@@ -1375,80 +831,14 @@ export function useExploreController({
   )
 
   const hygieneIds = useMemo(() => {
-    if (activeMode?.kind !== 'corral') return null
-    const report = computeHygieneReport(map)
+    if (!hygieneReport) return null
+    const report = hygieneReport
     const ids = new Set<string>()
     for (const item of report.invalidProperties) ids.add(item.nodeId)
     for (const item of report.missingProperties) ids.add(item.nodeId)
     for (const item of report.brokenLinks) ids.add(item.nodeId)
     return ids.size > 0 ? ids : null
-  }, [activeMode?.kind, map])
-
-  // Visible nodes (combining hiddenTypes, hideUnconnectedByFilter, focusHideOthers,
-  // compare.hideUnrelated, pivot off-stage, and sheet compactMatches).
-  const { visibleNodeIds, visibleRealNodes } = useMemo(() => {
-    const compareHidden =
-      activeMode?.kind === 'compare' &&
-      activeMode.hideUnrelated &&
-      modeComputation.compareGeometry
-        ? modeComputation.compareGeometry.activeIds
-        : null
-    const pivotVisible =
-      activeMode?.kind === 'pivot' && modeComputation.pivotGeometry
-        ? modeComputation.pivotGeometry.activeIds
-        : null
-    const sheetHidden = modeComputation.sheetHiddenIds
-
-    const hasFilter =
-      effectiveHiddenTypes.size > 0 ||
-      connectedToVisibleEdge !== null ||
-      focusVisibleNodeIds !== null ||
-      compareHidden !== null ||
-      pivotVisible !== null ||
-      sheetHidden !== null
-
-    if (!hasFilter) {
-      return {
-        visibleNodeIds: null as ReadonlySet<string> | null,
-        visibleRealNodes: map.nodes,
-      }
-    }
-
-    const ids = new Set<string>()
-    const filtered: MindMapNode[] = []
-    for (const node of map.nodes) {
-      const isRevealOverride = revealOverrideNodeIds.has(node.id)
-      if (!isRevealOverride && effectiveHiddenTypes.has(node.type)) continue
-      if (focusVisibleNodeIds && !focusVisibleNodeIds.has(node.id)) continue
-      if (
-        !isRevealOverride &&
-        connectedToVisibleEdge &&
-        !connectedToVisibleEdge.has(node.id)
-      ) {
-        continue
-      }
-      if (compareHidden && !compareHidden.has(node.id)) continue
-      if (pivotVisible && !pivotVisible.has(node.id)) continue
-      if (sheetHidden && sheetHidden.has(node.id)) continue
-      ids.add(node.id)
-      filtered.push(node)
-    }
-
-    return {
-      visibleNodeIds: ids as ReadonlySet<string>,
-      visibleRealNodes: filtered,
-    }
-  }, [
-    map.nodes,
-    connectedToVisibleEdge,
-    effectiveHiddenTypes,
-    revealOverrideNodeIds,
-    focusVisibleNodeIds,
-    activeMode,
-    modeComputation.compareGeometry,
-    modeComputation.pivotGeometry,
-    modeComputation.sheetHiddenIds,
-  ])
+  }, [hygieneReport])
 
   // Sync viewport world rect ONLY while Telescope Pull proxies are active.
   const syncProxyViewport = useCallback(
@@ -1485,7 +875,7 @@ export function useExploreController({
     if (pulledProxyIds.length === 0) return []
     const anchorId = selectedIds[0] ?? unfoldedNodeId
     if (!anchorId) return []
-    const anchorNode = map.nodes.find((n) => n.id === anchorId)
+    const anchorNode = placedById.get(anchorId)
     if (!anchorNode) return []
 
     const anchorRect = getNodeRect(anchorNode, heightOf, plannedWidthOf)
@@ -1494,10 +884,17 @@ export function useExploreController({
 
     for (const realId of pulledProxyIds) {
       if (realId === anchorId) continue
-      const realNode = map.nodes.find((n) => n.id === realId)
+      const shownNode = placedById.get(realId)
+      const realNode = shownNode ?? map.nodes.find((n) => n.id === realId)
       if (!realNode) continue
       const realRect = getNodeRect(realNode, heightOf, plannedWidthOf)
-      if (proxyViewportWorld && intersects(realRect, proxyViewportWorld)) continue
+      if (
+        shownNode &&
+        proxyViewportWorld &&
+        intersects(realRect, proxyViewportWorld)
+      ) {
+        continue
+      }
       if (realRect.x + realRect.width / 2 < anchorRect.x + anchorRect.width / 2) {
         leftProxies.push(realNode)
       } else {
@@ -1538,6 +935,7 @@ export function useExploreController({
     selectedIds,
     unfoldedNodeId,
     map,
+    placedById,
     heightOf,
     plannedWidthOf,
     proxyViewportWorld,
@@ -1551,47 +949,15 @@ export function useExploreController({
     [visibleRealNodes, proxyNodes],
   )
 
-  // Zero-rerender dimmedIds across provenance, lenses, and spatial modes.
+  // Dims what in-place tools leave out. Layouts leave their others out entirely.
   const dimmedIds = useMemo<ReadonlySet<string> | undefined>(() => {
-    const keepSet: ReadonlySet<string> | null = (() => {
-      if (hoveredProvenance && hoveredProvenance.pathNodeIds.size > 0) {
-        return hoveredProvenance.pathNodeIds
-      }
-      if (activeMode?.kind === 'gravity' && modeComputation.gravityGeometry) {
-        return modeComputation.gravityGeometry.activeNodeIds
-      }
-      if (activeMode?.kind === 'ribbon' && modeComputation.ribbonActiveNodeIds) {
-        return modeComputation.ribbonActiveNodeIds
-      }
-      if (
-        activeMode?.kind === 'compare' &&
-        !activeMode.hideUnrelated &&
-        modeComputation.compareGeometry
-      ) {
-        return modeComputation.compareGeometry.activeIds
-      }
-      if (activeMode?.kind === 'corral' && modeComputation.corralGeometry) {
-        return modeComputation.corralGeometry.activeIds
-      }
-      if (lensMatches && activeInspection === null) {
-        if (activeMode?.kind === 'axis' && modeComputation.axisActiveIds) {
-          const intersected = new Set<string>()
-          for (const id of lensMatches.nodeIds) {
-            if (modeComputation.axisActiveIds.has(id)) {
-              intersected.add(id)
-            }
-          }
-          return intersected
-        }
-        return lensMatches.nodeIds
-      }
-      if (activeMode?.kind === 'axis' && modeComputation.axisActiveIds) {
-        return modeComputation.axisActiveIds
-      }
-      return null
-    })()
+    const keepSet: ReadonlySet<string> | null = hoveredProvenance?.pathNodeIds
+      .size
+      ? hoveredProvenance.pathNodeIds
+      : (ribbon?.nodeIds ??
+        (activeInspection === null && lensMatches ? lensMatches.nodeIds : null))
 
-    const explicitDimmed = modeComputation.sheetFilteredOutIds
+    const explicitDimmed = layout?.sheetFilteredOutIds
 
     if (!keepSet && !explicitDimmed) return undefined
 
@@ -1606,14 +972,9 @@ export function useExploreController({
     return dimmed.size > 0 ? dimmed : undefined
   }, [
     hoveredProvenance,
-    activeMode,
+    ribbon,
     activeInspection,
-    modeComputation.gravityGeometry,
-    modeComputation.ribbonActiveNodeIds,
-    modeComputation.compareGeometry,
-    modeComputation.axisActiveIds,
-    modeComputation.corralGeometry,
-    modeComputation.sheetFilteredOutIds,
+    layout,
     lensMatches,
     visibleRealNodes,
     workingSetIds,
@@ -1622,17 +983,17 @@ export function useExploreController({
   // Forced highlighted edges (provenance beams + active ribbon edges).
   const forcedHighlightedEdgeIds = useMemo<ReadonlySet<string> | null>(() => {
     const hasProv = Boolean(hoveredProvenance?.pathEdgeIds.size)
-    const hasRibbon = Boolean(modeComputation.ribbonActiveEdgeIds?.size)
+    const hasRibbon = Boolean(ribbon?.edgeIds.size)
     if (!hasProv && !hasRibbon) return null
     const merged = new Set<string>()
     if (hoveredProvenance) {
       for (const id of hoveredProvenance.pathEdgeIds) merged.add(id)
     }
-    if (modeComputation.ribbonActiveEdgeIds) {
-      for (const id of modeComputation.ribbonActiveEdgeIds) merged.add(id)
+    if (ribbon) {
+      for (const id of ribbon.edgeIds) merged.add(id)
     }
     return merged
-  }, [hoveredProvenance, modeComputation.ribbonActiveEdgeIds])
+  }, [hoveredProvenance, ribbon])
 
   // Node micro-badges & missing-property danger notches.
   const { nodeBadges, missingNotchIds } = useMemo(() => {
@@ -1640,39 +1001,35 @@ export function useExploreController({
     if (lensMatches) {
       for (const [id, text] of lensMatches.badges) badges.set(id, text)
     }
-    if (modeComputation.corralGeometry) {
-      for (const [id, text] of modeComputation.corralGeometry.badges) {
+    if (layout?.corralGeometry) {
+      for (const [id, text] of layout.corralGeometry.badges) {
         badges.set(id, text)
       }
     }
     const notches =
-      modeComputation.corralGeometry &&
-      modeComputation.corralGeometry.missingNotchIds.size > 0
-        ? modeComputation.corralGeometry.missingNotchIds
+      layout?.corralGeometry && layout.corralGeometry.missingNotchIds.size > 0
+        ? layout.corralGeometry.missingNotchIds
         : null
     return {
       nodeBadges: badges.size > 0 ? badges : null,
       missingNotchIds: notches,
     }
-  }, [lensMatches, modeComputation.corralGeometry])
+  }, [lensMatches, layout])
 
-  // Row anchor resolver for hit-testing (`findEdgeAt`, using store positions).
+  // Row anchor resolver for hit-testing (`findEdgeAt`).
   const rowAnchorYForHitTest = useCallback<RowAnchorY>(
     (nodeId, edgeId) => {
       const offsetY = rowAnchorsRef.current.get(nodeId)?.get(edgeId)
-      if (offsetY === undefined) return undefined
-      const node = store
-        .getState()
-        .graph.document.nodes.find((n) => n.id === nodeId)
-      return node ? node.y + offsetY : undefined
+      const node = placedById.get(nodeId)
+      return node && offsetY !== undefined ? node.y + offsetY : undefined
     },
-    [store],
+    [placedById],
   )
 
   // Axis lane lookup helper (shared by drag preview, drag-to-mutate, double-click, and ghost slot drop).
   const getAxisLaneAt = useCallback(
     (point: Point): AxisLaneDropTarget | null => {
-      const geom = modeComputation.axisGeometry
+      const geom = layout?.axisGeometry
       if (!geom) return null
       const lane =
         geom.lanes.find((candidate) => contains(candidate.rect, point)) ??
@@ -1690,7 +1047,7 @@ export function useExploreController({
         value: lane.value,
       }
     },
-    [modeComputation.axisGeometry],
+    [layout],
   )
 
   // Drag lifecycle: Axis counterfactual delta preview + Drag-to-Mutate on drop.
@@ -1698,15 +1055,54 @@ export function useExploreController({
     if (isProxyNodeId(id)) return
     playSound('lift')
     draggingNodeIdRef.current = id
-    if (
-      unfoldedNodeId &&
-      unfoldedNodeId !== id &&
-      focusSnapshotRef.current
-    ) {
-      focusSnapshotRef.current.positions.delete(id)
+    if (isFreeform && !unfoldedRect) {
+      // Nodes move on the map itself, so start from where they're shown.
+      if (freePositions) {
+        run(ops.shiftLayout({ kind: 'positions', positions: freePositions }))
+      }
+      setIsFreeDragging(true)
+    } else {
+      const ids = selectedIds.includes(id) ? selectedIds : [id]
+      const nodes = ids.flatMap((dragged) => placedById.get(dragged) ?? [])
+      dragRef.current = {
+        id,
+        starts: new Map(nodes.map(({ id: key, x, y }) => [key, { x, y }])),
+        positions: null,
+      }
     }
     canvasRef.current?.requestDraw()
   })
+
+  /** Returns whether it handled the move, rather than leaving it to the map. */
+  const onItemMove = useEventCallback(
+    (id: string, x: number, y: number): boolean => {
+      const drag = dragRef.current
+      const start = drag?.starts.get(id)
+      if (!drag || !start) return !isFreeform
+      const snap =
+        isFreeform && useSettings.getState().snapToGrid
+          ? snapToGrid
+          : (value: number) => value
+      const dx = snap(x) - start.x
+      const dy = snap(y) - start.y
+      drag.positions = new Map(
+        [...drag.starts].map(([key, from]) => [
+          key,
+          { x: from.x + dx, y: from.y + dy },
+        ]),
+      )
+      setDragOverrides(drag.positions)
+      return true
+    },
+  )
+
+  const endDrag = () => {
+    draggingNodeIdRef.current = null
+    axisDragPreviewRef.current = null
+    dragRef.current = null
+    setDragOverrides(null)
+    setIsFreeDragging(false)
+  }
 
   const onScreenPointerMove = useEventCallback(
     (world: Point | null, screen: Point | null) => {
@@ -1722,13 +1118,8 @@ export function useExploreController({
       }
 
       const dragId = draggingNodeIdRef.current
-      if (
-        dragId &&
-        activeMode?.kind === 'axis' &&
-        modeComputation.axisGeometry &&
-        world
-      ) {
-        const geom = modeComputation.axisGeometry
+      if (dragId && layout?.axisGeometry && world) {
+        const geom = layout.axisGeometry
         const targetLane =
           geom.lanes.find((l) => contains(l.rect, world)) ??
           geom.lanes.find(
@@ -1779,14 +1170,14 @@ export function useExploreController({
 
       if (
         effectiveSheetHeaders?.length ||
-        modeComputation.pivotGeometry ||
-        modeComputation.ribbonGeometry ||
-        modeComputation.corralGeometry ||
+        layout?.pivotGeometry ||
+        layout?.ribbonGeometry ||
+        layout?.corralGeometry ||
         selectedIds.length === 1 ||
         unfoldedNodeId !== null ||
         workingSetIds.size > 0 ||
         hygieneIds !== null ||
-        modeComputation.gravityMatchIds !== null
+        layout?.gravityMatchIds !== undefined
       ) {
         needsDraw = true
       }
@@ -1799,113 +1190,118 @@ export function useExploreController({
 
   const onItemDragEnd = useEventCallback(
     (id: string, worldPoint: Point, _screenPoint: Point) => {
-      draggingNodeIdRef.current = null
-      axisDragPreviewRef.current = null
-
+      const dropped = dragRef.current?.positions
+      endDrag()
       if (isProxyNodeId(id)) return
       playSound('drop')
 
-      const { selection: curSelection } = store.getState().graph
-      const selIds = getSelectedNodeIds(curSelection)
-      const affectedIds = selIds.includes(id) ? selIds : [id]
+      if (isFreeform) {
+        if (dropped) {
+          const positions = new Map([...(freePositions ?? []), ...dropped])
+          run(ops.shiftLayout({ kind: 'positions', positions }))
+        }
+        canvasRef.current?.requestDraw()
+        return
+      }
 
-      if (activeMode?.kind === 'axis' && modeComputation.axisGeometry) {
+      const { selection: curSelection, document } = store.getState().graph
+      const selIds = getSelectedNodeIds(curSelection)
+      const draggedIds = new Set(selIds.includes(id) ? selIds : [id])
+      const draggedNodes = document.nodes.filter(
+        (node) =>
+          draggedIds.has(node.id) &&
+          (!visibleNodeIds || visibleNodeIds.has(node.id)),
+      )
+      /** Changes only the dragged nodes of the type this drop target is for. */
+      const drop = (
+        entityType: EntityNodeType,
+        changes: readonly ops.PropertyChange[],
+      ) => {
+        const ids = draggedNodes
+          .filter((node) => node.type === entityType)
+          .map((node) => node.id)
+        if (ids.length > 0) run(ops.batchSetProperties(ids, changes))
+      }
+
+      if (layoutMode?.kind === 'axis' && layout?.axisGeometry) {
         const lane = getAxisLaneAt(worldPoint)
         if (lane) {
-          if (lane.value === null) {
-            for (const nid of affectedIds) {
-              run(ops.removeEntityProperty(nid, lane.propertyKey))
-            }
-          } else {
-            run(ops.batchSetProperty(affectedIds, lane.propertyKey, lane.value))
-          }
+          drop(lane.entityType, [{ key: lane.propertyKey, value: lane.value }])
         }
       } else if (
-        activeMode?.kind === 'sheet' &&
-        activeMode.groupBy &&
-        modeComputation.sheetHeaders
+        layoutMode?.kind === 'sheet' &&
+        layoutMode.groupBy &&
+        layout?.sheetHeaders
       ) {
-        const unfoldedHeader = modeComputation.sheetHeaders.find(
-          (h) => h.entityType === activeMode.entityType && h.isUnfolded,
+        const unfoldedHeader = layout.sheetHeaders.find(
+          (h) => h.entityType === layoutMode.entityType && h.isUnfolded,
         )
         const band = unfoldedHeader?.bands?.find((b) =>
           contains(b.rect, worldPoint),
         )
         if (band) {
-          if (band.value === null) {
-            for (const nid of affectedIds) {
-              run(ops.removeEntityProperty(nid, activeMode.groupBy))
-            }
-          } else {
-            run(
-              ops.batchSetProperty(affectedIds, activeMode.groupBy, band.value),
-            )
-          }
+          drop(layoutMode.entityType, [
+            { key: layoutMode.groupBy, value: band.value },
+          ])
         }
       } else if (
-        activeMode?.kind === 'pivot' &&
-        activeMode.mode === 'card-grid' &&
-        modeComputation.pivotGeometry
+        layoutMode?.kind === 'pivot' &&
+        layoutMode.mode === 'card-grid' &&
+        layoutMode.entityType &&
+        layout?.pivotGeometry
       ) {
-        const geom = modeComputation.pivotGeometry
+        const { entityType, colKey, rowKey } = layoutMode
+        const geom = layout.pivotGeometry
         const col = geom.cols.find(
           (c) => worldPoint.x >= c.x && worldPoint.x <= c.x + c.width,
         )
         const row = geom.rows.find(
           (r) => worldPoint.y >= r.y && worldPoint.y <= r.y + r.height,
         )
-        if (col && activeMode.colKey && !activeMode.colKey.includes('.')) {
-          if (col.key === 'Unset') {
-            for (const nid of affectedIds) {
-              run(ops.removeEntityProperty(nid, activeMode.colKey))
-            }
-          } else {
-            run(ops.batchSetProperty(affectedIds, activeMode.colKey, col.key))
+        const changes: ops.PropertyChange[] = []
+        const addChange = (key?: string, value?: string) => {
+          // Values reached through a relationship can't be set on the card.
+          if (
+            !key ||
+            value === undefined ||
+            key.includes('.') ||
+            findAttribute(document, entityType, key)?.kind === 'relationship'
+          ) {
+            return
           }
+          changes.push({ key, value: value === 'Unset' ? null : value })
         }
-        if (row && activeMode.rowKey && !activeMode.rowKey.includes('.')) {
-          if (row.key === 'Unset') {
-            for (const nid of affectedIds) {
-              run(ops.removeEntityProperty(nid, activeMode.rowKey))
-            }
-          } else {
-            run(ops.batchSetProperty(affectedIds, activeMode.rowKey, row.key))
-          }
-        }
+        addChange(colKey, col?.key)
+        addChange(rowKey, row?.key)
+        drop(entityType, changes)
       } else if (
-        activeMode?.kind === 'corral' &&
-        activeMode.tab === 'missing' &&
-        modeComputation.corralGeometry
+        layoutMode?.kind === 'corral' &&
+        layoutMode.tab === 'missing' &&
+        layout?.corralGeometry
       ) {
-        const targetZone = modeComputation.corralGeometry.zones.find(
+        const targetZone = layout.corralGeometry.zones.find(
           (z) =>
             !z.isCorral &&
             z.propertyKey &&
             z.propertyValue !== undefined &&
             contains(z.rect, worldPoint),
         )
-        if (targetZone?.propertyKey && targetZone.propertyValue !== undefined) {
-          run(
-            ops.batchSetProperty(
-              affectedIds,
-              targetZone.propertyKey,
-              targetZone.propertyValue,
-            ),
-          )
+        if (
+          targetZone?.entityType &&
+          targetZone.propertyKey &&
+          targetZone.propertyValue !== undefined
+        ) {
+          drop(targetZone.entityType, [
+            { key: targetZone.propertyKey, value: targetZone.propertyValue },
+          ])
         }
-      } else if (
-        activeMode?.kind === 'gravity' &&
-        modeComputation.gravityGeometry
-      ) {
-        const inside = contains(
-          modeComputation.gravityGeometry.frameRect,
-          worldPoint,
-        )
+      } else if (layoutMode?.kind === 'gravity' && layout?.gravityGeometry) {
+        const inside = contains(layout.gravityGeometry.frameRect, worldPoint)
         useExploreStore.getState().setActiveMode((prev) => {
           if (prev?.kind !== 'gravity') return prev
           const pinned = new Set(prev.pinnedIds)
           const excluded = new Set(prev.excludedIds)
-          for (const nid of affectedIds) {
+          for (const { id: nid } of draggedNodes) {
             if (inside) {
               pinned.add(nid)
               excluded.delete(nid)
@@ -1921,6 +1317,12 @@ export function useExploreController({
       canvasRef.current?.requestDraw()
     },
   )
+
+  // An interrupted drag commits nothing more.
+  const onItemDragCancel = useEventCallback((_id: string) => {
+    endDrag()
+    canvasRef.current?.requestDraw()
+  })
 
   // World & Screen Hit Dispatch
   const onScreenClick = useEventCallback(
@@ -1959,8 +1361,8 @@ export function useExploreController({
 
         case 'sheet-toggle': {
           if (
-            explore.activeMode?.kind === 'sheet' &&
-            explore.activeMode.entityType === worldHit.entityType
+            layoutMode?.kind === 'sheet' &&
+            layoutMode.entityType === worldHit.entityType
           ) {
             explore.selectView(GRAPH_VIEW_ID)
           } else {
@@ -1974,24 +1376,32 @@ export function useExploreController({
         }
 
         case 'sheet-sort': {
-          if (!explore.activeMode) {
-            explore.updateActiveViewSpec((spec) => {
-              if (spec.kind !== 'graph') return spec
+          const toggleDir = (key?: string | null, dir?: 'asc' | 'desc') =>
+            key === worldHit.key && dir === 'asc' ? 'desc' : 'asc'
+          // Changes the view's spec, as an inspection can be open above it.
+          explore.updateActiveViewSpec((spec) => {
+            if (spec.kind === 'graph') {
               const sort = spec.columns?.[worldHit.entityType]?.sort
-              const dir = sort?.key === worldHit.key && sort.dir === 'asc' ? 'desc' : 'asc'
-              return updateGraphColumn(spec, worldHit.entityType, { sort: { key: worldHit.key, dir } })
-            })
-            return true
-          }
-          explore.setActiveMode((prev) => {
-            if (prev?.kind !== 'sheet' || prev.entityType !== worldHit.entityType) {
-              return prev
+              const dir = toggleDir(sort?.key, sort?.dir)
+              return updateGraphColumn(spec, worldHit.entityType, {
+                sort: { key: worldHit.key, dir },
+              })
             }
-            const nextDir =
-              prev.sortKey === worldHit.key && prev.sortDir === 'asc'
-                ? 'desc'
-                : 'asc'
-            return { ...prev, sortKey: worldHit.key, sortDir: nextDir }
+            if (
+              spec.kind !== 'sheet' ||
+              spec.config.entityType !== worldHit.entityType
+            ) {
+              return spec
+            }
+            const { sortKey, sortDir } = spec.config
+            return {
+              ...spec,
+              config: {
+                ...spec.config,
+                sortKey: worldHit.key,
+                sortDir: toggleDir(sortKey, sortDir),
+              },
+            }
           })
           return true
         }
@@ -2005,34 +1415,26 @@ export function useExploreController({
             return true
           }
           if (worldHit.action === 'align') {
-            explore.setActiveMode((prev) =>
-              prev?.kind === 'sheet'
-                ? { ...prev, alignNeighbors: !prev.alignNeighbors }
-                : prev,
-            )
+            updateSheet(({ alignNeighbors }) => ({
+              alignNeighbors: !alignNeighbors,
+            }))
             return true
           }
           if (worldHit.action === 'group') {
-            const doc = store.getState().graph.document
-            const stats = getTypePropertyStats(doc, worldHit.entityType).filter(
+            const stats = getTypePropertyStats(
+              scopedDoc,
+              worldHit.entityType,
+            ).filter(
               (s) =>
                 !s.isCurrency &&
                 s.distinctValues.length >= 2 &&
                 s.distinctValues.length <= 12,
             )
             const keys = stats.map((s) => s.key)
-            explore.setActiveMode((prev) => {
-              if (prev?.kind !== 'sheet') return prev
-              if (keys.length === 0) return { ...prev, groupBy: null }
-              const idx = prev.groupBy ? keys.indexOf(prev.groupBy) : -1
-              const nextKey =
-                idx === -1
-                  ? keys[0]
-                  : idx + 1 < keys.length
-                    ? keys[idx + 1]
-                    : null
-              return { ...prev, groupBy: nextKey }
-            })
+            // Goes through each key, then back to ungrouped.
+            updateSheet(({ groupBy }) => ({
+              groupBy: keys[groupBy ? keys.indexOf(groupBy) + 1 : 0] ?? null,
+            }))
             return true
           }
           if (worldHit.action === 'filter') {
@@ -2051,7 +1453,7 @@ export function useExploreController({
             })
             return true
           }
-          const cell = modeComputation.pivotGeometry?.cells.get(
+          const cell = layout?.pivotGeometry?.cells.get(
             `${worldHit.rowKey}::${worldHit.colKey}`,
           )
           if (cell && cell.edgeIds.length > 0) {
@@ -2075,9 +1477,8 @@ export function useExploreController({
         }
 
         case 'ribbon-expand': {
-          const doc = store.getState().graph.document
           const neighbors = new Set<string>()
-          for (const edge of doc.edges) {
+          for (const edge of scopedDoc.edges) {
             if (edge.from.nodeId === worldHit.nodeId) {
               neighbors.add(edge.to.nodeId)
             } else if (edge.to.nodeId === worldHit.nodeId) {
@@ -2101,18 +1502,9 @@ export function useExploreController({
   // Build world-chrome scene snapshot for `drawWorldUnderlay` / `drawWorldOverlay`.
   const buildWorldChromeScene = useCallback(
     (placedDoc: MindMapDocument): WorldChromeScene => {
-      const sheetSortBy =
-        activeMode?.kind === 'sheet' && activeMode.sortKey
-          ? new Map([
-              [
-                activeMode.entityType,
-                { key: activeMode.sortKey, dir: activeMode.sortDir },
-              ],
-            ])
-          : modeComputation.homeSort
       const sheetGroupBy =
-        activeMode?.kind === 'sheet' && activeMode.groupBy
-          ? new Map([[activeMode.entityType, activeMode.groupBy]])
+        layoutMode?.kind === 'sheet' && layoutMode.groupBy
+          ? new Map([[layoutMode.entityType, layoutMode.groupBy]])
           : undefined
 
       return {
@@ -2120,26 +1512,26 @@ export function useExploreController({
         heightOf,
         widthOf,
         hoveredWorldPoint: lastWorldPointRef.current,
-        editableHeaders: activeMode === null,
+        editableHeaders: layoutMode === null,
         sheetHeaders: effectiveSheetHeaders,
-        sheetSortBy,
+        sheetSortBy: layout?.sheetSortBy,
         sheetGroupBy,
         sheetAlignNeighbors:
-          activeMode?.kind === 'sheet' ? activeMode.alignNeighbors : false,
+          layoutMode?.kind === 'sheet' ? layoutMode.alignNeighbors : false,
         sheetFilterActive:
-          activeMode?.kind === 'sheet' &&
-          activeMode.filterQuery.trim().length > 0,
-        axisGeometry: modeComputation.axisGeometry,
+          layoutMode?.kind === 'sheet' &&
+          layoutMode.filterQuery.trim().length > 0,
+        axisGeometry: layout?.axisGeometry,
         dragPreview: axisDragPreviewRef.current,
-        gravityGeometry: modeComputation.gravityGeometry,
-        compareGeometry: modeComputation.compareGeometry,
-        pivotGeometry: modeComputation.pivotGeometry,
-        ribbonGeometry: modeComputation.ribbonGeometry,
+        gravityGeometry: layout?.gravityGeometry,
+        compareGeometry: layout?.compareGeometry,
+        pivotGeometry: layout?.pivotGeometry,
+        ribbonGeometry: layout?.ribbonGeometry,
         originPositions:
-          activeMode?.kind === 'ribbon' && activeMode.isUnrolled
-            ? (focusSnapshotRef.current?.positions ?? null)
+          layoutMode?.kind === 'ribbon'
+            ? new Map(baseDoc.nodes.map(({ id, x, y }) => [id, { x, y }]))
             : null,
-        corralGeometry: modeComputation.corralGeometry,
+        corralGeometry: layout?.corralGeometry,
         summonFootprints,
         ghostSlot: ghostSlotRef.current,
         provenanceBadges: hoveredProvenance?.badges ?? null,
@@ -2149,18 +1541,12 @@ export function useExploreController({
       }
     },
     [
-      activeMode,
+      layoutMode,
       heightOf,
       widthOf,
       effectiveSheetHeaders,
-      modeComputation.homeSort,
-      modeComputation.axisGeometry,
-      modeComputation.gravityGeometry,
-      modeComputation.compareGeometry,
-      modeComputation.pivotGeometry,
-      modeComputation.ribbonGeometry,
-      modeComputation.corralGeometry,
-      focusSnapshotRef,
+      layout,
+      baseDoc,
       summonFootprints,
       ghostSlotRef,
       hoveredProvenance,
@@ -2181,7 +1567,7 @@ export function useExploreController({
         widthOf,
         focalNodeId,
         hiddenEdgeLabels: effectiveHiddenEdgeLabels,
-        matchIds: modeComputation.gravityMatchIds,
+        matchIds: layout?.gravityMatchIds ?? null,
         workingSetIds: workingSetIds.size > 0 ? workingSetIds : null,
         hygieneIds,
         hoveredScreenPoint: lastScreenPointRef.current,
@@ -2194,7 +1580,7 @@ export function useExploreController({
       heightOf,
       widthOf,
       effectiveHiddenEdgeLabels,
-      modeComputation.gravityMatchIds,
+      layout,
       workingSetIds,
       hygieneIds,
       pulledProxyIds,
@@ -2214,6 +1600,12 @@ export function useExploreController({
     [],
   )
 
+  const compareBottomPortNodeIds = useMemo(
+    () =>
+      layout?.compareGeometry ? new Set(layout.compareGeometry.compareIds) : null,
+    [layout],
+  )
+
   // Resolved edge curtain mode and live drag-tension active nodes.
   const resolvedCurtainMode = resolveCurtainMode(curtainMode, map.edges.length)
   const getDragActiveNodeIds = useCallback((): ReadonlySet<string> | null => {
@@ -2223,33 +1615,34 @@ export function useExploreController({
 
   // Sheet rollup add/remove handlers for the controlled `RollupPopover`.
   const activeSheetRollups = useMemo(
-    () => (activeMode?.kind === 'sheet' ? activeMode.rollups : []),
-    [activeMode],
+    () => (viewMode?.kind === 'sheet' ? viewMode.rollups : []),
+    [viewMode],
   )
   const handleAddRollup = useCallback(
-    (spec: (typeof activeSheetRollups)[number]) => {
-      useExploreStore.getState().setActiveMode((prev) =>
-        prev?.kind === 'sheet'
-          ? { ...prev, rollups: [...prev.rollups, spec] }
-          : prev,
-      )
-    },
+    (spec: (typeof activeSheetRollups)[number]) =>
+      updateSheet(({ rollups }) => ({ rollups: [...rollups, spec] })),
     [],
   )
-  const handleRemoveRollup = useCallback((id: string) => {
-    useExploreStore.getState().setActiveMode((prev) =>
-      prev?.kind === 'sheet'
-        ? { ...prev, rollups: prev.rollups.filter((r) => r.id !== id) }
-        : prev,
-    )
-  }, [])
+  const handleRemoveRollup = useCallback(
+    (id: string) =>
+      updateSheet(({ rollups }) => ({
+        rollups: rollups.filter((rollup) => rollup.id !== id),
+      })),
+    [],
+  )
 
   return {
     canvasItems,
+    scopedDoc,
     visibleRealNodes,
     visibleNodeIds,
+    placedNodes,
     dimmedIds,
     positionOverrides,
+    dragOverrides,
+    layoutMode,
+    isFreeform,
+    stageCount,
     widthOf,
     rowAnchorYForHitTest,
     createLiveRowAnchorY,
@@ -2263,20 +1656,26 @@ export function useExploreController({
     hiddenEdgeLabels: effectiveHiddenEdgeLabels,
     forcedHighlightedEdgeIds,
     getDragActiveNodeIds,
-    compareBottomPortNodeIds: modeComputation.compareBottomPortNodeIds,
-    timelineArcNodeIds: modeComputation.timelineArcNodeIds,
-    sheetColumns: modeComputation.sheetColumns,
-    sheetWidthByNodeId: modeComputation.sheetWidthByNodeId,
-    compareKeys: modeComputation.compareGeometry?.compareKeys as
+    compareBottomPortNodeIds,
+    timelineArcNodeIds: layout?.timelineArcNodeIds,
+    sheetColumns: layout?.sheetColumns,
+    plannedWidthOf,
+    compareKeys: layout?.compareGeometry?.compareKeys as
       | readonly CompareDiffKey[]
       | undefined,
     compareNodeIds:
-      activeMode?.kind === 'compare' ? activeMode.nodeIds : undefined,
+      layoutMode?.kind === 'compare' ? layoutMode.nodeIds : undefined,
+    pivotTileType:
+      layoutMode?.kind === 'pivot' && layoutMode.mode === 'relation-matrix'
+        ? layoutMode.colType
+        : undefined,
     buildWorldChromeScene,
     buildScreenChromeScene,
     getAxisLaneAt,
     onItemDragStart,
+    onItemMove,
     onItemDragEnd,
+    onItemDragCancel,
     onScreenPointerMove,
     onScreenClick,
     syncProxyViewport,
@@ -2292,6 +1691,5 @@ export function useExploreController({
     handleRemoveRollup,
     matrixConnect,
     setMatrixConnect,
-    isExploreLayoutActive: activeMode !== null || unfoldedNodeId !== null,
   }
 }
