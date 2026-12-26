@@ -71,6 +71,7 @@ export function MindMapWorkspace({
   const {
     loadDocument,
     showAll,
+    previewArrange,
     applyArrangePreview,
     cancelArrangePreview,
   } = useLayoutShift({
@@ -281,9 +282,15 @@ export function MindMapWorkspace({
         activeType={activeType}
         onOpenHelp={openHelp}
         onOpenSettings={openSettings}
+        onOpenTypes={openTypes}
         onRevealNode={revealNode}
+        onShowAll={showAll}
+        onTrace={handleTrace}
+        onFindPaths={handleFindPaths}
         onCompare={handleCompare}
         onUnrollRibbon={handleUnrollRibbon}
+        onPreviewArrange={previewArrange}
+        onApplyArrangePreview={applyArrangePreview}
         onCancelArrangePreview={cancelArrangePreview}
         onExpandHops={handleExpandHops}
         onCameraChange={handleCameraChange}

@@ -140,3 +140,16 @@ export function traceDirectional(
     direction === 'upstream' ? 'in' : 'out',
   )
 }
+
+/** Selects the entire undirected connected component containing `seedId`. */
+export function getConnectedComponent(
+  doc: MindMapDocument,
+  seedId: string,
+): TraversalResult {
+  return getMultiHopNeighborhood(
+    doc,
+    [seedId],
+    Number.POSITIVE_INFINITY,
+    'both',
+  )
+}

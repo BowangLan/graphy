@@ -1,6 +1,7 @@
 import {
   useCallback,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -123,6 +124,12 @@ export function InfiniteCanvas<Item extends CanvasItem>({
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const elementsRef = useRef(new Map<string, HTMLElement>())
+  const itemsRef = useRef(items)
+  const itemGutterRef = useRef(itemGutter)
+  useLayoutEffect(() => {
+    itemsRef.current = items
+    itemGutterRef.current = itemGutter
+  }, [items, itemGutter])
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
   const gestureRef = useRef<Gesture>(createGesture())
 
@@ -237,6 +244,27 @@ export function InfiniteCanvas<Item extends CanvasItem>({
           ? { width: element.offsetWidth, height: element.offsetHeight }
           : null
       },
+      getItemScreenRect: (id) => {
+        const canvas = canvasRef.current
+        const element = elementsRef.current.get(id)
+        const item = itemsRef.current.find((candidate) => candidate.id === id)
+        if (!canvas || !element || !item) return null
+        if (!element.offsetWidth || !element.offsetHeight) return null
+        const gutter = itemGutterRef.current
+        const position = motion.getPosition(item)
+        const camera = cameraRef.current
+        const canvasRect = canvas.getBoundingClientRect()
+        const screen = worldToScreen(camera, position)
+        return {
+          x: canvasRect.left + screen.x,
+          y: canvasRect.top + screen.y,
+          width: Math.max(0, element.offsetWidth - gutter * 2) * camera.zoom,
+          height: Math.max(0, element.offsetHeight - gutter * 2) * camera.zoom,
+        }
+      },
+      isGestureActive: () =>
+        gestureRef.current.drag !== null || gestureRef.current.isSpaceHeld,
+      resetZoom,
       reveal: (rect) => {
         const canvas = canvasRef.current!
         const camera = panToReveal(cameraRef.current, rect, {
@@ -256,7 +284,7 @@ export function InfiniteCanvas<Item extends CanvasItem>({
       },
       requestDraw,
     }),
-    [requestDraw, setCamera, glideTo],
+    [motion, requestDraw, resetZoom, setCamera, glideTo],
   )
 
   return (

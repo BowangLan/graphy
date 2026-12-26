@@ -11,6 +11,7 @@ Connect nodes with directed edges, inspect connections on hover, and peek throug
 - Click the right port to add a child, or the left port to add a parent.
 - Press `Escape` while dragging to cancel.
 - With nothing selected, click an edge to select it, then press `Delete` or `Backspace` to remove it.
+- Right-click any edge (or a relation row inside an unfolded focus card) to open the **edge context menu**: edit or clear its relationship label at the cursor, reverse its direction, select its source/target/both endpoints, filter by its relation verb, switch edge shapes, or delete it.
 - Two nodes can share only one edge, and a node can't connect to itself.
 - A node can have several parents. Where one parent matters, such as adding a sibling, the oldest edge wins.
 

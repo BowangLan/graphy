@@ -44,6 +44,7 @@ function convertNode(
   if (isEntityNodeType(targetType)) {
     const config = getEntityTypeConfig(entityTypes, targetType)
     const properties = isEntityNode(node) ? node.data.properties : []
+    const notes = isEntityNode(node) ? node.data.notes : undefined
     return {
       ...node,
       type: targetType,
@@ -52,7 +53,7 @@ function convertNode(
         color: config?.color ?? node.appearance.color,
         icon: config?.icon ?? getNodeSpec(targetType).icon,
       },
-      data: { label, properties },
+      data: notes !== undefined ? { label, properties, notes } : { label, properties },
     }
   }
 

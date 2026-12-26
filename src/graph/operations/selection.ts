@@ -127,10 +127,48 @@ export const selectInDirection = (
     return next ? yield* moveSelectionTo(next.id)(state) : state
   })
 
+/** Deletes specific nodes and their incident edges. Selects the parent when deleting a single selected node. */
+export const deleteNodes =
+  (ids: readonly string[]): Operation =>
+  (state) => {
+    if (ids.length === 0) return Effect.succeed(state)
+    const { document, selection, editing } = state
+    const { nodes, edges } = document
+    const removed = new Set(ids)
+    const remainingNodes = nodes.filter((node) => !removed.has(node.id))
+    if (remainingNodes.length === nodes.length) return Effect.succeed(state)
+    const remainingEdges = edges.filter(
+      (edge) => !removed.has(edge.from.nodeId) && !removed.has(edge.to.nodeId),
+    )
+    const selectedIds = getSelectedNodeIds(selection)
+    const isDeletingSingleSelected =
+      ids.length === 1 && selectedIds.length === 1 && selectedIds[0] === ids[0]
+    const parentId = isDeletingSingleSelected
+      ? getParentEdge(document, ids[0])?.from.nodeId
+      : undefined
+    const nextSelection = parentId
+      ? selectionOf([parentId])
+      : selection?.kind === 'nodes'
+        ? selectionOf(selection.ids.filter((id) => !removed.has(id)))
+        : selection?.kind === 'edge' &&
+            !remainingEdges.some((edge) => edge.id === selection.id)
+          ? null
+          : selection
+    return Effect.succeed({
+      document: {
+        ...document,
+        nodes: remainingNodes,
+        edges: remainingEdges,
+      },
+      selection: nextSelection,
+      editing: editing && removed.has(editing.id) ? null : editing,
+    })
+  }
+
 /** Selects the parent after deleting a single node. */
 export const deleteSelection = (): Operation => (state) => {
   const { document, selection } = state
-  const { nodes, edges } = document
+  const { edges } = document
   if (!selection) return Effect.succeed(state)
   if (selection.kind === 'edge') {
     return Effect.succeed({
@@ -142,19 +180,5 @@ export const deleteSelection = (): Operation => (state) => {
       editing: null,
     })
   }
-  const { ids } = selection
-  const removed = new Set(ids)
-  const parentId =
-    ids.length === 1 && getParentEdge(document, ids[0])?.from.nodeId
-  return Effect.succeed({
-    document: {
-      ...document,
-      nodes: nodes.filter((node) => !removed.has(node.id)),
-      edges: edges.filter(
-        (edge) => !removed.has(edge.from.nodeId) && !removed.has(edge.to.nodeId),
-      ),
-    },
-    selection: parentId ? selectionOf([parentId]) : null,
-    editing: null,
-  })
+  return deleteNodes(selection.ids)(state)
 }

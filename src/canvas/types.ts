@@ -23,6 +23,12 @@ export type CanvasHandle = {
    * is mounted.
    */
   getItemSize: (id: string) => { width: number; height: number } | null
+  /** Live viewport-space rect of an item's inner frame (excluding gutter). */
+  getItemScreenRect: (id: string) => Rect | null
+  /** Whether a pointer drag, marquee, pan, or Space-pan gesture is currently active. */
+  isGestureActive: () => boolean
+  /** Resets zoom to 100% around the viewport center. */
+  resetZoom: () => void
   /** Pans just enough to bring a world rect into view. */
   reveal: (rect: Rect) => void
   /**

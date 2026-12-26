@@ -9,6 +9,7 @@ Pan, zoom, and navigate around your map.
 | Pan              | Scroll (`Shift+scroll` if scrolling is set to zoom), middle-drag, `Space+drag`, two-finger drag on touch, or arrow keys with nothing selected |
 | Zoom (10–800%)   | Pinch, `Ctrl/Cmd+scroll`, `Ctrl/Cmd` and `+`/`−`, or the toolbar         |
 | Reset to 100%    | `Ctrl/Cmd+0`, or click the percentage                                    |
+| Context menu     | Right-click empty canvas to add nodes at the cursor, search, run lenses, fit or arrange the graph, and toggle display options |
 
 ## Display and browser support
 

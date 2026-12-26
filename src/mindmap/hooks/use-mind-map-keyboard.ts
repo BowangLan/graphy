@@ -137,6 +137,14 @@ export function useMindMapKeyboard({
         event.preventDefault()
         return
       }
+      if (lower === 'd' && !event.shiftKey && !event.altKey) {
+        const selectedIds = getSelectedNodeIds(selection)
+        if (selectedIds.length > 0 && !event.repeat) {
+          if (run(ops.duplicateNodes(selectedIds))) revealSelection()
+          event.preventDefault()
+        }
+        return
+      }
       if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
         // Explore modes and unfolded cards own the layout while they're open.
         const canFocus =

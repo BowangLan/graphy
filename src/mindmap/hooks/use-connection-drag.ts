@@ -56,6 +56,7 @@ export function useConnectionDrag({
   const ghostSlotRef = externalGhostSlotRef ?? internalGhostSlotRef
   const cancelRef = useRef<(() => void) | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const [isConnecting, setIsConnecting] = useState(false)
 
   useEffect(() => () => cancelRef.current?.(), [])
 
@@ -145,6 +146,7 @@ export function useConnectionDrag({
       ghostSlotRef.current = null
       cancelRef.current = null
       setDropTargetId(null)
+      setIsConnecting(false)
       canvas.requestDraw()
     }
     cancelRef.current = cancel
@@ -195,6 +197,7 @@ export function useConnectionDrag({
         if (!connectionRef.current && isClick(e)) return
         const pointer = canvas.toWorld(e)
         lastPointer = pointer
+        if (!connectionRef.current) setIsConnecting(true)
         connectionRef.current = { from, pointer }
         const target = findTarget(pointer)
         const hasTarget = Boolean(target && target.id !== nodeId)
@@ -269,6 +272,7 @@ export function useConnectionDrag({
     connectionRef,
     ghostSlotRef,
     dropTargetId,
+    isConnecting,
     startConnection,
     cancelConnection,
   }

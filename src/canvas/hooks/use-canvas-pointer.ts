@@ -1,7 +1,12 @@
 import type { MouseEvent, PointerEvent, RefObject } from 'react'
 import type { Point, Rect } from '../../geometry'
 import { panBy, screenToWorld, zoomTo, type Camera } from '../camera'
-import { isAdditive, isInteractive, toCanvasPoint } from '../dom'
+import {
+  isAdditive,
+  isEditable,
+  isInteractive,
+  toCanvasPoint,
+} from '../dom'
 import { distance, midpoint, rectBetween, type Gesture } from '../gesture'
 import type { GetPosition } from '../motion'
 import type { CanvasItem } from '../types'
@@ -47,6 +52,14 @@ export type CanvasPointerExtensions = {
    * Return `true` if handled.
    */
   onScreenClick?: (screen: Point, world: Point, additive: boolean) => boolean
+  /** Right-click on an item or canvas background. Editable inputs keep native menus. */
+  onContextMenu?: (details: {
+    itemId: string | null
+    worldPoint: Point
+    screenPoint: Point
+    clientPoint: Point
+    target: EventTarget | null
+  }) => void
 }
 
 type Options = CanvasPointerEvents &
@@ -85,12 +98,19 @@ export function useCanvasPointer({
   onMarqueeStart,
   onMarqueeChange,
   onDoubleClick,
+  onContextMenu,
 }: Options) {
+  const isMac =
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad/.test(navigator.userAgent)
+
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     const gesture = gestureRef.current
     const forcePan = event.button === 1 || gesture.isSpaceHeld
     gesture.isSpaceTap = false
     if (event.button !== 0 && event.button !== 1) return
+    // On macOS, Ctrl+Click opens the context menu rather than toggling selection.
+    if (isMac && event.button === 0 && event.ctrlKey && !event.metaKey) return
     // React also bubbles events here from popups that items render in portals.
     if (!event.currentTarget.contains(event.target as Node)) return
     // Leave controls inside items usable.
@@ -245,6 +265,34 @@ export function useCanvasPointer({
     onDoubleClick?.(pressedId, screenToWorld(cameraRef.current, point))
   }
 
+  const handleContextMenu = (event: MouseEvent<HTMLCanvasElement>) => {
+    if (!onContextMenu) return
+    // React bubbles events here from portaled popups/dialogs rendered inside items.
+    if (!event.currentTarget.contains(event.target as Node)) return
+    // Keep native copy/paste/spellcheck inside editable inputs and textareas.
+    if (isEditable(event.target)) return
+    event.preventDefault()
+
+    const gesture = gestureRef.current
+    if (gesture.drag?.moved) {
+      gesture.drag = null
+      gesture.pointers.clear()
+      updateCursor()
+      requestDraw()
+      return
+    }
+
+    const screenPoint = toCanvasPoint(event.currentTarget, event)
+    const worldPoint = screenToWorld(cameraRef.current, screenPoint)
+    onContextMenu({
+      itemId: getItemId(event.target),
+      worldPoint,
+      screenPoint,
+      clientPoint: { x: event.clientX, y: event.clientY },
+      target: event.target,
+    })
+  }
+
   return {
     onPointerDown,
     onPointerMove,
@@ -255,5 +303,6 @@ export function useCanvasPointer({
     onPointerUp,
     onLostPointerCapture,
     onDoubleClick: handleDoubleClick,
+    onContextMenu: handleContextMenu,
   }
 }

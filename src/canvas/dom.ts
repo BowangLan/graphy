@@ -20,6 +20,17 @@ export function isInteractive(target: EventTarget | null) {
   return target instanceof Element && target.closest(INTERACTIVE) !== null
 }
 
+const EDITABLE = [
+  'input',
+  'textarea',
+  '[contenteditable]:not([contenteditable="false"])',
+].join()
+
+/** Targets that should keep native text editing / browser context menus. */
+export function isEditable(target: EventTarget | null) {
+  return target instanceof Element && target.closest(EDITABLE) !== null
+}
+
 /** Whether Shift, Ctrl or Cmd is held, to extend a selection. */
 export function isAdditive(event: {
   shiftKey: boolean

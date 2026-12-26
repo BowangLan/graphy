@@ -206,3 +206,47 @@ export const reverseEdge = (
       },
     }
   })
+
+/** Deletes a single edge by ID, clearing edge selection if it was selected. */
+export const deleteEdge = (edgeId: string): Operation<EdgeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const { document, selection } = state
+    if (!document.edges.some((edge) => edge.id === edgeId)) {
+      return yield* new EdgeNotFound({ id: edgeId })
+    }
+    return {
+      ...state,
+      document: {
+        ...document,
+        edges: document.edges.filter((edge) => edge.id !== edgeId),
+      },
+      selection:
+        selection?.kind === 'edge' && selection.id === edgeId
+          ? null
+          : selection,
+    }
+  })
+
+/** Removes every edge touching any node in `ids`, leaving the nodes intact. */
+export const disconnectNodes =
+  (ids: readonly string[]): Operation =>
+  (state) => {
+    const targetIds = new Set(ids)
+    if (targetIds.size === 0) return Effect.succeed(state)
+    const { document, selection } = state
+    const nextEdges = document.edges.filter(
+      (edge) =>
+        !targetIds.has(edge.from.nodeId) && !targetIds.has(edge.to.nodeId),
+    )
+    if (nextEdges.length === document.edges.length) {
+      return Effect.succeed(state)
+    }
+    const clearEdgeSelection =
+      selection?.kind === 'edge' &&
+      !nextEdges.some((edge) => edge.id === selection.id)
+    return Effect.succeed({
+      ...state,
+      document: { ...document, edges: nextEdges },
+      selection: clearEdgeSelection ? null : selection,
+    })
+  }

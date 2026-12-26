@@ -10,13 +10,16 @@ import {
   placeByPort,
 } from '../geometry'
 import { getEndAnchor, getNodeRect } from '../layout'
-import type {
-  EdgeEnd,
-  EntityNode,
-  EntityNodeType,
-  EntityProperty,
-  EntityTypeConfig,
-  NodeType,
+import {
+  isEntityNode,
+  type EdgeEnd,
+  type EntityNode,
+  type EntityNodeType,
+  type EntityProperty,
+  type EntityTypeConfig,
+  type MindMapEdge,
+  type MindMapNode,
+  type NodeType,
 } from '../model'
 import {
   createNode,
@@ -32,7 +35,7 @@ import {
   type NodeNotFound,
   type Operation,
 } from '../operation'
-import { getParentEdge, moveSelection } from '../state'
+import { getParentEdge, moveSelection, selectionOf } from '../state'
 import { createEdge, orderEnds } from './edges'
 import { addNode } from './nodes'
 
@@ -127,6 +130,125 @@ export const addChild = (
       ({ role }) => role === 'output',
     )!
     return yield* addAtPort(parentId, output.id, type)(state)
+  })
+
+/** Adds a parent from the node's first input. */
+export const addParent = (
+  childId: string,
+  type?: NodeType,
+): Operation<NodeNotFound | PortNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    const child = yield* findNode(state.document, childId)
+    const input = getNodeSpec(child.type).ports.find(
+      ({ role }) => role === 'input',
+    )
+    if (!input) {
+      return yield* new PortNotFound({ nodeId: childId, portId: 'input' })
+    }
+    return yield* addAtPort(childId, input.id, type)(state)
+  })
+
+const DUPLICATE_OFFSET = 40
+
+/**
+ * Clones one or more nodes (and any internal edges between them), placing a
+ * single clone in the next free spot or offsetting multi-node clones together.
+ */
+export const duplicateNodes = (
+  ids: readonly string[],
+  offset: Point = { x: DUPLICATE_OFFSET, y: DUPLICATE_OFFSET },
+): Operation<NodeNotFound> =>
+  Effect.fnUntraced(function* (state) {
+    if (ids.length === 0) return state
+    const { createId, heightOf } = yield* GraphEnvironment
+    const { document } = state
+    const seen = new Set<string>()
+    const originals: MindMapNode[] = []
+    for (const id of ids) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      originals.push(yield* findNode(document, id))
+    }
+
+    const existingRects = document.nodes.map((node) =>
+      getNodeRect(node, heightOf),
+    )
+    const idMap = new Map<string, string>()
+    const clones: MindMapNode[] = []
+
+    for (const node of originals) {
+      const nextId = createId()
+      idMap.set(node.id, nextId)
+      const rect = getNodeRect(node, heightOf)
+      const position =
+        originals.length === 1
+          ? findFreePosition(
+              { x: node.x, y: node.y, width: rect.width, height: rect.height },
+              existingRects,
+              { x: 1, y: 0 },
+            )
+          : { x: node.x + offset.x, y: node.y + offset.y }
+
+      if (isEntityNode(node)) {
+        const properties = node.data.properties
+          .filter(
+            (prop) =>
+              !prop.derivedValues &&
+              !isDerivedKey(document, node.type, prop.key),
+          )
+          .map((prop) => ({ key: prop.key, value: prop.value }))
+        const data =
+          node.data.notes !== undefined
+            ? { label: node.data.label, properties, notes: node.data.notes }
+            : { label: node.data.label, properties }
+        clones.push({
+          ...node,
+          id: nextId,
+          x: position.x,
+          y: position.y,
+          appearance: { ...node.appearance },
+          data,
+        })
+      } else {
+        clones.push({
+          ...node,
+          id: nextId,
+          x: position.x,
+          y: position.y,
+          appearance: { ...node.appearance },
+          data: { text: node.data.text },
+        })
+      }
+    }
+
+    const clonedEdges: MindMapEdge[] = []
+    for (const edge of document.edges) {
+      const nextFrom = idMap.get(edge.from.nodeId)
+      const nextTo = idMap.get(edge.to.nodeId)
+      if (!nextFrom || !nextTo) continue
+      clonedEdges.push(
+        createEdge(
+          createId(),
+          edge.type,
+          { nodeId: nextFrom, portId: edge.from.portId },
+          { nodeId: nextTo, portId: edge.to.portId },
+          edge.label,
+        ),
+      )
+    }
+
+    return {
+      document: {
+        ...document,
+        nodes: [...document.nodes, ...clones],
+        edges:
+          clonedEdges.length > 0
+            ? [...document.edges, ...clonedEdges]
+            : document.edges,
+      },
+      selection: selectionOf(clones.map((clone) => clone.id)),
+      editing: null,
+    }
   })
 
 /** Adds a node under the same parent. The sibling of a root is another root. */

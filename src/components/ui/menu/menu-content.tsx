@@ -5,7 +5,7 @@ import { popup } from '../styles'
 
 type Props = Pick<
   ComponentProps<typeof Base.Positioner>,
-  'side' | 'align' | 'sideOffset'
+  'side' | 'align' | 'sideOffset' | 'alignOffset' | 'anchor' | 'collisionPadding'
 > & {
   /** Where focus goes on close. Defaults to the trigger. */
   finalFocus?: ComponentProps<typeof Base.Popup>['finalFocus']
@@ -19,6 +19,7 @@ export function MenuContent({
   children,
   align = 'start',
   sideOffset = 4,
+  collisionPadding = 8,
   ...position
 }: Props) {
   return (
@@ -26,6 +27,7 @@ export function MenuContent({
       <Base.Positioner
         align={align}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
         className="z-50"
         {...position}
       >

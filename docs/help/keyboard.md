@@ -10,6 +10,7 @@ To view shortcuts inside the app, press `?` or click the keyboard button in the 
 | ---------------------- | ------------------------------- | ---------------------- | ------------------------ |
 | `Tab`                  | Add a child                     | Finish and add a child | Move to the next control |
 | `Enter`                | Add a sibling                   | Finish                 | –                        |
+| `Ctrl/Cmd+D`           | Duplicate selection             | –                      | –                        |
 | `Ctrl/Cmd+Enter`       | Start or leave the focus layout | Finish                 | –                        |
 | `Space` (tap)          | Edit                            | Type a space           | –                        |
 | `Shift+Enter`          | –                               | New line               | –                        |
