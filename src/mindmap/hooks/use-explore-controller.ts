@@ -85,6 +85,7 @@ import {
   useExploreStore,
   type ExploreMode,
 } from '../state/explore'
+import { playSound } from '../sounds/player'
 import { useSettings } from '../state/settings'
 import { useGraph, useMindMapStore } from '../state/store'
 import { useCollapsedCardHeights } from './use-collapsed-card-heights'
@@ -1695,6 +1696,7 @@ export function useExploreController({
   // Drag lifecycle: Axis counterfactual delta preview + Drag-to-Mutate on drop.
   const onItemDragStart = useEventCallback((id: string) => {
     if (isProxyNodeId(id)) return
+    playSound('lift')
     draggingNodeIdRef.current = id
     if (
       unfoldedNodeId &&
@@ -1801,6 +1803,7 @@ export function useExploreController({
       axisDragPreviewRef.current = null
 
       if (isProxyNodeId(id)) return
+      playSound('drop')
 
       const { selection: curSelection } = store.getState().graph
       const selIds = getSelectedNodeIds(curSelection)

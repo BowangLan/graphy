@@ -5,6 +5,7 @@
     "": {
       "name": "graphy",
       "dependencies": {
+        "@anaarsonist/ruido": "^0.2.3",
         "@base-ui/react": "^1.10.0",
         "@fontsource-variable/geist": "^5.3.1",
         "@tanstack/react-router": "^1.172.1",
@@ -33,6 +34,8 @@
     },
   },
   "packages": {
+    "@anaarsonist/ruido": ["@anaarsonist/ruido@0.2.3", "", { "peerDependencies": { "react": ">=18", "vue": ">=3" }, "optionalPeers": ["react", "vue"] }, "sha512-UOJY6E8SyqQfvb6ZUadmXKvDbr/887Yb2fhQnZXUrouhbHCfJ1bzNrA8Hhtr9FLNmVS0ogL7zYjYAc11RLeg/w=="],
+
     "@astrojs/compiler": ["@astrojs/compiler@4.0.0", "", {}, "sha512-eouss7G8ygdZqHuke033VMcVw5HTZUu+PXd/h06DGDUg/jt5btPYPqh66ENWw/mU78rBrf/oeC4oqoBwMtDMNA=="],
 
     "@babel/code-frame": ["@babel/code-frame@7.29.20", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.20", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-ftjFDL2cqMzvvK/x59SijatQjZM4E3T3bPdE7SyLerjEKvoVwQ6KZHGNqadPM75GWCIWNf6oH5HhF+0zP1bVIA=="],

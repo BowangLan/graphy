@@ -1,6 +1,7 @@
 import { memo, useState } from 'react'
 import { Sheet, SheetContent } from '../../components/ui/sheet'
 import { Tab, TabPanel, Tabs, TabsList } from '../../components/ui/tabs'
+import { usePopupSound } from '../sounds/use-map-sounds'
 import { EntityTypeList } from './EntityTypeList'
 import { NewEntityTypePopover } from './NewEntityTypePopover'
 import { SchemaTab } from './SchemaTab'
@@ -17,6 +18,7 @@ export const EntityTypesSheet = memo(function EntityTypesSheet({
   open,
   onOpenChange,
 }: Props) {
+  usePopupSound(open)
   const [tab, setTab] = useState<SheetTab>('types')
 
   return (

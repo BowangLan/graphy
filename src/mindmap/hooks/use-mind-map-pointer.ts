@@ -10,6 +10,7 @@ import { getSelectedNodeIds, selectionOf } from '../../graph/state'
 import type { RowAnchorY } from '../edges/anchors'
 import type { Hovered } from '../edges/highlight'
 import { findEdgeAt } from '../edges/hit-test'
+import { playSound } from '../sounds/player'
 import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
 import { isProxyNodeId, stripProxyNodeId } from './use-explore-controller'
@@ -104,6 +105,7 @@ export function useMindMapPointer({
           : null
       const { current } = hoveredRef
       if (current?.kind === next?.kind && current?.id === next?.id) return
+      if (next?.kind === 'node') playSound('hover')
       hoveredRef.current = next
       onHoverChange(next)
     },

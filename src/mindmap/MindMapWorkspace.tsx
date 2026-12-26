@@ -28,6 +28,8 @@ import { FullNotesDialog } from './nodes/entity/FullNotesDialog'
 import { SpatialRadar } from './radar/SpatialRadar'
 import { SettingsSheet } from './settings/SettingsSheet'
 import { ShortcutsDialog } from './shortcuts/ShortcutsDialog'
+import { playSound } from './sounds/player'
+import { useMapSounds } from './sounds/use-map-sounds'
 import {
   GRAPH_VIEW_ID,
   getActiveView,
@@ -62,6 +64,7 @@ export function MindMapWorkspace({
   initialPresetId,
 }: Props) {
   const store = useMindMapStore()
+  useMapSounds()
   const entityTypes = useEntityTypes()
   const focusSnapshotRef = useRef<FocusSnapshot | null>(null)
   const radarRepaintRef = useRef<(() => void) | null>(null)
@@ -260,6 +263,7 @@ export function MindMapWorkspace({
     (nextPresetId: string) => {
       const preset = GRAPH_PRESETS.find((entry) => entry.id === nextPresetId)
       if (!preset) return
+      playSound('change')
       const document = preset.createDocument()
       setPresetId(nextPresetId)
       setChosenType(document.entityTypes?.[0]?.type ?? DEFAULT_NODE_TYPE)

@@ -9,6 +9,7 @@ export type FocusBehavior = 'highlight' | 'relayout'
 
 /** Preferences for this browser, not part of a map. */
 export type Settings = {
+  sounds: boolean
   grid: GridStyle
   /** Applies to nodes as they're dragged. */
   snapToGrid: boolean
@@ -26,6 +27,7 @@ export type Settings = {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  sounds: true,
   grid: 'dots',
   snapToGrid: false,
   scroll: 'pan',
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 
 const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = {
+  sounds: [true, false],
   grid: ['dots', 'lines', 'none'],
   snapToGrid: [true, false],
   scroll: ['pan', 'zoom'],

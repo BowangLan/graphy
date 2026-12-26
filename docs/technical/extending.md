@@ -52,3 +52,7 @@ Add a name and label in [`src/icons/names.ts`](../../src/icons/names.ts), then i
 ## Add a node color
 
 Add it to `NODE_COLORS` in [`model.ts`](../../src/graph/model.ts) and a matching `--color-node-*` token in [`index.css`](../../src/index.css).
+
+## Customize interaction sounds
+
+Map each Graphy interaction to a [Ruido](https://ruido.ana.sh/) built-in cue in [player.ts](../../src/mindmap/sounds/player.ts). The default Glass theme supplies the sounds. Hover uses a quieter cue with its own cooldown so it never suppresses the next click.
