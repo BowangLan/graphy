@@ -12,3 +12,7 @@ export function suggestVerbs(document: MindMapDocument, from: NodeType, to: Node
   for (const { label } of getEdgeVerbCounts(document)) verbs.add(label)
   return [...verbs].slice(0, 6)
 }
+
+export function predictedVerbs(patterns: ReturnType<typeof predictNextPatterns>) {
+  return [...new Set(patterns.map(({ verb }) => verb).filter(Boolean))].slice(0, 5)
+}

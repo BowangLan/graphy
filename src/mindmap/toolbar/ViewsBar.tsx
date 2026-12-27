@@ -1,11 +1,9 @@
 import { entityOptions } from '../explore/explore-helpers'
 import { memo, useMemo, useState } from 'react'
-import { Button } from '../../components/ui/button'
+import { ToolbarButton } from './ToolbarButton'
 import { cn } from '../../components/ui/cn'
-import { Dialog, DialogContent } from '../../components/ui/dialog'
 import { Field } from '../../components/ui/field'
 import { CheckIcon, ChevronDownIcon, PlusIcon } from '../../components/ui/icons'
-import { Input } from '../../components/ui/input'
 import {
   Menu,
   MenuContent,
@@ -26,6 +24,7 @@ import { useReturnFocus } from '../hooks/use-return-focus'
 import {
   createDefaultSheetConfig,
   GRAPH_VIEW_ID,
+  getActiveView,
   useExploreStore,
   type SavedView,
   type ViewKind,
@@ -46,7 +45,7 @@ export type ViewsBarProps = {
  */
 export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) {
   const views = useExploreStore((state) => state.views)
-  const activeViewId = useExploreStore((state) => state.activeViewId)
+  const activeView = useExploreStore(getActiveView)
   const activeInspection = useExploreStore((state) => state.activeInspection)
   const { renameView, duplicateView, setViewPinned, deleteView, createView, updateActiveViewSpec } =
     useExploreStore.getState()
@@ -74,39 +73,18 @@ export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) 
   const calmFinalFocus = useReturnFocus(calmMenuOpen)
   const addFinalFocus = useReturnFocus(addMenuOpen)
   const lifecycleFinalFocus = useReturnFocus(lifecycleMenuOpen)
-  const tableFinalFocus = useReturnFocus(tableDialogOpen)
 
   const pinnedViews = useMemo(() => views.filter((view) => view.pinned), [views])
   const unpinnedViews = useMemo(() => views.filter((view) => !view.pinned), [views])
-  const activeView = useMemo(
-    () => views.find((view) => view.id === activeViewId) ?? views[0],
-    [views, activeViewId],
-  )
-
-  const visibleTabs = useMemo<SavedView[]>(() => {
-    const graphView = views.find((view) => view.id === GRAPH_VIEW_ID)
-    const otherPinned = pinnedViews.filter((view) => view.id !== GRAPH_VIEW_ID)
-    const tabs: SavedView[] = graphView ? [graphView, ...otherPinned] : [...otherPinned]
-    if (activeView && !activeView.pinned && !tabs.some((view) => view.id === activeView.id)) {
-      tabs.push(activeView)
-    }
-    return tabs
-  }, [views, pinnedViews, activeView])
+  // The built-in Graph always comes first and stays pinned.
+  const visibleTabs = activeView.pinned ? pinnedViews : [...pinnedViews, activeView]
 
   const typeOptions = useMemo(() => entityOptions(document), [document])
 
   const hasEntityTypes = entityTypes.length > 0
-  const effectiveTableType: EntityNodeType | null =
-    tableEntityType && entityTypes.some((e) => e.type === tableEntityType)
-      ? tableEntityType
-      : (entityTypes[0]?.type ?? null)
+  const tableType = entityTypes.find((entity) => entity.type === tableEntityType) ?? entityTypes[0]
 
-  const effectiveTableLabel = useMemo(
-    () => entityTypes.find((entry) => entry.type === effectiveTableType)?.label ?? null,
-    [entityTypes, effectiveTableType],
-  )
-
-  const isCalmMode = pinnedViews.length === 1 && activeView?.id === GRAPH_VIEW_ID
+  const isCalmMode = pinnedViews.length === 1 && activeView.id === GRAPH_VIEW_ID
 
   const openTableDialog = () => {
     setTableEntityType(entityTypes[0]?.type ?? null)
@@ -114,21 +92,10 @@ export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) 
     setTableDialogOpen(true)
   }
 
-  const handleCreateTableView = () => {
-    if (!effectiveTableType) return
-    const resolvedName = tableName.trim() || (effectiveTableLabel ? `${effectiveTableLabel} Table` : '')
-    const createdId = createView({
-      name: resolvedName,
-      spec: {
-        kind: 'sheet',
-        config: createDefaultSheetConfig(effectiveTableType, {
-          groupBy: entityTypes.find((entry) => entry.type === effectiveTableType)?.defaultGroupBy ?? null,
-        }),
-      },
-      pinned: true,
-    })
-    onSelectView(createdId)
-    setTableDialogOpen(false)
+  const createTable = (name: string) => {
+    if (!tableType) return
+    const config = createDefaultSheetConfig(tableType.type, { groupBy: tableType.defaultGroupBy ?? null })
+    onSelectView(createView({ name, spec: { kind: 'sheet', config } }))
   }
 
   const openGraphDialog = () => {
@@ -144,19 +111,20 @@ export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) 
 
   const renderNewViewMenuItems = () => (
     <>
-      <MenuItem onClick={openGraphDialog}>New Graph View…</MenuItem>
-      <MenuItem disabled={!hasEntityTypes} onClick={openTableDialog}>
-        New Table View…
-      </MenuItem>
-      <MenuItem disabled={!hasEntityTypes} onClick={() => setAxisDialog('board')}>
-        New Board View…
-      </MenuItem>
-      <MenuItem disabled={!hasEntityTypes} onClick={() => setAxisDialog('timeline')}>
-        New Timeline View…
-      </MenuItem>
-      <MenuItem disabled={!hasEntityTypes} onClick={() => setPivotOpen(true)}>
-        New Matrix View…
-      </MenuItem>
+      {VIEW_KINDS.map(({ value, label }) => (
+        <MenuItem
+          key={value}
+          disabled={value !== 'graph' && !hasEntityTypes}
+          onClick={() => {
+            if (value === 'graph') openGraphDialog()
+            else if (value === 'sheet') openTableDialog()
+            else if (value === 'matrix') setPivotOpen(true)
+            else setAxisDialog(value)
+          }}
+        >
+          New {label} View…
+        </MenuItem>
+      ))}
       {!hasEntityTypes && (
         <div className="px-2.5 py-1.5 text-xs text-muted">Add an entity type to create structured views.</div>
       )}
@@ -165,7 +133,7 @@ export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) 
 
   const renderUnpinnedMenuItems = () =>
     unpinnedViews.map((view) => {
-      const isSelected = activeView?.id === view.id
+      const isSelected = activeView.id === view.id
       return (
         <MenuItem key={view.id} onClick={() => onSelectView(view.id)}>
           <span className="flex items-center justify-between gap-3">
@@ -186,16 +154,7 @@ export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) 
     <>
       {isCalmMode ? (
         <Menu open={calmMenuOpen} onOpenChange={setCalmMenuOpen}>
-          <MenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                title={activeView && describeView(activeView)}
-                onMouseDown={(event) => event.preventDefault()}
-                className="h-8 border-border bg-surface px-2.5 text-sm"
-              />
-            }
-          >
+          <MenuTrigger render={<ToolbarButton title={describeView(activeView)} />}>
             <ViewKindIcon kind="graph" />
             <span>Graph</span>
             <ChevronDownIcon width={12} height={12} className="text-muted" />
@@ -213,33 +172,38 @@ export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) 
       ) : (
         <div className="flex h-8 items-center divide-x divide-border border border-border bg-surface">
           {visibleTabs.map((view) => {
-            const isActive = activeView?.id === view.id
+            const isActive = activeView.id === view.id
             const isGraph = view.id === GRAPH_VIEW_ID
             const isUnpinned = !view.pinned
 
+            const tab = (
+              <>
+                {isUnpinned && (
+                  <span className="flex shrink-0 items-center text-muted">
+                    <Icon name="pin" size={11} />
+                  </span>
+                )}
+                <ViewKindIcon kind={view.spec.kind} className="shrink-0" />
+                <span className={cn(isUnpinned && 'italic')}>{view.name}</span>
+              </>
+            )
+            const tabProps = {
+              title: describeView(view),
+              onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
+              className: cn(
+                'flex h-full items-center gap-1.5 px-2.5 text-sm font-medium whitespace-nowrap transition-colors select-none hover:bg-hover hover:text-foreground data-popup-open:bg-hover data-popup-open:text-foreground',
+                !isActive
+                  ? 'text-muted'
+                  : activeInspection === null
+                    ? 'bg-hover text-foreground'
+                    : 'bg-hover/60 text-muted',
+              ),
+            }
             if (isActive && !isGraph) {
               return (
                 <Menu key={view.id} open={lifecycleMenuOpen} onOpenChange={setLifecycleMenuOpen}>
-                  <MenuTrigger
-                    render={
-                      <button
-                        type="button"
-                        onMouseDown={(event) => event.preventDefault()}
-                        title={describeView(view)}
-                        className={cn(
-                          'flex h-full items-center gap-1.5 px-2.5 text-sm font-medium whitespace-nowrap transition-colors select-none hover:bg-hover hover:text-foreground data-popup-open:bg-hover data-popup-open:text-foreground',
-                          activeInspection === null ? 'bg-hover text-foreground' : 'bg-hover/60 text-muted',
-                        )}
-                      />
-                    }
-                  >
-                    {isUnpinned && (
-                      <span className="flex shrink-0 items-center text-muted">
-                        <Icon name="pin" size={11} />
-                      </span>
-                    )}
-                    <ViewKindIcon kind={view.spec.kind} className="shrink-0" />
-                    <span className={cn(isUnpinned && 'italic')}>{view.name}</span>
+                  <MenuTrigger render={<button type="button" {...tabProps} />}>
+                    {tab}
                     <ChevronDownIcon width={12} height={12} className="text-muted" />
                   </MenuTrigger>
                   <MenuContent finalFocus={lifecycleFinalFocus} className="min-w-48">
@@ -284,28 +248,8 @@ export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) 
             }
 
             return (
-              <button
-                key={view.id}
-                type="button"
-                title={describeView(view)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onSelectView(view.id)}
-                className={cn(
-                  'flex h-full items-center gap-1.5 px-2.5 text-sm font-medium whitespace-nowrap transition-colors select-none hover:bg-hover hover:text-foreground',
-                  isActive
-                    ? activeInspection === null
-                      ? 'bg-hover text-foreground'
-                      : 'bg-hover/60 text-muted'
-                    : 'text-muted',
-                )}
-              >
-                {isUnpinned && (
-                  <span className="flex shrink-0 items-center text-muted">
-                    <Icon name="pin" size={11} />
-                  </span>
-                )}
-                <ViewKindIcon kind={view.spec.kind} className="shrink-0" />
-                <span className={cn(isUnpinned && 'italic')}>{view.name}</span>
+              <button key={view.id} type="button" {...tabProps} onClick={() => onSelectView(view.id)}>
+                {tab}
               </button>
             )
           })}
@@ -346,49 +290,27 @@ export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) 
 
       <PivotConfigPopover open={pivotOpen} onOpenChange={setPivotOpen} />
 
-      <Dialog open={tableDialogOpen} onOpenChange={setTableDialogOpen}>
-        <DialogContent
-          dimmed={false}
-          finalFocus={tableFinalFocus}
-          title="New Table View"
-          description="Create a saved table view for an entity type."
-          className="max-w-sm"
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setTableDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button variant="primary" disabled={!effectiveTableType} onClick={handleCreateTableView}>
-                Create Table View
-              </Button>
-            </>
-          }
-        >
-          <div className="flex flex-col gap-3">
-            <Field label="Entity Type">
-              <Select
-                options={typeOptions}
-                value={effectiveTableType}
-                onValueChange={setTableEntityType}
-                placeholder="Choose Entity Type…"
-              />
-            </Field>
-            <Field label="View Name" description="Leave blank to use the default entity table name.">
-              <Input
-                value={tableName}
-                onChange={(event) => setTableName(event.target.value)}
-                placeholder={effectiveTableLabel ? `${effectiveTableLabel} Table` : 'Table View'}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && effectiveTableType) {
-                    event.preventDefault()
-                    handleCreateTableView()
-                  }
-                }}
-              />
-            </Field>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ViewNameDialog
+        open={tableDialogOpen}
+        onClose={() => setTableDialogOpen(false)}
+        title="New Table View"
+        description="Create a saved table view for an entity type."
+        confirmLabel="Create Table View"
+        name={tableName}
+        onNameChange={setTableName}
+        disabled={!tableType}
+        defaultName={tableType && `${tableType.label} Table`}
+        onConfirm={createTable}
+      >
+        <Field label="Entity Type">
+          <Select
+            options={typeOptions}
+            value={tableType?.type ?? null}
+            onValueChange={setTableEntityType}
+            placeholder="Choose Entity Type…"
+          />
+        </Field>
+      </ViewNameDialog>
 
       <ViewNameDialog
         open={graphDialogOpen}

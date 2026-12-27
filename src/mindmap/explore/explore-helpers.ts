@@ -52,24 +52,44 @@ export function findPairEdge(doc: MindMapDocument, a: string, b: string) {
   )
 }
 
-export function entityOptions(doc: MindMapDocument, includeUnknown = false) {
-  const counts = new Map<EntityNodeType, number>()
+export function optionValue<T extends string>(
+  options: readonly { value: T }[],
+  selected?: T | null,
+  fallback = 0,
+): T | null {
+  if (selected && options.some(({ value }) => value === selected)) return selected
+  return options[fallback]?.value ?? options[0]?.value ?? null
+}
+
+export function countNodeTypes(nodes: MindMapDocument['nodes']) {
+  const counts = new Map<NodeType, number>()
+  for (const { type } of nodes) counts.set(type, (counts.get(type) ?? 0) + 1)
+  return counts
+}
+
+/** Keep configured types first, followed by any unregistered types in document order. */
+export function entityEntries(
+  doc: MindMapDocument,
+  counts: ReadonlyMap<NodeType, number>,
+  includeUnknown: boolean,
+) {
   const types = doc.entityTypes ?? []
-  for (const node of doc.nodes) {
-    if (isEntityNode(node)) counts.set(node.type, (counts.get(node.type) ?? 0) + 1)
-  }
-  const options = types.map(({ type, label }) => ({
-    value: type,
-    label: `${label} (${counts.get(type) ?? 0})`,
-  }))
+  const entries = types.map(({ type, label }) => ({ type, label, count: counts.get(type) ?? 0 }))
   if (includeUnknown) {
-    for (const [value, count] of counts) {
-      if (!types.some((t) => t.type === value)) {
-        options.push({ value, label: `${getEntityTypeLabel(doc, value)} (${count})` })
-      }
+    const known = new Set(types.map(({ type }) => type))
+    for (const [type, count] of counts) {
+      if (isEntityNodeType(type) && !known.has(type))
+        entries.push({ type, count, label: getEntityTypeLabel(doc, type) })
     }
   }
-  return options
+  return entries
+}
+
+export function entityOptions(doc: MindMapDocument, includeUnknown = false) {
+  return entityEntries(doc, countNodeTypes(doc.nodes), includeUnknown).map(({ type, label, count }) => ({
+    value: type,
+    label: `${label} (${count})`,
+  }))
 }
 
 export function axisProperties(doc: MindMapDocument, type: EntityNodeType, timeline: boolean) {
@@ -83,45 +103,6 @@ export function axisProperties(doc: MindMapDocument, type: EntityNodeType, timel
       b.coverage - a.coverage,
   )
 }
-
-export type LensMeta = {
-  id: TopologyLensId
-  label: string
-  description: string
-}
-
-export const LENS_ITEMS: readonly LensMeta[] = [
-  {
-    id: 'hubs',
-    label: 'Hubs',
-    description: 'High-degree connector nodes',
-  },
-  {
-    id: 'shared-writers',
-    label: 'Shared Writers',
-    description: 'Targets with multiple incoming writers',
-  },
-  {
-    id: 'single-threaded',
-    label: 'Single-Threaded',
-    description: 'Entities with only one incoming link',
-  },
-  {
-    id: 'no-incoming',
-    label: 'No Incoming',
-    description: 'Root nodes with zero incoming edges',
-  },
-  {
-    id: 'no-outgoing',
-    label: 'No Outgoing',
-    description: 'Leaf nodes with zero outgoing edges',
-  },
-  {
-    id: 'isolated',
-    label: 'Isolated',
-    description: 'Nodes with no connections',
-  },
-]
 
 export const LENS_LABELS: Record<TopologyLensId, string> = {
   hubs: 'Hubs',
@@ -195,54 +176,48 @@ export function getMatchedPropertyHint(node: MindMapNode, tokens: readonly Query
   return first ? `${first.key}: ${first.value}` : null
 }
 
-export function getDefaultAxisSelection(
-  doc: MindMapDocument,
-  isTimeline: boolean,
-): { entityType: EntityNodeType; propertyKey: string } | null {
-  const types = (doc.entityTypes ?? []).map((entry) => entry.type)
-  const fallbackTypes: EntityNodeType[] = []
-  for (const node of doc.nodes) {
-    if (isEntityNode(node) && !types.includes(node.type)) {
-      if (!fallbackTypes.includes(node.type)) fallbackTypes.push(node.type)
+export function getEntityTypes(document: MindMapDocument): EntityNodeType[] {
+  const types = new Set(document.entityTypes?.map(({ type }) => type))
+  for (const { type } of document.nodes) if (isEntityNodeType(type)) types.add(type)
+  return [...types]
+}
+
+type PropertyStat = ReturnType<typeof getTypePropertyStats>[number]
+
+/** Rank the best axis across types, with document order breaking ties. */
+function axisRank(stat: PropertyStat, timeline: boolean) {
+  const count = stat.distinctValues.length
+  if (timeline) {
+    if (/year|date|quarter|month|released/i.test(stat.key)) return 0
+    return stat.isNumeric && count >= 2 ? 1 : 2
+  }
+  if (/^(stage|tier|status|segment|category|role|phase)$/i.test(stat.key)) return 0
+  return !stat.isCurrency && count >= 2 && count <= 10 ? 1 : 2
+}
+
+export function getDefaultAxisSelection(doc: MindMapDocument, timeline: boolean, scope?: EntityNodeType) {
+  const types = scope ? [scope] : getEntityTypes(doc)
+  if (!types.length) return null
+  let best = { entityType: types[0], propertyKey: '' }
+  let rank = Infinity
+  for (const entityType of types) {
+    for (const stat of getTypePropertyStats(doc, entityType)) {
+      let score = axisRank(stat, timeline)
+      // A timeline for a specific type also prefers single-valued numeric fields.
+      if (scope && timeline && score === 2 && !stat.isNumeric) score++
+      if (score >= rank) continue
+      best = { entityType, propertyKey: stat.key }
+      if (score === 0) return best
+      rank = score
     }
   }
-  const allTypes = [...types, ...fallbackTypes]
-  if (allTypes.length === 0) return null
+  return best
+}
 
-  if (isTimeline) {
-    // Prefer a type with a `year` or date-like numeric property (e.g. Paper · year).
-    for (const type of allTypes) {
-      const stats = getTypePropertyStats(doc, type)
-      const yearStat = stats.find((s) => /year|date|quarter|month|released/i.test(s.key))
-      if (yearStat) return { entityType: type, propertyKey: yearStat.key }
-    }
-    for (const type of allTypes) {
-      const stats = getTypePropertyStats(doc, type)
-      const numeric = stats.find((s) => s.isNumeric && s.distinctValues.length >= 2)
-      if (numeric) return { entityType: type, propertyKey: numeric.key }
-    }
-  } else {
-    // Prefer categorical grouping keys (stage, tier, status, segment, category).
-    for (const type of allTypes) {
-      const stats = getTypePropertyStats(doc, type)
-      const stageStat = stats.find((s) => /^(stage|tier|status|segment|category|role|phase)$/i.test(s.key))
-      if (stageStat) return { entityType: type, propertyKey: stageStat.key }
-    }
-    for (const type of allTypes) {
-      const stats = getTypePropertyStats(doc, type)
-      const categorical = stats.find(
-        (s) => !s.isCurrency && s.distinctValues.length >= 2 && s.distinctValues.length <= 10,
-      )
-      if (categorical) return { entityType: type, propertyKey: categorical.key }
-    }
-  }
-
-  for (const type of allTypes) {
-    const stats = getTypePropertyStats(doc, type)
-    if (stats.length > 0) return { entityType: type, propertyKey: stats[0].key }
-  }
-
-  return { entityType: allTypes[0], propertyKey: '' }
+export function groupingKeys(doc: MindMapDocument, type: EntityNodeType) {
+  return getTypePropertyStats(doc, type)
+    .filter((s) => !s.isCurrency && s.distinctValues.length >= 2 && s.distinctValues.length <= 12)
+    .map((s) => s.key)
 }
 
 export type AxisKeyOption = {
@@ -255,69 +230,37 @@ export type AxisKeyOption = {
  * (e.g. `Company.segment`) for Card Grid pivot axes.
  */
 export function getDotPropertyOptions(doc: MindMapDocument, entityType: EntityNodeType): AxisKeyOption[] {
-  const options: AxisKeyOption[] = []
-  const seen = new Set<string>()
-
-  for (const stat of getTypePropertyStats(doc, entityType)) {
-    if (seen.has(stat.key)) continue
-    seen.add(stat.key)
-    options.push({ value: stat.key, label: stat.key })
-  }
-
-  // Discover neighbor entity types reachable within 2 hops from `entityType`.
-  const nodeById = new Map(doc.nodes.map((n) => [n.id, n]))
+  const keys = new Set(getTypePropertyStats(doc, entityType).map(({ key }) => key))
+  const typeById = new Map(doc.nodes.map(({ id, type }) => [id, type]))
   const adj = new Map<string, string[]>()
-  for (const edge of doc.edges) {
-    let a = adj.get(edge.from.nodeId)
-    if (!a) {
-      a = []
-      adj.set(edge.from.nodeId, a)
-    }
-    a.push(edge.to.nodeId)
-    let b = adj.get(edge.to.nodeId)
-    if (!b) {
-      b = []
-      adj.set(edge.to.nodeId, b)
-    }
-    b.push(edge.from.nodeId)
+  const link = (a: string, b: string) => {
+    const neighbors = adj.get(a)
+    if (neighbors) neighbors.push(b)
+    else adj.set(a, [b])
+  }
+  for (const { from, to } of doc.edges) {
+    link(from.nodeId, to.nodeId)
+    link(to.nodeId, from.nodeId)
   }
 
+  // Preserve first discovery order across seeds, then direct and second-hop neighbors.
   const neighborTypes = new Set<EntityNodeType>()
-  const seeds = doc.nodes.filter((node) => isEntityNode(node) && node.type === entityType)
-  for (const seed of seeds) {
-    const visited = new Set<string>([seed.id])
-    let frontier = [seed.id]
-    for (let hop = 0; hop < 2; hop += 1) {
-      const next: string[] = []
-      for (const curr of frontier) {
-        for (const nbrId of adj.get(curr) ?? []) {
-          if (visited.has(nbrId)) continue
-          visited.add(nbrId)
-          const nbr = nodeById.get(nbrId)
-          if (nbr && isEntityNode(nbr) && nbr.type !== entityType) {
-            neighborTypes.add(nbr.type)
-          }
-          next.push(nbrId)
-        }
-      }
-      frontier = next
-    }
+  function visit(id: string) {
+    const type = typeById.get(id)
+    if (type && isEntityNodeType(type) && type !== entityType) neighborTypes.add(type)
+  }
+  for (const node of doc.nodes) {
+    if (node.type !== entityType) continue
+    const direct = new Set(adj.get(node.id))
+    direct.forEach(visit)
+    for (const id of direct) adj.get(id)?.forEach(visit)
   }
 
   for (const nbrType of neighborTypes) {
     const typeLabel = getEntityTypeLabel(doc, nbrType)
-    const stats = getTypePropertyStats(doc, nbrType).filter(
-      (s) => !s.isCurrency && s.distinctValues.length >= 2 && s.distinctValues.length <= 12,
-    )
-    for (const stat of stats.slice(0, 4)) {
-      const dotKey = `${typeLabel}.${stat.key}`
-      if (seen.has(dotKey)) continue
-      seen.add(dotKey)
-      options.push({ value: dotKey, label: dotKey })
-    }
+    for (const key of groupingKeys(doc, nbrType).slice(0, 4)) keys.add(`${typeLabel}.${key}`)
   }
-
-  return options
+  return Array.from(keys, (value) => ({ value, label: value }))
 }
 
 export type PivotPreset = PivotMatrixConfig & { id: string; label: string }
@@ -338,11 +281,6 @@ export function getPivotPresets(doc: MindMapDocument): PivotPreset[] {
 
   const dealType = findTypeBySlugOrLabel(doc, 'deal')
   const companyType = findTypeBySlugOrLabel(doc, 'company')
-  const productType = findTypeBySlugOrLabel(doc, 'product')
-  const serviceType = findTypeBySlugOrLabel(doc, 'service')
-  const databaseType = findTypeBySlugOrLabel(doc, 'database')
-  const conceptType = findTypeBySlugOrLabel(doc, 'concept')
-  const datasetType = findTypeBySlugOrLabel(doc, 'dataset')
 
   if (dealType && companyType) {
     const dealStats = getTypePropertyStats(doc, dealType)
@@ -363,49 +301,42 @@ export function getPivotPresets(doc: MindMapDocument): PivotPreset[] {
     }
   }
 
-  if (companyType && productType) {
-    presets.push({
-      id: 'company-product',
-      label: 'Company × Product',
-      mode: 'relation-matrix',
-      rowType: companyType,
-      colType: productType,
-      maxHops: 2,
-    })
-  }
-
-  if (serviceType && databaseType) {
-    presets.push({
-      id: 'service-database',
-      label: 'Service × Database',
-      mode: 'relation-matrix',
-      rowType: serviceType,
-      colType: databaseType,
-      maxHops: 1,
-    })
-  }
-
-  if (conceptType && datasetType) {
-    presets.push({
-      id: 'concept-dataset',
-      label: 'Concept × Dataset',
-      mode: 'relation-matrix',
-      rowType: conceptType,
-      colType: datasetType,
-      maxHops: 2,
-    })
+  const relations = [
+    ['Company', 'Product', 2],
+    ['Service', 'Database', 1],
+    ['Concept', 'Dataset', 2],
+  ] as const
+  for (const [row, column, maxHops] of relations) {
+    const rowType = findTypeBySlugOrLabel(doc, row)
+    const colType = findTypeBySlugOrLabel(doc, column)
+    if (rowType && colType) {
+      presets.push({
+        id: `${row}-${column}`.toLowerCase(),
+        label: `${row} × ${column}`,
+        mode: 'relation-matrix',
+        rowType,
+        colType,
+        maxHops,
+      })
+    }
   }
 
   return presets
 }
 
+export function neighborIds(doc: MindMapDocument, id: string) {
+  const ids = new Set<string>()
+  for (const { from, to } of doc.edges) {
+    if (from.nodeId === id) ids.add(to.nodeId)
+    else if (to.nodeId === id) ids.add(from.nodeId)
+  }
+  return ids
+}
+
 /** Filters and ranks candidate target nodes for Magnetic Summon Strip. */
 export function getSummonCandidates(doc: MindMapDocument, summon: SummonState): MindMapNode[] {
-  const connected = new Set<string>([summon.sourceId])
-  for (const edge of doc.edges) {
-    if (edge.from.nodeId === summon.sourceId) connected.add(edge.to.nodeId)
-    if (edge.to.nodeId === summon.sourceId) connected.add(edge.from.nodeId)
-  }
+  const connected = neighborIds(doc, summon.sourceId)
+  connected.add(summon.sourceId)
 
   const needle = summon.query.trim().toLowerCase()
   const candidates = doc.nodes.filter((node) => {

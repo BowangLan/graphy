@@ -1,37 +1,36 @@
+import type { CanvasContextMenuProps } from './CanvasContextMenu'
 import { GRID_OPTIONS } from './options'
-import { Submenu } from './Submenu'
-import { useMemo } from 'react'
-import type { GridStyle } from '../../canvas/grid'
-import { MenuCheckboxItem, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from '../../components/ui/menu'
+import { Submenu, RadioSubmenu } from './Submenu'
+import { LensMenuItems } from './LensMenuItems'
+import { MenuCheckboxItem, MenuItem, MenuSeparator } from '../../components/ui/menu'
 import type { Point } from '../../geometry'
-import type { LayoutType } from '../../graph/layouts'
-import type { NodeType } from '../../graph/model'
 import { getEntityTypeConfig } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
-import { getTopologyLensMatches, type TopologyLensId } from '../../graph/queries'
 import { getSelectedNodeIds } from '../../graph/state'
 import { Icon } from '../../icons/Icon'
-import { getNodeColor } from '../appearance/colors'
-import { CURTAIN_OPTIONS, LENS_ITEMS } from '../explore/explore-helpers'
+import { EntityMenuLabel } from './ChangeTypeSubmenu'
+import { CURTAIN_OPTIONS } from '../explore/explore-helpers'
 import type { AxisLaneDropTarget } from '../hooks/use-explore-controller'
-import { GRAPH_VIEW_ID, useExploreStore, type CurtainMode } from '../state/explore'
+import { GRAPH_VIEW_ID, useExploreStore } from '../state/explore'
 import { useSettings } from '../state/settings'
 import { useEntityTypes, useGraph, useRun } from '../state/store'
 import { MOD_KEY } from './types'
 
-type Props = {
+type Props = Pick<
+  CanvasContextMenuProps,
+  | 'activeType'
+  | 'visibleNodeIds'
+  | 'onAddNodeAt'
+  | 'onShowAll'
+  | 'onFitNodes'
+  | 'onResetZoom'
+  | 'onPreviewArrange'
+  | 'onOpenTypes'
+  | 'onOpenHelp'
+  | 'onOpenSettings'
+> & {
   worldPoint: Point
   axisLane: AxisLaneDropTarget | null
-  activeType: NodeType
-  visibleNodeIds: ReadonlySet<string> | null
-  onAddNodeAt: (point: Point, type: NodeType, lane?: AxisLaneDropTarget | null) => void
-  onShowAll: () => void
-  onFitNodes: (nodeIds: readonly string[]) => void
-  onResetZoom: () => void
-  onPreviewArrange: (layout: LayoutType) => void
-  onOpenTypes: () => void
-  onOpenHelp: () => void
-  onOpenSettings: () => void
 }
 
 /** Empty canvas Level 2 context menu items. */
@@ -78,14 +77,6 @@ export function BackgroundContextMenuItems({
     clearProxies,
   } = useExploreStore.getState()
 
-  const lensCounts = useMemo(() => {
-    const map = new Map<TopologyLensId, number>()
-    for (const item of LENS_ITEMS) {
-      map.set(item.id, getTopologyLensMatches(document, item.id).nodeIds.size)
-    }
-    return map
-  }, [document])
-
   const selectedNodeIds = getSelectedNodeIds(selection)
   const hasNodes = document.nodes.length > 0
   const canArrange = activeViewId === GRAPH_VIEW_ID && activeInspection === null
@@ -131,19 +122,7 @@ export function BackgroundContextMenuItems({
           <MenuSeparator />
           {entityTypes.map((entity) => (
             <MenuItem key={entity.type} onClick={() => onAddNodeAt(worldPoint, entity.type)}>
-              <span className="flex items-center gap-2">
-                <span
-                  style={{
-                    color: getNodeColor({
-                      color: entity.color,
-                      colorMode: entity.colorMode,
-                    }),
-                  }}
-                >
-                  <Icon name={entity.icon} />
-                </span>
-                <span className="truncate">{entity.label}</span>
-              </span>
+              <EntityMenuLabel entity={entity} />
             </MenuItem>
           ))}
           <MenuSeparator />
@@ -163,26 +142,7 @@ export function BackgroundContextMenuItems({
 
       {(document.edges.length > 0 || entityTypes.length > 0) && (
         <Submenu label="Topology Lenses" className="min-w-52">
-          <MenuRadioGroup
-            value={activeLens ?? ''}
-            onValueChange={(value) => {
-              const next = value as TopologyLensId
-              setActiveLens(activeLens === next ? null : next)
-            }}
-          >
-            {LENS_ITEMS.map((item) => (
-              <MenuRadioItem key={item.id} value={item.id}>
-                <span className="flex items-center justify-between gap-3">
-                  <span>{item.label}</span>
-                  <span className="text-xs text-muted tabular-nums">{lensCounts.get(item.id) ?? 0}</span>
-                </span>
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-          <MenuSeparator />
-          <MenuItem disabled={activeLens === null} onClick={() => setActiveLens(null)}>
-            Turn Off Lens
-          </MenuItem>
+          <LensMenuItems />
         </Submenu>
       )}
 
@@ -223,25 +183,20 @@ export function BackgroundContextMenuItems({
         </Submenu>
       )}
 
-      <Submenu label="Edge Visibility" className="min-w-40">
-        <MenuRadioGroup value={curtainMode} onValueChange={(value) => setCurtainMode(value as CurtainMode)}>
-          {CURTAIN_OPTIONS.map((option) => (
-            <MenuRadioItem key={option.value} value={option.value}>
-              {option.label}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </Submenu>
-
-      <Submenu label="Grid Style" className="min-w-36">
-        <MenuRadioGroup value={grid} onValueChange={(value) => useSettings.setState({ grid: value as GridStyle })}>
-          {GRID_OPTIONS.map((option) => (
-            <MenuRadioItem key={option.value} value={option.value}>
-              {option.label}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </Submenu>
+      <RadioSubmenu
+        label="Edge Visibility"
+        className="min-w-40"
+        options={CURTAIN_OPTIONS}
+        value={curtainMode}
+        onValueChange={setCurtainMode}
+      />
+      <RadioSubmenu
+        label="Grid Style"
+        className="min-w-36"
+        options={GRID_OPTIONS}
+        value={grid}
+        onValueChange={(grid) => useSettings.setState({ grid })}
+      />
 
       <MenuCheckboxItem
         checked={snapToGrid}

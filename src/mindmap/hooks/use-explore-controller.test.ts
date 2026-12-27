@@ -85,20 +85,33 @@ const getScene = (controller: Controller, doc: MindMapDocument) =>
   controller.buildWorldChromeScene(doc)
 
 function lanePoint(controller: Controller, doc: MindMapDocument, value: string | null) {
-  const lane = getScene(controller, doc).axisGeometry!.lanes.find(
-    (candidate) => candidate.value === value,
+  const lane = getScene(controller, doc).groups!.find(
+    (candidate) => candidate.propertyValue === value,
   )!
   return center(lane.rect)
 }
 
 function cellPoint(controller: Controller, doc: MindMapDocument, col: string, row: string) {
-  const { cols, rows } = getScene(controller, doc).pivotGeometry!
-  const c = cols.find(({ key }) => key === col)!
-  const r = rows.find(({ key }) => key === row)!
-  return center({ x: c.x, y: r.y, width: c.width, height: r.height })
+  const column = getScene(controller, doc).groups!.find(({ label }) => label === col)!
+  return center(column.subGroups!.find(({ label }) => label === row)!.rect)
 }
 
 describe('dropping on a Board lane', () => {
+  test('creation uses the lane margin but never treats a matrix column as a lane', () => {
+    const { render, doc } = setup(board)
+    const controller = render()
+    const lane = getScene(controller, doc()).groups!.find((group) => group.propertyValue === 'Done')!
+    const x = center(lane.rect).x
+    expect(controller.getAxisLaneAt({ x, y: lane.rect.y - 32 })).toEqual({
+      entityType: TASK, propertyKey: 'status', value: 'Done',
+    })
+    expect(controller.getAxisLaneAt({ x, y: lane.rect.y - 33 })).toBeNull()
+
+    const grid = setup(matrix)
+    const matrixController = grid.render()
+    expect(matrixController.getAxisLaneAt(cellPoint(matrixController, grid.doc(), 'Done', 'Blue'))).toBeNull()
+  })
+
   test('previews a move for peers even when the grabbed card is already in the lane', () => {
     const { run, doc, value, render } = setup(board)
     run(ops.selectNodes(['t1', 't2']))
@@ -145,7 +158,7 @@ describe('dropping on a Board lane', () => {
   test('a drop outside the highlighted lane does not assign its value', () => {
     const { doc, render, value } = setup(board)
     const controller = render()
-    const lane = getScene(controller, doc()).axisGeometry!.lanes.find((l) => l.value === 'Done')!
+    const lane = getScene(controller, doc()).groups!.find((l) => l.propertyValue === 'Done')!
     const point = { x: center(lane.rect).x, y: lane.rect.y - 1 }
     controller.onItemDragStart('t1')
     controller.onScreenPointerMove(point, point)
@@ -208,10 +221,10 @@ describe('dropping on a Board lane', () => {
     controller.onItemDragStart('t1')
     const point = lanePoint(controller, doc(), 'Done')
     controller.onScreenPointerMove(point, point)
-    expect(getScene(controller, doc()).dragPreview).toMatchObject({ nodeId: 't1' })
+    expect(getScene(controller, doc()).groupDropPreview).toMatchObject({ nodeId: 't1' })
     controller.onItemDragCancel('t1')
     expect(store.getState()).toBe(before)
-    expect(getScene(controller, doc()).dragPreview).toBeNull()
+    expect(getScene(controller, doc()).groupDropPreview).toBeNull()
     expect(controller.getDragActiveNodeIds()).toBeNull()
   })
 })
@@ -291,8 +304,10 @@ describe('dropping on a Matrix cell', () => {
 })
 
 describe('Graph layout while hiding types', () => {
-  const headerTypes = (controller: Controller, doc: MindMapDocument) =>
-    getScene(controller, doc).sheetHeaders?.map(({ entityType }) => entityType)
+  const headerTypes = (controller: Controller, doc: MindMapDocument) => {
+    const { groups, sheetHeaders } = getScene(controller, doc)
+    return (groups ?? sheetHeaders)?.flatMap(({ entityType }) => entityType ?? [])
+  }
 
   test('a later column edit wins over the Group menu and a view-wide style resets both', () => {
     const { doc, render } = setup({ kind: 'graph', layout: 'columns' })

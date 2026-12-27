@@ -8,9 +8,10 @@ import { Select } from '../../components/ui/select'
 import { Tab, TabPanel, Tabs, TabsList } from '../../components/ui/tabs'
 import type { EntityNodeType } from '../../graph/model'
 import { useExploreStore } from '../state/explore'
-import { useEntityTypes, useGraph } from '../state/store'
+import { useGraph } from '../state/store'
 import type { PivotMatrixConfig } from '../../graph/layouts'
 import {
+  optionValue,
   entityOptions,
   getDotPropertyOptions,
   getEntityTypeLabel,
@@ -31,7 +32,6 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
   onOpenChange,
 }: PivotConfigPopoverProps) {
   const document = useGraph((graph) => graph.document)
-  const entityTypes = useEntityTypes()
   const activeMode = useExploreStore((state) => state.activeMode)
   const createView = useExploreStore((state) => state.createView)
 
@@ -64,31 +64,16 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
 
   const typeOptions = useMemo(() => entityOptions(document), [document])
 
-  const effectiveGridType: EntityNodeType | null =
-    gridEntityType && entityTypes.some((e) => e.type === gridEntityType)
-      ? gridEntityType
-      : (entityTypes[0]?.type ?? null)
-
+  const effectiveGridType = optionValue(typeOptions, gridEntityType)
   const axisOptions = useMemo(
     () => (effectiveGridType ? getDotPropertyOptions(document, effectiveGridType) : []),
     [document, effectiveGridType],
   )
 
-  const effectiveColKey =
-    colKey && axisOptions.some((opt) => opt.value === colKey) ? colKey : (axisOptions[0]?.value ?? '')
-
-  const effectiveRowKey =
-    rowKey && axisOptions.some((opt) => opt.value === rowKey)
-      ? rowKey
-      : (axisOptions[1]?.value ?? axisOptions[0]?.value ?? '')
-
-  const effectiveRowType: EntityNodeType | null =
-    rowType && entityTypes.some((e) => e.type === rowType) ? rowType : (entityTypes[0]?.type ?? null)
-
-  const effectiveColType: EntityNodeType | null =
-    colType && entityTypes.some((e) => e.type === colType)
-      ? colType
-      : (entityTypes[1]?.type ?? entityTypes[0]?.type ?? null)
+  const effectiveColKey = optionValue(axisOptions, colKey)
+  const effectiveRowKey = optionValue(axisOptions, rowKey, 1)
+  const effectiveRowType = optionValue(typeOptions, rowType)
+  const effectiveColType = optionValue(typeOptions, colType, 1)
 
   const launch = (spec: PivotMatrixConfig) => {
     const label = (type: EntityNodeType) => getEntityTypeLabel(document, type)
@@ -100,16 +85,14 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
     onOpenChange(false)
   }
   const applyPreset = ({ id: _id, label: _label, ...spec }: PivotPreset) => launch(spec)
-  const canLaunchGrid = Boolean(effectiveGridType && effectiveColKey && effectiveRowKey)
-  const canLaunchMatrix = Boolean(effectiveRowType && effectiveColType)
-  const handleLaunch = () => {
-    if (tab === 'card-grid') {
-      if (!effectiveGridType || !effectiveColKey || !effectiveRowKey) return
-      launch({ mode: tab, entityType: effectiveGridType, colKey: effectiveColKey, rowKey: effectiveRowKey })
-    } else if (effectiveRowType && effectiveColType) {
-      launch({ mode: tab, rowType: effectiveRowType, colType: effectiveColType, maxHops: maxHops === '2' ? 2 : 1 })
-    }
-  }
+  const config: PivotMatrixConfig | null =
+    tab === 'card-grid'
+      ? effectiveGridType && effectiveColKey && effectiveRowKey
+        ? { mode: tab, entityType: effectiveGridType, colKey: effectiveColKey, rowKey: effectiveRowKey }
+        : null
+      : effectiveRowType && effectiveColType
+        ? { mode: tab, rowType: effectiveRowType, colType: effectiveColType, maxHops: maxHops === '2' ? 2 : 1 }
+        : null
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -123,11 +106,7 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              disabled={tab === 'card-grid' ? !canLaunchGrid : !canLaunchMatrix}
-              onClick={handleLaunch}
-            >
+            <Button variant="primary" disabled={!config} onClick={() => config && launch(config)}>
               {tab === 'card-grid' ? 'Create Card Grid' : 'Create Relation Matrix'}
             </Button>
           </>

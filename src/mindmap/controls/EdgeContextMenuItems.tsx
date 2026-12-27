@@ -1,14 +1,7 @@
+import type { CanvasContextMenuProps } from './CanvasContextMenu'
 import { EDGE_SHAPE_OPTIONS } from './options'
-import { Submenu } from './Submenu'
-import {
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-} from '../../components/ui/menu'
-import type { EdgeType } from '../../graph/model'
+import { RadioSubmenu } from './Submenu'
+import { MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator } from '../../components/ui/menu'
 import * as ops from '../../graph/operations'
 import { useExploreStore } from '../state/explore'
 import { useSettings } from '../state/settings'
@@ -20,16 +13,13 @@ function truncate(text: string, max = 18): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
-type Props = {
+type Props = Pick<CanvasContextMenuProps, 'onEditEdgeLabel' | 'onRevealNode' | 'onFitNodes'> & {
   edgeId: string
   anchorPoint: { x: number; y: number }
-  onEditLabel: (edgeId: string, anchorPoint: { x: number; y: number }) => void
-  onRevealNode: (nodeId: string) => void
-  onFitNodes: (nodeIds: readonly string[]) => void
 }
 
 /** Edge Level 2 context menu items. */
-export function EdgeContextMenuItems({ edgeId, anchorPoint, onEditLabel, onRevealNode, onFitNodes }: Props) {
+export function EdgeContextMenuItems({ edgeId, anchorPoint, onEditEdgeLabel, onRevealNode, onFitNodes }: Props) {
   const run = useRun()
   const document = useGraph((graph) => graph.document)
   const edgeType = useSettings((settings) => settings.edgeType)
@@ -52,7 +42,7 @@ export function EdgeContextMenuItems({ edgeId, anchorPoint, onEditLabel, onRevea
         {fromLabel} → {toLabel}
       </MenuGroupLabel>
 
-      <MenuItem onClick={() => onEditLabel(edgeId, anchorPoint)}>
+      <MenuItem onClick={() => onEditEdgeLabel(edgeId, anchorPoint)}>
         {verb ? 'Edit Relation Label…' : 'Add Relation Label…'}
       </MenuItem>
       {verb && (
@@ -105,18 +95,13 @@ export function EdgeContextMenuItems({ edgeId, anchorPoint, onEditLabel, onRevea
         {verb ? `Hide "${truncate(verb, 20)}" Relations` : 'Hide Unlabeled Relations'}
       </MenuItem>
 
-      <Submenu label="Edge Shape" className="min-w-40">
-        <MenuRadioGroup
-          value={edgeType}
-          onValueChange={(value) => useSettings.setState({ edgeType: value as EdgeType })}
-        >
-          {EDGE_SHAPE_OPTIONS.map((option) => (
-            <MenuRadioItem key={option.value} value={option.value}>
-              {option.label}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </Submenu>
+      <RadioSubmenu
+        label="Edge Shape"
+        className="min-w-40"
+        value={edgeType}
+        options={EDGE_SHAPE_OPTIONS}
+        onValueChange={(edgeType) => useSettings.setState({ edgeType })}
+      />
 
       <MenuSeparator />
 

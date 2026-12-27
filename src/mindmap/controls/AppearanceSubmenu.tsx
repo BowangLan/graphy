@@ -1,13 +1,10 @@
+import { choices } from './options'
 import { Submenu } from './Submenu'
 import { MenuRadioGroup, MenuRadioItem, MenuSeparator } from '../../components/ui/menu'
 import { NODE_COLORS, type ColorMode, type NodeAppearance, type NodeColor } from '../../graph/model'
 import { getColorValue } from '../appearance/colors'
 
-const COLOR_MODE_OPTIONS: readonly { value: ColorMode; label: string }[] = [
-  { value: 'none', label: 'No Color' },
-  { value: 'left', label: 'Left Bar' },
-  { value: 'all', label: 'Full Border' },
-]
+const COLOR_MODE_OPTIONS = choices<ColorMode>({ none: 'No Color', left: 'Left Bar', all: 'Full Border' })
 
 type Props = {
   appearance: NodeAppearance

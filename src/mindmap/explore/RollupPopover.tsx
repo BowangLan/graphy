@@ -1,3 +1,4 @@
+import { choices } from '../controls/options'
 import { memo, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { ChoiceGroup } from '../../components/ui/choice-group'
@@ -14,22 +15,9 @@ import type { ExploreRollupHop, ExploreRollupSpec } from '../state/explore'
 import { useEntityTypes, useGraph } from '../state/store'
 import { getEntityTypeLabel } from './explore-helpers'
 
-const DIRECTION_OPTIONS: readonly {
-  value: ExploreRollupHop['direction']
-  label: string
-}[] = [
-  { value: 'in', label: 'In' },
-  { value: 'any', label: 'Any' },
-  { value: 'out', label: 'Out' },
-]
+const DIRECTION_OPTIONS = choices<ExploreRollupHop['direction']>({ in: 'In', any: 'Any', out: 'Out' })
 
-const AGG_OPTIONS: readonly { value: RollupAggregation; label: string }[] = [
-  { value: 'count', label: 'Count' },
-  { value: 'sum', label: 'Sum' },
-  { value: 'avg', label: 'Avg' },
-  { value: 'min', label: 'Min' },
-  { value: 'max', label: 'Max' },
-]
+const AGG_OPTIONS = choices<RollupAggregation>({ count: 'Count', sum: 'Sum', avg: 'Avg', min: 'Min', max: 'Max' })
 
 export type RollupPopoverProps = {
   entityType: EntityNodeType
@@ -69,14 +57,7 @@ export const RollupPopover = memo(function RollupPopover({
     [document, entityType, activeIds],
   )
 
-  const typeOptions = useMemo<SelectOption<EntityNodeType>[]>(
-    () =>
-      entityTypes.map((entity) => ({
-        value: entity.type,
-        label: entity.label,
-      })),
-    [entityTypes],
-  )
+  const typeOptions = useMemo(() => entityTypes.map(({ type, label }) => ({ value: type, label })), [entityTypes])
 
   const lastHopTarget = hops[hops.length - 1]?.targetType
   const targetPropertyOptions = useMemo<SelectOption<string>[]>(() => {

@@ -1,6 +1,6 @@
+import { ToolbarButton } from './ToolbarButton'
+import { UiIcon } from '../../components/ui/icons'
 import { memo, useMemo } from 'react'
-import { Button } from '../../components/ui/button'
-import { cn } from '../../components/ui/cn'
 import { Tooltip } from '../../components/ui/tooltip'
 import { computeHygieneReport } from '../../graph/queries'
 import { useExploreStore } from '../state/explore'
@@ -34,32 +34,20 @@ export const HygieneButton = memo(function HygieneButton() {
 
   return (
     <Tooltip label="Graph Hygiene" side="bottom">
-      <Button
-        variant="ghost"
+      <ToolbarButton
         aria-label="Graph Hygiene"
-        onMouseDown={(event) => event.preventDefault()}
         onClick={handleClick}
         aria-pressed={isCorralActive}
-        className={cn(
-          'border-border bg-surface px-2 text-sm',
-          isCorralActive && 'border-border-strong bg-hover text-foreground',
-        )}
+        active={isCorralActive}
+        className="px-2"
       >
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          aria-hidden="true"
-        >
+        <UiIcon width="13" height="13">
           <path d="M8 1.75 13.25 4v4.25c0 3-2.1 5.1-5.25 6-3.15-.9-5.25-3-5.25-6V4L8 1.75Z" />
           {debtCount === 0 ? <path d="m5.75 8.25 1.5 1.5 3-3.25" /> : <path d="M8 5.25v3.25M8 10.75v.5" />}
-        </svg>
+        </UiIcon>
         {hasMissing && <span aria-hidden="true" className="inline-block size-[5px] shrink-0 bg-danger" />}
         <span className="text-xs tabular-nums">{debtCount}</span>
-      </Button>
+      </ToolbarButton>
     </Tooltip>
   )
 })

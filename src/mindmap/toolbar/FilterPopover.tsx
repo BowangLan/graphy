@@ -1,17 +1,18 @@
+import { ToolbarButton } from './ToolbarButton'
+import { UiIcon } from '../../components/ui/icons'
 import { memo, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Checkbox } from '../../components/ui/checkbox'
-import { cn } from '../../components/ui/cn'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { Separator } from '../../components/ui/separator'
 import { Switch } from '../../components/ui/switch'
-import { isEntityNode, type NodeType } from '../../graph/model'
+import type { NodeType } from '../../graph/model'
 import { getEdgeVerbCounts } from '../../graph/queries'
 import { getSemanticEdgeStyle } from '../edges/semantic'
-import { getEntityTypeLabel } from '../explore/explore-helpers'
+import { countNodeTypes, entityEntries } from '../explore/explore-helpers'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import { useExploreStore } from '../state/explore'
-import { useEntityTypes, useGraph } from '../state/store'
+import { useGraph } from '../state/store'
 
 const HIDE_ALL_SENTINEL = '\u0000__none__'
 
@@ -24,7 +25,6 @@ type TypeFilterEntry = {
 /** Subtractive per-view filter for entity types and relationship verbs. */
 export const FilterPopover = memo(function FilterPopover() {
   const document = useGraph((graph) => graph.document)
-  const entityTypes = useEntityTypes()
 
   const hiddenTypes = useExploreStore((state) => state.hiddenTypes)
   const {
@@ -43,44 +43,13 @@ export const FilterPopover = memo(function FilterPopover() {
   const finalFocus = useReturnFocus(isOpen)
 
   const typeEntries = useMemo<TypeFilterEntry[]>(() => {
-    const counts = new Map<NodeType, number>()
-    const seen = new Set<NodeType>()
-    for (const node of document.nodes) {
-      counts.set(node.type, (counts.get(node.type) ?? 0) + 1)
+    const counts = countNodeTypes(document.nodes)
+    const entries: TypeFilterEntry[] = entityEntries(document, counts, true)
+    if (counts.has('text') || hiddenTypes.has('text')) {
+      entries.push({ type: 'text', label: 'Text', count: counts.get('text') ?? 0 })
     }
-
-    const entries: TypeFilterEntry[] = []
-    for (const entity of entityTypes) {
-      seen.add(entity.type)
-      entries.push({
-        type: entity.type,
-        label: entity.label,
-        count: counts.get(entity.type) ?? 0,
-      })
-    }
-
-    for (const node of document.nodes) {
-      if (isEntityNode(node) && !seen.has(node.type)) {
-        seen.add(node.type)
-        entries.push({
-          type: node.type,
-          label: getEntityTypeLabel(document, node.type),
-          count: counts.get(node.type) ?? 0,
-        })
-      }
-    }
-
-    const textCount = counts.get('text') ?? 0
-    if (textCount > 0 || hiddenTypes.has('text')) {
-      entries.push({
-        type: 'text',
-        label: 'Text',
-        count: textCount,
-      })
-    }
-
     return entries
-  }, [document, entityTypes, hiddenTypes])
+  }, [document, hiddenTypes])
 
   const verbCounts = useMemo(() => getEdgeVerbCounts(document), [document])
   const allLabels = useMemo(() => verbCounts.map((entry) => entry.label), [verbCounts])
@@ -102,29 +71,10 @@ export const FilterPopover = memo(function FilterPopover() {
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            onMouseDown={(event) => event.preventDefault()}
-            className={cn(
-              'h-8 border-border bg-surface px-2.5 text-sm',
-              isFiltered && 'border-border-strong bg-hover text-foreground',
-            )}
-          />
-        }
-      >
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          aria-hidden="true"
-        >
+      <PopoverTrigger render={<ToolbarButton active={isFiltered} />}>
+        <UiIcon width="13" height="13">
           <path d="M2 3h12L9.5 8.25v4.25l-3 1.5V8.25L2 3Z" />
-        </svg>
+        </UiIcon>
         <span>Filter</span>
         {isFiltered && <span className="text-xs text-foreground tabular-nums">· {activeCount}</span>}
       </PopoverTrigger>

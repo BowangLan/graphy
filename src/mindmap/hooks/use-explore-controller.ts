@@ -18,12 +18,12 @@ import { getEntityTypeConfig, getNodeSpec } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
 import { computeArrangePositions } from '../../graph/operations/arrange'
 import { placeBesideNeighbor, placeNodes, scopeDocument } from '../../graph/placement'
-import { computeHygieneReport, getTopologyLensMatches, getTypePropertyStats } from '../../graph/queries'
+import { computeHygieneReport, getTopologyLensMatches } from '../../graph/queries'
 import { getFocusedNodeId, getSelectedNodeIds, selectionOf } from '../../graph/state'
 import { useEventCallback } from '../../hooks/use-event-callback'
 import type { RowAnchorY } from '../edges/anchors'
 import type { Aperture } from '../edges/layout-helpers'
-import { getEntityTypeLabel, getSummonCandidates } from '../explore/explore-helpers'
+import { getEntityTypeLabel, getSummonCandidates, groupingKeys, neighborIds } from '../explore/explore-helpers'
 import { commitGroupDrop, groupDropPreview, resolveGroupDrop, visibleDragNodes } from '../explore/group-drop'
 import type { GroupMenuAnchor } from '../explore/GroupMenu'
 import { createStageCamera } from '../explore/stage-camera'
@@ -44,8 +44,6 @@ import type { CompareDiffKey, RowAnchorsChangeHandler, SheetRowColumn } from '..
 import { NODE_GUTTER } from '../nodes/gutter'
 import type { ScreenChromeScene } from '../overlays/draw-screen-chrome'
 import type {
-  ActiveGroupDrag,
-  AxisDragPreview,
   GhostSlotPreview,
   GroupDropPreview,
   SummonFootprint,
@@ -166,14 +164,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 function hasAnyWritableDropTarget(groups: readonly GroupContainer[] | undefined): boolean {
-  if (!groups?.length) return false
-  for (const group of groups) {
-    if (group.dropTarget) return true
-    if (group.subGroups && hasAnyWritableDropTarget(group.subGroups)) {
-      return true
-    }
-  }
-  return false
+  return groups?.some((group) => group.dropTarget || hasAnyWritableDropTarget(group.subGroups)) ?? false
 }
 
 /**
@@ -210,16 +201,13 @@ export function useExploreController({
   const activeLens = useExploreStore((s) => s.activeLens)
   const soloGroupId = useExploreStore((s) => s.soloGroupId)
   const walkAnchor = useExploreStore((s) => s.walkAnchor)
-  const hiddenTypes = useExploreStore((s) => s.hiddenTypes)
-  const hiddenEdgeLabels = useExploreStore((s) => s.hiddenEdgeLabels)
-  const hideUnconnectedByFilter = useExploreStore((s) => s.hideUnconnectedByFilter)
+  const activeView = useExploreStore(getActiveView)
+  const { hiddenTypes, hiddenEdgeLabels, hideUnconnectedByFilter } = activeView.filter
   const workingSetIds = useExploreStore((s) => s.workingSetIds)
   const pulledProxyIds = useExploreStore((s) => s.pulledProxyIds)
   const summon = useExploreStore((s) => s.summon)
   const hoveredProvenance = useExploreStore((s) => s.hoveredProvenance)
-  const curtainMode = useExploreStore((s) => s.curtainMode)
-  const edgeLabelMode = useExploreStore((s) => s.edgeLabelMode)
-  const semanticEdgeStyles = useExploreStore((s) => s.semanticEdgeStyles)
+  const { curtainMode, edgeLabelMode, semanticEdgeStyles } = activeView.display
 
   // Trace and Paths default to the Full Unfiltered Graph for safety unless
   // the user explicitly opts into applying the active view's filters.
@@ -245,7 +233,6 @@ export function useExploreController({
   const apertureHalfSizeRef = useRef(DEFAULT_APERTURE_HALF_SIZE)
   const apertureRef = useRef<Aperture | null>(null)
   const draggingNodeIdRef = useRef<string | null>(null)
-  const axisDragPreviewRef = useRef<AxisDragPreview | null>(null)
   const groupDropPreviewRef = useRef<GroupDropPreview | null>(null)
   const groupDragRef = useRef<GroupDrag | null>(null)
 
@@ -274,42 +261,23 @@ export function useExploreController({
       canvasRef.current?.requestDraw()
     }
 
+    const toggleAperture = (held: boolean) => {
+      if (held === isXHeldRef.current) return
+      isXHeldRef.current = held
+      syncAperture()
+    }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Alt') {
-        isAltHeldRef.current = true
-      }
-      if (
-        (event.key === 'x' || event.key === 'X') &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !isEditableElement(event.target)
-      ) {
-        if (!isXHeldRef.current) {
-          isXHeldRef.current = true
-          syncAperture()
-        }
-      }
+      if (event.key === 'Alt') isAltHeldRef.current = true
+      if (event.key.toLowerCase() !== 'x' || event.metaKey || event.ctrlKey || event.altKey) return
+      if (!isEditableElement(event.target)) toggleAperture(true)
     }
-
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key === 'Alt') {
-        isAltHeldRef.current = false
-      }
-      if (event.key === 'x' || event.key === 'X') {
-        if (isXHeldRef.current) {
-          isXHeldRef.current = false
-          syncAperture()
-        }
-      }
+      if (event.key === 'Alt') isAltHeldRef.current = false
+      if (event.key.toLowerCase() === 'x') toggleAperture(false)
     }
-
     const onBlur = () => {
       isAltHeldRef.current = false
-      if (isXHeldRef.current) {
-        isXHeldRef.current = false
-        syncAperture()
-      }
+      toggleAperture(false)
     }
 
     const onWheel = (event: WheelEvent) => {
@@ -348,7 +316,6 @@ export function useExploreController({
     [canvasRef],
   )
 
-  const activeView = useExploreStore(getActiveView)
   const arrangeLayout = useExploreStore((s) => s.arrangePreview?.layout)
   const viewSpec = activeView.spec
   const viewGrouping = activeView.grouping
@@ -636,9 +603,9 @@ export function useExploreController({
   )
 
   const getSheetColumnsForNode = useCallback(
-    (nodeId: string, nodeType: NodeType): readonly SheetRowColumn[] | undefined => {
+    (nodeId: string): readonly SheetRowColumn[] | undefined => {
       if (satelliteIds.has(nodeId)) return undefined
-      return layout?.sheetColumnsByNodeId?.get(nodeId) ?? layout?.sheetColumns?.get(nodeType)
+      return layout?.sheetColumnsByNodeId?.get(nodeId)
     },
     [layout, satelliteIds],
   )
@@ -666,8 +633,6 @@ export function useExploreController({
     const headers = computeNeutralColumnHeaders(baseDoc, createCardSizeOf(baseDoc, collapsedHeightOf))
     return headers.length > 0 ? headers : undefined
   }, [layout, viewMode, baseDoc, collapsedHeightOf])
-
-  const effectiveSheetHeaders = layout?.sheetHeaders ?? neutralSheetHeaders
 
   // The camera follows layouts as they open and close.
   const [stageCamera] = useState(createStageCamera)
@@ -997,23 +962,14 @@ export function useExploreController({
   // Creation and connection gestures allow a margin outside the lane.
   const getAxisLaneAt = useCallback(
     (point: Point): AxisLaneDropTarget | null => {
-      const geom = layout?.axisGeometry
-      if (!geom) return null
+      const lanes = layout?.groups
+      if (!lanes?.length || layout?.cardGridMeta) return null
+      if (lanes[0].kind !== 'property' && lanes[0].kind !== 'timeline') return null
       const lane =
-        geom.lanes.find((candidate) => contains(candidate.rect, point)) ??
-        geom.lanes.find(
-          (candidate) =>
-            point.x >= candidate.rect.x &&
-            point.x <= candidate.rect.x + candidate.rect.width &&
-            point.y >= candidate.rect.y - 32 &&
-            point.y <= candidate.rect.y + candidate.rect.height + 80,
-        )
-      if (!lane) return null
-      return {
-        entityType: geom.entityType,
-        propertyKey: geom.propertyKey,
-        value: lane.value,
-      }
+        lanes.find(({ rect }) => contains(rect, point)) ??
+        lanes.find(({ rect }) => contains({ ...rect, y: rect.y - 32, height: rect.height + 112 }, point))
+      if (!lane?.entityType || lane.propertyKey === undefined) return null
+      return { entityType: lane.entityType, propertyKey: lane.propertyKey, value: lane.propertyValue ?? null }
     },
     [layout],
   )
@@ -1173,7 +1129,6 @@ export function useExploreController({
 
   const endDrag = () => {
     draggingNodeIdRef.current = null
-    axisDragPreviewRef.current = null
     groupDropPreviewRef.current = null
     dragRef.current = null
     setDragOverrides(null)
@@ -1194,19 +1149,13 @@ export function useExploreController({
     if (dragId && !dragRef.current?.locked && layout?.groups?.length) {
       const { graph } = store.getState()
       const drop = world ? resolveGroupDrop(graph, layout.groups, world, dragId, visibleNodeIds) : null
-      const preview: GroupDropPreview | null =
-        drop?.kind === 'assign' ? groupDropPreview(graph.document, drop) : null
-      groupDropPreviewRef.current = preview
-      axisDragPreviewRef.current =
-        layout.axisGeometry && drop?.kind === 'assign' && preview
-          ? { ...preview, targetLaneKey: drop.target.label }
-          : null
+      groupDropPreviewRef.current = drop?.kind === 'assign' ? groupDropPreview(graph.document, drop) : null
       needsDraw = true
     }
 
     if (
       layout?.groups?.length ||
-      effectiveSheetHeaders?.length ||
+      neutralSheetHeaders?.length ||
       layout?.pivotGeometry ||
       layout?.ribbonGeometry ||
       layout?.corralGeometry ||
@@ -1320,21 +1269,14 @@ export function useExploreController({
     // 1. Screen-space targets first (Portal Chips & Peripheral Bearing Ticks)
     const screenHit = hits.findScreenAt(screen)
     if (screenHit) {
-      if (screenHit.kind === 'portal-chip') {
+      if (screenHit.kind === 'portal-chip' || isAltHeldRef.current || additive) {
         useExploreStore.getState().pullProxy(screenHit.nodeId)
         syncProxyViewport()
-        return true
+      } else {
+        run(ops.selectNodes([screenHit.nodeId]))
+        onRevealNode(screenHit.nodeId)
       }
-      if (screenHit.kind === 'bearing-tick') {
-        if (isAltHeldRef.current || additive) {
-          useExploreStore.getState().pullProxy(screenHit.nodeId)
-          syncProxyViewport()
-        } else {
-          run(ops.selectNodes([screenHit.nodeId]))
-          onRevealNode(screenHit.nodeId)
-        }
-        return true
-      }
+      return true
     }
 
     // 2. World-space chrome targets
@@ -1358,38 +1300,29 @@ export function useExploreController({
         return true
       }
 
-      case 'group-style':
-        explore.setGroupItemStyle(worldHit.groupId, worldHit.style)
-        return true
-
       case 'group-tidy':
         explore.tidyGroup(worldHit.groupId)
         return true
 
+      case 'sheet-sort':
       case 'group-sort': {
-        const toggleDir = (key?: string | null, dir?: 'asc' | 'desc') =>
-          key === worldHit.key && dir === 'asc' ? 'desc' : 'asc'
-        const curView = getActiveView(explore)
-        if (curView.spec.kind === 'graph' && !curView.spec.groupingMode && worldHit.entityType) {
-          const sort = curView.spec.columns?.[worldHit.entityType]?.sort
-          const dir = toggleDir(sort?.key, sort?.dir)
-          explore.updateActiveViewSpec((spec) =>
-            updateGraphColumn(spec, worldHit.entityType!, {
-              sort: { key: worldHit.key, dir },
-            }),
-          )
+        const { key, entityType } = worldHit
+        const { spec, grouping } = getActiveView(explore)
+        const nextDir = (current?: string | null, dir?: 'asc' | 'desc') =>
+          current === key && dir === 'asc' ? 'desc' : 'asc'
+
+        if (entityType && spec.kind === 'graph' && (!spec.groupingMode || worldHit.kind === 'sheet-sort')) {
+          const current = spec.columns?.[entityType]?.sort
+          const sort = { key, dir: nextDir(current?.key, current?.dir) } as const
+          explore.updateActiveViewSpec((prev) => updateGraphColumn(prev, entityType, { sort }))
+        } else if (worldHit.kind === 'sheet-sort') {
+          if (spec.kind === 'sheet' && spec.config.entityType === entityType) {
+            updateSheet(({ sortKey, sortDir }) => ({ sortKey: key, sortDir: nextDir(sortKey, sortDir) }))
+          }
         } else {
-          const curSort =
-            curView.spec.kind === 'sheet' && curView.spec.config.sortKey
-              ? {
-                  key: curView.spec.config.sortKey,
-                  dir: curView.spec.config.sortDir,
-                }
-              : curView.grouping.sort
-          explore.setViewSort({
-            key: worldHit.key,
-            dir: toggleDir(curSort?.key, curSort?.dir),
-          })
+          const sheet = spec.kind === 'sheet' && spec.config.sortKey ? spec.config : null
+          const dir = nextDir(sheet?.sortKey ?? grouping.sort?.key, sheet?.sortDir ?? grouping.sort?.dir)
+          explore.setViewSort({ key, dir })
         }
         return true
       }
@@ -1411,34 +1344,6 @@ export function useExploreController({
         return true
       }
 
-      case 'sheet-sort': {
-        const toggleDir = (key?: string | null, dir?: 'asc' | 'desc') =>
-          key === worldHit.key && dir === 'asc' ? 'desc' : 'asc'
-        // Changes the view's spec, as an inspection can be open above it.
-        explore.updateActiveViewSpec((spec) => {
-          if (spec.kind === 'graph') {
-            const sort = spec.columns?.[worldHit.entityType]?.sort
-            const dir = toggleDir(sort?.key, sort?.dir)
-            return updateGraphColumn(spec, worldHit.entityType, {
-              sort: { key: worldHit.key, dir },
-            })
-          }
-          if (spec.kind !== 'sheet' || spec.config.entityType !== worldHit.entityType) {
-            return spec
-          }
-          const { sortKey, sortDir } = spec.config
-          return {
-            ...spec,
-            config: {
-              ...spec.config,
-              sortKey: worldHit.key,
-              sortDir: toggleDir(sortKey, sortDir),
-            },
-          }
-        })
-        return true
-      }
-
       case 'sheet-action': {
         if (worldHit.action === 'rollup') {
           setRollupPopover({
@@ -1454,10 +1359,7 @@ export function useExploreController({
           return true
         }
         if (worldHit.action === 'group') {
-          const stats = getTypePropertyStats(scopedDoc, worldHit.entityType).filter(
-            (s) => !s.isCurrency && s.distinctValues.length >= 2 && s.distinctValues.length <= 12,
-          )
-          const keys = stats.map((s) => s.key)
+          const keys = groupingKeys(scopedDoc, worldHit.entityType)
           // Goes through each key, then back to ungrouped.
           updateSheet(({ groupBy }) => ({
             groupBy: keys[groupBy ? keys.indexOf(groupBy) + 1 : 0] ?? null,
@@ -1498,14 +1400,7 @@ export function useExploreController({
       }
 
       case 'ribbon-expand': {
-        const neighbors = new Set<string>()
-        for (const edge of scopedDoc.edges) {
-          if (edge.from.nodeId === worldHit.nodeId) {
-            neighbors.add(edge.to.nodeId)
-          } else if (edge.to.nodeId === worldHit.nodeId) {
-            neighbors.add(edge.from.nodeId)
-          }
-        }
+        const neighbors = neighborIds(scopedDoc, worldHit.nodeId)
         if (neighbors.size > 0) {
           explore.setActiveMode((prev) => {
             if (prev?.kind !== 'ribbon') return prev
@@ -1520,6 +1415,10 @@ export function useExploreController({
   })
 
   // Build world-chrome scene snapshot for `drawWorldUnderlay` / `drawWorldOverlay`.
+  const originPositions = useMemo(
+    () => (layout?.ribbonGeometry ? new Map(baseDoc.nodes.map(({ id, x, y }) => [id, { x, y }])) : null),
+    [layout?.ribbonGeometry, baseDoc.nodes],
+  )
   const buildWorldChromeScene = useCallback(
     (placedDoc: MindMapDocument): WorldChromeScene => {
       const sheetGroupBy =
@@ -1527,39 +1426,29 @@ export function useExploreController({
           ? new Map([[layoutMode.entityType, layoutMode.groupBy]])
           : undefined
 
-      const activeGroupDrag: ActiveGroupDrag | null = groupDragRef.current
-        ? {
-            groupId: groupDragRef.current.groupId,
-            delta: groupDragRef.current.delta,
-          }
-        : null
-
       return {
         document: placedDoc,
         heightOf,
         widthOf,
         hoveredWorldPoint: lastWorldPointRef.current,
         groups: layout?.groups,
-        activeGroupDrag,
+        activeGroupDrag: groupDragRef.current,
         groupDropPreview: groupDropPreviewRef.current,
         activeGroupSort: viewGrouping.sort ?? null,
         soloGroupId,
         cardGridMeta: layout?.cardGridMeta ?? null,
         timelineMeta: layout?.timelineMeta ?? null,
         editableHeaders: layoutMode === null,
-        sheetHeaders: effectiveSheetHeaders,
+        sheetHeaders: neutralSheetHeaders,
         sheetSortBy: layout?.sheetSortBy,
         sheetGroupBy,
         sheetAlignNeighbors: layoutMode?.kind === 'sheet' ? layoutMode.alignNeighbors : false,
         sheetFilterActive: layoutMode?.kind === 'sheet' && layoutMode.filterQuery.trim().length > 0,
-        axisGeometry: layout?.axisGeometry,
-        dragPreview: axisDragPreviewRef.current,
         gravityGeometry: layout?.gravityGeometry,
         compareGeometry: layout?.compareGeometry,
         pivotGeometry: layout?.pivotGeometry,
         ribbonGeometry: layout?.ribbonGeometry,
-        originPositions:
-          layoutMode?.kind === 'ribbon' ? new Map(baseDoc.nodes.map(({ id, x, y }) => [id, { x, y }])) : null,
+        originPositions,
         corralGeometry: layout?.corralGeometry,
         summonFootprints,
         ghostSlot: ghostSlotRef.current,
@@ -1573,11 +1462,11 @@ export function useExploreController({
       layoutMode,
       heightOf,
       widthOf,
-      effectiveSheetHeaders,
+      neutralSheetHeaders,
       layout,
       viewGrouping.sort,
       soloGroupId,
-      baseDoc,
+      originPositions,
       summonFootprints,
       ghostSlotRef,
       hoveredProvenance,

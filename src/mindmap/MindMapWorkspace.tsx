@@ -222,9 +222,18 @@ export function MindMapWorkspace({ canvasRef, heightOf, initialPresetId }: Props
     [loadDocument],
   )
 
+  const selectionActions = {
+    onRevealNode: revealNode,
+    onTrace: handleTrace,
+    onFindPaths: handleFindPaths,
+    onUnrollRibbon: handleUnrollRibbon,
+    onCompare: handleCompare,
+    onExpandHops: handleExpandHops,
+  }
   return (
     <>
       <MindMapCanvas
+        {...selectionActions}
         canvasRef={canvasRef}
         heightOf={heightOf}
         placementRef={placementRef}
@@ -233,16 +242,10 @@ export function MindMapWorkspace({ canvasRef, heightOf, initialPresetId }: Props
         onOpenHelp={openHelp}
         onOpenSettings={openSettings}
         onOpenTypes={openTypes}
-        onRevealNode={revealNode}
         onShowAll={showAll}
-        onTrace={handleTrace}
-        onFindPaths={handleFindPaths}
-        onCompare={handleCompare}
-        onUnrollRibbon={handleUnrollRibbon}
         onPreviewArrange={previewArrange}
         onApplyArrangePreview={applyArrangePreview}
         onCancelArrangePreview={cancelArrangePreview}
-        onExpandHops={handleExpandHops}
         onCameraChange={repaintOverlays}
         onFocusGroup={handleFocusGroup}
         onFitAllGroups={handleFitAllGroups}
@@ -271,14 +274,7 @@ export function MindMapWorkspace({ canvasRef, heightOf, initialPresetId }: Props
         onCancelArrangePreview={cancelArrangePreview}
         onRevealNode={revealNode}
       />
-      <SelectionDock
-        onRevealNode={revealNode}
-        onTrace={handleTrace}
-        onFindPaths={handleFindPaths}
-        onUnrollRibbon={handleUnrollRibbon}
-        onCompare={handleCompare}
-        onExpandHops={handleExpandHops}
-      />
+      <SelectionDock {...selectionActions} />
       <SummonStrip onCommitted={revealNode} />
       <CommandQueryDialog onRevealNode={revealNode} />
       <FullNotesDialog onJumpToNode={revealNode} />

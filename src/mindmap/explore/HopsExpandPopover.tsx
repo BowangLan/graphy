@@ -1,3 +1,4 @@
+import { choices } from '../controls/options'
 import { StripButton } from './StripButton'
 import { memo, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/button'
@@ -9,20 +10,9 @@ import { getEdgeVerbCounts } from '../../graph/queries'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import { useGraph } from '../state/store'
 
-const DEPTH_OPTIONS: readonly { value: '1' | '2' | '3'; label: string }[] = [
-  { value: '1', label: '1' },
-  { value: '2', label: '2' },
-  { value: '3', label: '3' },
-]
+const DEPTH_OPTIONS = choices({ '1': '1', '2': '2', '3': '3' })
 
-const DIRECTION_OPTIONS: readonly {
-  value: 'in' | 'both' | 'out'
-  label: string
-}[] = [
-  { value: 'in', label: 'Incoming' },
-  { value: 'both', label: 'Both' },
-  { value: 'out', label: 'Outgoing' },
-]
+const DIRECTION_OPTIONS = choices({ in: 'Incoming', both: 'Both', out: 'Outgoing' })
 
 export type HopsExpandPopoverProps = {
   seedIds: readonly string[]

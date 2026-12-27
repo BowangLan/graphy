@@ -1,3 +1,4 @@
+import { UiIcon } from '../../components/ui/icons'
 import type { ViewKind } from '../state/explore'
 
 const PATHS: Record<ViewKind, string> = {
@@ -12,17 +13,8 @@ type Props = { kind: ViewKind; size?: number; className?: string }
 
 export function ViewKindIcon({ kind, size = 13, className }: Props) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      aria-hidden="true"
-      className={className}
-    >
+    <UiIcon width={size} height={size} className={className}>
       <path d={PATHS[kind]} />
-    </svg>
+    </UiIcon>
   )
 }

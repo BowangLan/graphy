@@ -27,24 +27,23 @@ export function ChangeTypeSubmenu({ currentType, entityTypes, onSelectType, onOp
         {entityTypes.length > 0 && <MenuSeparator />}
         {entityTypes.map((entity) => (
           <MenuRadioItem key={entity.type} value={entity.type}>
-            <span className="flex items-center gap-2">
-              <span
-                style={{
-                  color: getNodeColor({
-                    color: entity.color,
-                    colorMode: entity.colorMode,
-                  }),
-                }}
-              >
-                <Icon name={entity.icon} />
-              </span>
-              <span className="truncate">{entity.label}</span>
-            </span>
+            <EntityMenuLabel entity={entity} />
           </MenuRadioItem>
         ))}
       </MenuRadioGroup>
       <MenuSeparator />
       <MenuItem onClick={onOpenTypes}>Manage Entity Types…</MenuItem>
     </Submenu>
+  )
+}
+
+export function EntityMenuLabel({ entity }: { entity: EntityTypeConfig }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span style={{ color: getNodeColor(entity) }}>
+        <Icon name={entity.icon} />
+      </span>
+      <span className="truncate">{entity.label}</span>
+    </span>
   )
 }

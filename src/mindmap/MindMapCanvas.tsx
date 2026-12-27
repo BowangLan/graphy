@@ -6,20 +6,19 @@ import type { CanvasHandle } from '../canvas/types'
 import type { Point, Size } from '../geometry'
 import { boundsOf, centerOn } from '../graph/geometry'
 import { getNodeRect, type HeightOf } from '../graph/layout'
-import type { LayoutType } from '../graph/layouts'
 import type { EntityNode, MindMapDocument, MindMapNode, NodeType } from '../graph/model'
 import { createNode, getNodeSpec } from '../graph/node-types'
 import * as ops from '../graph/operations'
 import { getFocusedNodeId, getSelectedNodeIds } from '../graph/state'
-import { CanvasContextMenu } from './controls/CanvasContextMenu'
-import { EdgeLabelPopover } from './controls/EdgeLabelPopover'
+import { CanvasContextMenu, type WorkspaceActions } from './controls/CanvasContextMenu'
+import { RelationshipPopover, type EdgeLabelAnchor } from './controls/RelationshipPopover'
 import { NodeActionBar } from './controls/NodeActionBar'
 import type { ContextMenuState } from './controls/types'
 import { drawApertureFrame, drawEdges } from './edges/draw-edges'
 import type { Hovered } from './edges/highlight'
 import { findEdgeAt } from './edges/hit-test'
 import { EntityTypePopover } from './entity-types/EntityTypePopover'
-import { GroupMenu, MatrixConnectPopover, RollupPopover } from './explore'
+import { GroupMenu, RollupPopover } from './explore'
 import { findPairEdge } from './explore/explore-helpers'
 import { useConnectionDrag } from './hooks/use-connection-drag'
 import { useEdgeFlow } from './hooks/use-edge-flow'
@@ -42,27 +41,13 @@ import { useSettings } from './state/settings'
 import { useGraph, useMindMapStore } from './state/store'
 import { CanvasActions } from './toolbar/CanvasActions'
 
-type Props = {
+type Props = WorkspaceActions & {
+  activeType: NodeType
   canvasRef: RefObject<CanvasHandle | null>
   heightOf: HeightOf
   /** Filled in with what's on the canvas, for the UI around it. */
   placementRef: RefObject<Placement | null>
   onPlacementChange: () => void
-  /** The type of node to add. */
-  activeType: NodeType
-  onOpenHelp: () => void
-  onOpenSettings: () => void
-  onOpenTypes: () => void
-  onRevealNode: (nodeId: string) => void
-  onShowAll: () => void
-  onTrace: (nodeId: string, direction: 'upstream' | 'downstream') => void
-  onFindPaths: (fromId: string, toId: string) => void
-  onCompare: (nodeIds: readonly string[]) => void
-  onUnrollRibbon: () => void
-  onPreviewArrange: (layout: LayoutType) => void
-  onApplyArrangePreview: () => void
-  onCancelArrangePreview?: () => void
-  onExpandHops: (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both') => void
   onCameraChange?: (camera: Camera) => void
   onFocusGroup?: (group: GroupSummary) => void
   onFitAllGroups?: () => void
@@ -82,23 +67,12 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   placementRef,
   onPlacementChange,
   activeType,
-  onOpenHelp,
-  onOpenSettings,
-  onOpenTypes,
-  onRevealNode,
-  onShowAll,
-  onTrace,
-  onFindPaths,
-  onCompare,
-  onUnrollRibbon,
-  onPreviewArrange,
-  onApplyArrangePreview,
-  onCancelArrangePreview,
-  onExpandHops,
   onCameraChange,
   onFocusGroup,
   onFitAllGroups,
+  ...actions
 }: Props) {
+  const { onRevealNode, onOpenHelp, onOpenSettings } = actions
   const store = useMindMapStore()
   const { run } = store.getState()
   const map = useGraph((graph) => graph.document)
@@ -112,10 +86,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const [hovered, setHovered] = useState<Hovered>(null)
   const [hoveredRealNodeId, setHoveredRealNodeId] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
-  const [edgeLabelPopover, setEdgeLabelPopover] = useState<{
-    edgeId: string
-    anchorPoint: { x: number; y: number }
-  } | null>(null)
+  const [edgeLabelPopover, setEdgeLabelPopover] = useState<EdgeLabelAnchor | null>(null)
   const ghostSlotRef = useRef<GhostSlotPreview | null>(null)
   /** Every pass of a frame draws the same nodes, so the first computes them. */
   const frameDocRef = useRef<MindMapDocument | null>(null)
@@ -160,26 +131,12 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     })
   }, [store, canvasRef, placementRef, heightOf])
 
-  const addChild = useCallback(
-    (nodeId: string) => {
-      if (run(ops.addChild(nodeId))) revealSelection()
-    },
-    [run, revealSelection],
-  )
-
-  const addSibling = useCallback(
-    (nodeId: string) => {
-      if (run(ops.addSibling(nodeId))) revealSelection()
-    },
-    [run, revealSelection],
-  )
-
-  const addParent = useCallback(
-    (nodeId: string) => {
-      if (run(ops.addParent(nodeId))) revealSelection()
-    },
-    [run, revealSelection],
-  )
+  const { addChild, addSibling, addParent } = useMemo(() => {
+    const add = (operation: typeof ops.addChild) => (nodeId: string) => {
+      if (run(operation(nodeId))) revealSelection()
+    }
+    return { addChild: add(ops.addChild), addSibling: add(ops.addSibling), addParent: add(ops.addParent) }
+  }, [run, revealSelection])
 
   const fitNodes = useCallback(
     (nodeIds: readonly string[]) => {
@@ -393,7 +350,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     (itemId: string | null, point: Point | null) => {
       pointerEvents.onHover(itemId, point)
       const realId = itemId && !isProxyNodeId(itemId) ? itemId : null
-      setHoveredRealNodeId((prev) => (prev === realId ? prev : realId))
+      setHoveredRealNodeId(realId)
     },
     [pointerEvents],
   )
@@ -403,12 +360,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     shown: { nodes: explore.placedNodes, widthOf: explore.widthOf },
     cancelConnection,
     revealSelection,
-    onOpenHelp,
-    onOpenSettings,
-    onCompare,
-    onUnrollRibbon,
-    onCancelArrangePreview,
-    onExpandHops,
+    ...actions,
     onFocusGroup,
     onFitAllGroups,
   })
@@ -493,7 +445,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       const isProxy = isProxyNodeId(id)
       const satMeta = !isProxy ? satelliteMetaById.get(id) : undefined
       // Unfolded nodes and floating satellites are cards, even in a table.
-      const sheetCols = isProxy || id === unfoldedNodeId ? undefined : getSheetColumnsForNode(id, type)
+      const sheetCols = isProxy || id === unfoldedNodeId ? undefined : getSheetColumnsForNode(id)
       const cmpKeys = !isProxy && explore.compareNodeIds?.includes(id) ? explore.compareKeys : undefined
       const customW =
         isProxy || id === unfoldedNodeId || cmpKeys !== undefined || explore.pivotTileType === type
@@ -622,24 +574,8 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         />
       )}
 
-      <MatrixConnectPopover
-        open={explore.matrixConnect !== null}
-        onOpenChange={(open) => {
-          if (!open) explore.setMatrixConnect(null)
-        }}
-        fromNodeId={explore.matrixConnect?.fromNodeId ?? null}
-        toNodeId={explore.matrixConnect?.toNodeId ?? null}
-        anchorPoint={explore.matrixConnect?.anchorPoint ?? null}
-      />
-
-      <EdgeLabelPopover
-        open={edgeLabelPopover !== null}
-        onOpenChange={(open) => {
-          if (!open) setEdgeLabelPopover(null)
-        }}
-        edgeId={edgeLabelPopover?.edgeId ?? null}
-        anchorPoint={edgeLabelPopover?.anchorPoint ?? null}
-      />
+      <RelationshipPopover target={explore.matrixConnect} onClose={() => explore.setMatrixConnect(null)} />
+      <RelationshipPopover target={edgeLabelPopover} onClose={() => setEdgeLabelPopover(null)} />
 
       <NodeActionBar
         canvasRef={canvasRef}
@@ -663,25 +599,13 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         onAddChild={addChild}
         onAddSibling={addSibling}
         onAddParent={addParent}
-        onRevealNode={onRevealNode}
+        {...actions}
         onFitNodes={fitNodes}
-        onShowAll={onShowAll}
         onResetZoom={resetZoom}
-        onTrace={onTrace}
-        onFindPaths={onFindPaths}
-        onUnrollRibbon={onUnrollRibbon}
-        onCompare={onCompare}
-        onExpandHops={onExpandHops}
         onConnectPair={handleConnectPair}
         onEditEdgeLabel={handleEditEdgeLabel}
         onJumpToNode={handleJumpToNode}
         onDismissProxy={handleDismissProxy}
-        onPreviewArrange={onPreviewArrange}
-        onApplyArrangePreview={onApplyArrangePreview}
-        onCancelArrangePreview={onCancelArrangePreview ?? (() => {})}
-        onOpenTypes={onOpenTypes}
-        onOpenHelp={onOpenHelp}
-        onOpenSettings={onOpenSettings}
       />
     </>
   )

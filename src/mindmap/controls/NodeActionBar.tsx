@@ -1,13 +1,5 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-  type RefObject,
-} from 'react'
+import { useEventCallback } from '../../hooks/use-event-callback'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { CanvasHandle } from '../../canvas/types'
 import { cn } from '../../components/ui/cn'
 import {
@@ -94,41 +86,18 @@ export const NodeActionBar = memo(function NodeActionBar({
   // leave so crossing the gap from node to toolbar never drops hover.
   const [stickyHoverId, setStickyHoverId] = useState<string | null>(null)
   const [isBarHovered, setIsBarHovered] = useState(false)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
   if (!isSuppressed && hoveredNodeId && hoveredNodeId !== stickyHoverId) {
     setStickyHoverId(hoveredNodeId)
   }
 
-  const clearTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-  }, [])
-
   useEffect(() => {
-    clearTimer()
-    if (
-      isSuppressed ||
-      hoveredNodeId !== null ||
-      isBarHovered ||
-      moreMenuNodeId !== null ||
-      stickyHoverId === null
-    ) {
-      return clearTimer
-    }
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null
-      setStickyHoverId(null)
-    }, HOVER_LEAVE_MS)
-    return clearTimer
-  }, [hoveredNodeId, stickyHoverId, isBarHovered, isSuppressed, moreMenuNodeId, clearTimer])
-
-  const effectiveHoverId = isSuppressed ? null : (hoveredNodeId ?? stickyHoverId)
+    if (isSuppressed || hoveredNodeId || isBarHovered || moreMenuNodeId || !stickyHoverId) return
+    const timer = setTimeout(() => setStickyHoverId(null), HOVER_LEAVE_MS)
+    return () => clearTimeout(timer)
+  }, [hoveredNodeId, stickyHoverId, isBarHovered, isSuppressed, moreMenuNodeId])
 
   // Target precedence: open More menu -> hovered node -> single-selected node.
-  const candidateId = isSuppressed ? null : (moreMenuNodeId ?? effectiveHoverId ?? singleSelectedId)
+  const candidateId = isSuppressed ? null : (moreMenuNodeId ?? hoveredNodeId ?? stickyHoverId ?? singleSelectedId)
 
   const targetNode = candidateId ? (nodes.find((node) => node.id === candidateId) ?? null) : null
 
@@ -150,75 +119,37 @@ export const NodeActionBar = memo(function NodeActionBar({
   const safeBottom = singleSelectedId !== null ? 60 : 16
 
   const barRef = useRef<HTMLDivElement>(null)
-  const syncStateRef = useRef({
-    nodeId: activeNode?.id ?? null,
-    isHoverOnly,
-    safeTop,
-    safeBottom,
-    isMoreOpen: moreMenuNodeId !== null,
-  })
-
-  const syncPosition = useCallback(() => {
+  const syncPosition = useEventCallback(() => {
     const el = barRef.current
     const canvas = canvasRef.current
-    const { nodeId, isHoverOnly: hoverOnly, safeTop: top, safeBottom: bottom, isMoreOpen } = syncStateRef.current
-    if (!el || !canvas || !nodeId) return
+    if (!el || !canvas || !activeNode) return
 
     const hide = () => {
       el.style.visibility = 'hidden'
       el.style.pointerEvents = 'none'
     }
 
-    if (!isMoreOpen && canvas.isGestureActive()) {
-      hide()
-      return
-    }
+    const minZoom = isHoverOnly ? MIN_HOVER_ZOOM : MIN_SELECT_ZOOM
+    if (moreMenuNodeId === null && (canvas.isGestureActive() || canvas.getZoom() < minZoom)) return hide()
+    const nodeRect = canvas.getItemScreenRect(activeNode.id)
+    if (!nodeRect) return hide()
 
-    const zoom = canvas.getZoom()
-    const minZoom = hoverOnly ? MIN_HOVER_ZOOM : MIN_SELECT_ZOOM
-    if (!isMoreOpen && zoom < minZoom) {
-      hide()
-      return
-    }
-
-    const nodeRect = canvas.getItemScreenRect(nodeId)
-    if (!nodeRect) {
-      hide()
-      return
-    }
-
-    const viewport = canvas.getViewportSize()
-    const barSize = {
-      width: el.offsetWidth || 192,
-      height: el.offsetHeight || 32,
-    }
     const placement = computeActionBarPlacement({
       nodeRect,
-      barSize,
-      viewport,
-      safeTop: top,
-      safeBottom: bottom,
+      barSize: { width: el.offsetWidth || 192, height: el.offsetHeight || 32 },
+      viewport: canvas.getViewportSize(),
+      safeTop,
+      safeBottom,
     })
-
-    if (!placement.visible) {
-      hide()
-      return
-    }
+    if (!placement.visible) return hide()
 
     el.dataset.placement = placement.placement
     el.style.transform = `translate3d(${placement.x}px, ${placement.y}px, 0)`
     el.style.visibility = 'visible'
     el.style.pointerEvents = 'auto'
-  }, [canvasRef])
+  })
 
   useLayoutEffect(() => {
-    syncStateRef.current = {
-      nodeId: activeNode?.id ?? null,
-      isHoverOnly,
-      safeTop,
-      safeBottom,
-      isMoreOpen: moreMenuNodeId !== null,
-    }
     onRegisterSync(syncPosition)
     syncPosition()
     return () => onRegisterSync(null)

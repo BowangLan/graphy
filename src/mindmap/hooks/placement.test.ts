@@ -336,16 +336,15 @@ describe('in-place inspections keep the view under them', () => {
     act(open)
     flushFrames()
     const positions = placed()
-    const { sheetHeaders, axisGeometry } = scene()
-    expect(sheetHeaders ?? axisGeometry).toBeTruthy()
+    const { groups } = scene()
+    expect(groups!.length).toBeGreaterThan(0)
     const items = controller().canvasItems
     handle.fit.mockClear()
 
     act(() => explore().setInspection(trace))
     flushFrames()
     expect(placed()).toEqual(positions)
-    expect(scene().sheetHeaders).toEqual(sheetHeaders)
-    expect(scene().axisGeometry).toEqual(axisGeometry)
+    expect(scene().groups).toEqual(groups)
     expect(controller().canvasItems.map(({ id }) => id)).toEqual(
       items.map(({ id }) => id),
     )
@@ -402,13 +401,13 @@ describe('layouts that replace the view', () => {
     const { placed, scene } = mount()
     act(() => void createView(board))
     const slots = placed()
-    const { axisGeometry } = scene()
+    const { groups } = scene()
     act(() => explore().setUnfoldedNode('deal-renewal'))
     const parted = placed()
     expect([...parted.keys()]).toEqual([...slots.keys()])
     expect(parted.get('deal-renewal')).toEqual(slots.get('deal-renewal'))
     expect(parted).not.toEqual(slots)
-    expect(scene().axisGeometry).toEqual(axisGeometry)
+    expect(scene().groups).toEqual(groups)
   })
 
   test('closing one brings the camera back', () => {
@@ -449,14 +448,14 @@ describe('filters apply before layouts', () => {
     act(() => explore().toggleHiddenType(PRODUCT))
     // The same as if the map never had them.
     const shown = placed()
-    const lanes = scene().axisGeometry
+    const lanes = scene().groups
     const { scopedDoc } = controller()
     act(() => {
       explore().toggleHiddenType(PRODUCT)
       store.getState().run(ops.loadDocument(scopedDoc))
     })
     expect(placed()).toEqual(shown)
-    expect(scene().axisGeometry).toEqual(lanes)
+    expect(scene().groups).toEqual(lanes)
   })
 
   test('hiding a type closes its Graph column and empties Table rollups through it', () => {

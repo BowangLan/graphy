@@ -294,59 +294,54 @@ export type HoveredProvenance = {
   badges: ReadonlyMap<string, string>
 }
 
-export type ExploreState = {
-  /** Saved views for the current document (saved != pinned). */
-  views: readonly SavedView[]
-  /** Currently selected saved view ID. */
-  activeViewId: string
-  /** Transient inspection overlay running above the active saved view. */
-  activeInspection: InspectionMode
-  /** Whether view filters also restrict Trace/Paths inspection results. */
-  applyViewFilterInInspection: boolean
-  /** Non-destructive per-session override to reveal filtered-out selected nodes. */
-  revealOverrideNodeIds: ReadonlySet<string>
-  /** Active reversible arrange preview session, if any. */
-  arrangePreview: ArrangePreviewState | null
-  /** How many nodes the current layout leaves in, or null when it's all of them. */
-  stageCount: StageCount | null
-  /** Top-level Group containers emitted by the active layout for the Group Rail. */
-  stageGroups: readonly GroupSummary[]
-  /** Whether the Left Vertical Group Rail is expanded (toggled via `G`). */
-  groupRailOpen: boolean
-  /** Currently soloed Group ID (dims non-members to 0.18 opacity). */
-  soloGroupId: string | null
-  /** Currently active / scroll-spied Group ID in the Group Rail. */
-  activeGroupId: string | null
-  /** Active walk-in-place satellite focus anchor, if the user clicked a floating satellite. */
-  walkAnchor: WalkAnchor | null
-  /** Null = auto collapse/expand; boolean = explicit user override. */
-  nodeTypeBarExpanded: boolean | null
+/** Includes synchronized copies of the active view's display and filter settings. */
+export type ExploreState = ViewFilterState &
+  ViewDisplayState & {
+    /** Saved views for the current document (saved != pinned). */
+    views: readonly SavedView[]
+    /** Currently selected saved view ID. */
+    activeViewId: string
+    /** Transient inspection overlay running above the active saved view. */
+    activeInspection: InspectionMode
+    /** Whether view filters also restrict Trace/Paths inspection results. */
+    applyViewFilterInInspection: boolean
+    /** Non-destructive per-session override to reveal filtered-out selected nodes. */
+    revealOverrideNodeIds: ReadonlySet<string>
+    /** Active reversible arrange preview session, if any. */
+    arrangePreview: ArrangePreviewState | null
+    /** How many nodes the current layout leaves in, or null when it's all of them. */
+    stageCount: StageCount | null
+    /** Top-level Group containers emitted by the active layout for the Group Rail. */
+    stageGroups: readonly GroupSummary[]
+    /** Whether the Left Vertical Group Rail is expanded (toggled via `G`). */
+    groupRailOpen: boolean
+    /** Currently soloed Group ID (dims non-members to 0.18 opacity). */
+    soloGroupId: string | null
+    /** Currently active / scroll-spied Group ID in the Group Rail. */
+    activeGroupId: string | null
+    /** Active walk-in-place satellite focus anchor, if the user clicked a floating satellite. */
+    walkAnchor: WalkAnchor | null
+    /** Null = auto collapse/expand; boolean = explicit user override. */
+    nodeTypeBarExpanded: boolean | null
 
-  /** Synchronized mirror of the active view's display & filter state. */
-  curtainMode: CurtainMode
-  edgeLabelMode: EdgeLabelMode
-  semanticEdgeStyles: boolean
-  /** Part-the-Waters Focus Card. */
-  unfoldedNodeId: string | null
-  /** Centered Dialog escalation for long-form Notes. */
-  fullNotesNodeId: string | null
-  hiddenTypes: ReadonlySet<NodeType>
-  hiddenEdgeLabels: ReadonlySet<string>
-  hideUnconnectedByFilter: boolean
-  /** Pinned Working Set. */
-  workingSetIds: ReadonlySet<string>
-  activeLens: ExploreLens | null
-  /** Synchronized derived mode: `activeInspection ?? viewSpecToExploreMode(activeView.spec)`. */
-  activeMode: ExploreMode
-  /** Telescope Pull proxies, capped at 4, FIFO. */
-  pulledProxyIds: readonly string[]
-  summon: SummonState | null
-  hoveredProvenance: HoveredProvenance | null
-  radarMode: RadarMode
-  commandOpen: boolean
-  commandTab: CommandTab
-  hygieneOpen: boolean
-}
+    /** Part-the-Waters Focus Card. */
+    unfoldedNodeId: string | null
+    /** Centered Dialog escalation for long-form Notes. */
+    fullNotesNodeId: string | null
+    /** Pinned Working Set. */
+    workingSetIds: ReadonlySet<string>
+    activeLens: ExploreLens | null
+    /** Synchronized derived mode: `activeInspection ?? viewSpecToExploreMode(activeView.spec)`. */
+    activeMode: ExploreMode
+    /** Telescope Pull proxies, capped at 4, FIFO. */
+    pulledProxyIds: readonly string[]
+    summon: SummonState | null
+    hoveredProvenance: HoveredProvenance | null
+    radarMode: RadarMode
+    commandOpen: boolean
+    commandTab: CommandTab
+    hygieneOpen: boolean
+  }
 
 export type ExploreActions = {
   openRibbon: (seedIds: readonly string[], direction: RibbonExploreMode['direction'], isUnrolled?: boolean) => void
@@ -387,7 +382,6 @@ export type ExploreActions = {
   setStageCount: (count: StageCount | null) => void
   setStageGroups: (groups: readonly GroupSummary[]) => void
   toggleGroupRail: () => void
-  setGroupRailOpen: (open: boolean) => void
   setSoloGroupId: (groupId: string | null) => void
   setActiveGroupId: (groupId: string | null) => void
   setWalkAnchor: (anchor: WalkAnchor | null) => void
@@ -578,18 +572,12 @@ function findMatchingViewForSpec(views: readonly SavedView[], spec: ViewConfig):
         (view) => view.spec.kind === 'sheet' && view.spec.config.entityType === spec.config.entityType,
       )
     case 'board':
-      return views.find(
-        (view) =>
-          view.spec.kind === 'board' &&
-          view.spec.entityType === spec.entityType &&
-          view.spec.propertyKey === spec.propertyKey,
-      )
     case 'timeline':
       return views.find(
-        (view) =>
-          view.spec.kind === 'timeline' &&
-          view.spec.entityType === spec.entityType &&
-          view.spec.propertyKey === spec.propertyKey,
+        ({ spec: other }) =>
+          other.kind === spec.kind &&
+          other.entityType === spec.entityType &&
+          other.propertyKey === spec.propertyKey,
       )
     case 'matrix':
       return views.find(
@@ -760,6 +748,16 @@ export const useExploreStore = create<ExploreStore>()((set, get) => {
           : view.spec,
     }))
   const grouping = () => getActiveView(get()).grouping
+  const editSavedView = (id: string, patch: Partial<Pick<SavedView, 'pinned' | 'name'>> | null) =>
+    set((state) => {
+      if (id === GRAPH_VIEW_ID && (!patch || patch.pinned === false)) return state
+      if (!state.views.some((view) => view.id === id)) return state
+      const views = patch
+        ? state.views.map((view) => (view.id === id ? { ...view, ...patch } : view))
+        : state.views.filter((view) => view.id !== id)
+      const removed = !patch || patch.pinned === false
+      return removed && state.activeViewId === id ? switchView(views, GRAPH_VIEW_ID) : { views }
+    })
 
   return {
     ...createInitialExploreState(),
@@ -826,15 +824,9 @@ export const useExploreStore = create<ExploreStore>()((set, get) => {
         return openView(next.views, activeView.id)
       }),
 
-    renameView: (viewId, name) =>
-      set((state) => {
-        const trimmed = name.trim()
-        if (!trimmed) return state
-        if (!state.views.some((view) => view.id === viewId)) return state
-        return {
-          views: state.views.map((view) => (view.id === viewId ? { ...view, name: trimmed } : view)),
-        }
-      }),
+    renameView: (id, name) => {
+      if (name.trim()) editSavedView(id, { name: name.trim() })
+    },
 
     duplicateView: (viewId) => {
       const source = get().views.find((view) => view.id === viewId)
@@ -845,27 +837,8 @@ export const useExploreStore = create<ExploreStore>()((set, get) => {
       return id
     },
 
-    setViewPinned: (viewId, pinned) =>
-      set((state) => {
-        if (viewId === GRAPH_VIEW_ID && !pinned) return state
-        if (!state.views.some((view) => view.id === viewId)) return state
-        const nextViews = state.views.map((view) => (view.id === viewId ? { ...view, pinned } : view))
-        if (!pinned && state.activeViewId === viewId) {
-          return switchView(nextViews, GRAPH_VIEW_ID)
-        }
-        return { views: nextViews }
-      }),
-
-    deleteView: (viewId) =>
-      set((state) => {
-        if (viewId === GRAPH_VIEW_ID) return state
-        if (!state.views.some((view) => view.id === viewId)) return state
-        const nextViews = state.views.filter((view) => view.id !== viewId)
-        if (state.activeViewId === viewId) {
-          return switchView(nextViews, GRAPH_VIEW_ID)
-        }
-        return { views: nextViews }
-      }),
+    setViewPinned: (id, pinned) => editSavedView(id, { pinned }),
+    deleteView: (id) => editSavedView(id, null),
 
     openOrSelectSheetView: (entityType, label, groupBy) => {
       const existing = get().views.find(
@@ -933,11 +906,10 @@ export const useExploreStore = create<ExploreStore>()((set, get) => {
       set((state) => {
         if (nodeIds.length === 0) return state
         const next = new Set(state.workingSetIds)
-        const allPinned = nodeIds.every((id) => next.has(id))
-        if (allPinned) {
-          for (const id of nodeIds) next.delete(id)
-        } else {
-          for (const id of nodeIds) next.add(id)
+        const remove = nodeIds.every((id) => next.has(id))
+        for (const id of nodeIds) {
+          if (remove) next.delete(id)
+          else next.add(id)
         }
         return { workingSetIds: next }
       }),
@@ -984,11 +956,8 @@ export const useExploreStore = create<ExploreStore>()((set, get) => {
 
     clearActiveMode: () => {
       const state = get()
-      if (state.activeInspection !== null) {
-        state.clearInspection()
-      } else {
-        state.selectView(GRAPH_VIEW_ID)
-      }
+      if (state.activeInspection) state.clearInspection()
+      else state.selectView(GRAPH_VIEW_ID)
     },
 
     setArrangePreview: (arrangePreview) => set({ arrangePreview }),
@@ -999,27 +968,18 @@ export const useExploreStore = create<ExploreStore>()((set, get) => {
 
     toggleGroupRail: () => set((state) => ({ groupRailOpen: !state.groupRailOpen })),
 
-    setGroupRailOpen: (groupRailOpen) => set({ groupRailOpen }),
-
     setSoloGroupId: (soloGroupId) => set({ soloGroupId }),
 
     setActiveGroupId: (activeGroupId) => set({ activeGroupId }),
 
     setWalkAnchor: (walkAnchor) => set({ walkAnchor }),
 
-    setDefaultItemStyle: (style) =>
-      set((state) =>
-        updateActiveView(state, (view) => ({
-          ...view,
-          spec: resetColumnStyles(view.spec),
-          grouping: {
-            ...view.grouping,
-            defaultItemStyle: style,
-            // Reset per-group overrides when the user picks a view-wide Item Style.
-            groupItemStyles: undefined,
-          },
-        })),
-      ),
+    setDefaultItemStyle: (defaultItemStyle) =>
+      editView((view) => ({
+        ...view,
+        spec: resetColumnStyles(view.spec),
+        grouping: { ...view.grouping, defaultItemStyle, groupItemStyles: undefined },
+      })),
 
     setGroupItemStyle: (groupId, style) => {
       if (getActiveView(get()).spec.kind === 'graph' && groupId.startsWith('type:entity:')) {
@@ -1097,17 +1057,8 @@ export const useExploreStore = create<ExploreStore>()((set, get) => {
 
     clearProxies: () => set({ pulledProxyIds: [] }),
 
-    openSummon: (input) =>
-      set({
-        summon: {
-          sourceId: input.sourceId,
-          portId: input.portId,
-          direction: input.direction,
-          query: input.query ?? '',
-          verb: input.verb ?? '',
-          selectedIndex: input.selectedIndex ?? 0,
-        },
-      }),
+    openSummon: ({ query = '', verb = '', selectedIndex = 0, ...source }) =>
+      set({ summon: { ...source, query, verb, selectedIndex } }),
 
     updateSummon: (patch) => set((state) => (state.summon ? { summon: { ...state.summon, ...patch } } : state)),
 

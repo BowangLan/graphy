@@ -1,21 +1,25 @@
+import { choices } from '../controls/options'
 import { memo, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { ChoiceGroup } from '../../components/ui/choice-group'
 import { Dialog, DialogContent } from '../../components/ui/dialog'
 import { Field } from '../../components/ui/field'
-import { Select, type SelectOption } from '../../components/ui/select'
+import { Select } from '../../components/ui/select'
 import { isEntityNode, type EntityNodeType } from '../../graph/model'
 import { getEntityProperty, getTypePropertyStats, sortAxisLabels } from '../../graph/queries'
 import { useExploreStore } from '../state/explore'
-import { useEntityTypes, useGraph } from '../state/store'
-import { entityOptions, axisProperties, getDefaultAxisSelection, getEntityTypeLabel } from './explore-helpers'
+import { useGraph } from '../state/store'
+import {
+  optionValue,
+  entityOptions,
+  axisProperties,
+  getDefaultAxisSelection,
+  getEntityTypeLabel,
+} from './explore-helpers'
 
 type AxisModeChoice = 'kanban' | 'timeline'
 
-const AXIS_MODE_OPTIONS: readonly { value: AxisModeChoice; label: string }[] = [
-  { value: 'kanban', label: 'Kanban Lanes' },
-  { value: 'timeline', label: 'Timeline' },
-]
+const AXIS_MODE_OPTIONS = choices<AxisModeChoice>({ kanban: 'Kanban Lanes', timeline: 'Timeline' })
 
 export type AxisConfigPopoverProps = {
   open: boolean
@@ -30,7 +34,6 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
   initialTimeline = false,
 }: AxisConfigPopoverProps) {
   const document = useGraph((graph) => graph.document)
-  const entityTypes = useEntityTypes()
   const createView = useExploreStore((state) => state.createView)
 
   const [modeChoice, setModeChoice] = useState<AxisModeChoice>(initialTimeline ? 'timeline' : 'kanban')
@@ -54,25 +57,15 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
 
   const typeOptions = useMemo(() => entityOptions(document), [document])
 
-  const effectiveType: EntityNodeType | null =
-    chosenType && entityTypes.some((e) => e.type === chosenType) ? chosenType : (entityTypes[0]?.type ?? null)
-
-  const propertyStats = useMemo(
-    () => (effectiveType ? axisProperties(document, effectiveType, isTimeline) : []),
-    [document, effectiveType, isTimeline],
-  )
-
-  const propertyOptions = useMemo<SelectOption<string>[]>(
-    () =>
-      propertyStats.map((stat) => ({
-        value: stat.key,
-        label: `${stat.key} · ${stat.distinctValues.length} values`,
-      })),
-    [propertyStats],
-  )
-
-  const effectiveKey =
-    chosenKey && propertyStats.some((stat) => stat.key === chosenKey) ? chosenKey : (propertyStats[0]?.key ?? '')
+  const effectiveType = optionValue(typeOptions, chosenType)
+  const propertyOptions = useMemo(() => {
+    if (!effectiveType) return []
+    return axisProperties(document, effectiveType, isTimeline).map(({ key, distinctValues }) => ({
+      value: key,
+      label: `${key} · ${distinctValues.length} values`,
+    }))
+  }, [document, effectiveType, isTimeline])
+  const effectiveKey = optionValue(propertyOptions, chosenKey)
 
   const previewLanes = useMemo(() => {
     if (!effectiveType || !effectiveKey) return []

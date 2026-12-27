@@ -1,13 +1,11 @@
+import type { CanvasContextMenuProps } from './CanvasContextMenu'
 import { MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator } from '../../components/ui/menu'
 import { useExploreStore } from '../state/explore'
 import { useGraph } from '../state/store'
 import { getNodeTitle } from './copy'
 
-type Props = {
+type Props = Pick<CanvasContextMenuProps, 'onJumpToNode' | 'onDismissProxy' | 'onTrace'> & {
   realNodeId: string
-  onJumpToNode: (nodeId: string) => void
-  onDismissProxy: (nodeId: string) => void
-  onTrace: (nodeId: string, direction: 'upstream' | 'downstream') => void
 }
 
 /** Dedicated context menu for Telescope Pull proxy cards. */

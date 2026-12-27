@@ -17,7 +17,7 @@ type PathStroke = {
   style: unknown; width: number; dash: number[]; alpha: number }
 
 /** Records how each edge path is stroked. Arrowheads and frames pass no path. */
-function createContext() {
+function createContext(labels: string[] = []) {
   const strokes: PathStroke[] = []
   let dash: number[] = []
   const saved: object[] = []
@@ -58,6 +58,9 @@ function createContext() {
     lineTo() {},
     fill() {},
     strokeRect() {},
+    fillRect() {},
+    measureText: (text: string) => ({ width: text.length * 6 }),
+    fillText: (text: string) => labels.push(text),
   }
   return { ctx: ctx as unknown as CanvasRenderingContext2D, strokes }
 }
@@ -78,8 +81,8 @@ const nodes = [
 ]
 const edges = [testEdge('a', 'b'), testEdge('c', 'd')]
 
-function draw(scene: Partial<Scene>) {
-  const { ctx, strokes } = createContext()
+function draw(scene: Partial<Scene>, labels?: string[]) {
+  const { ctx, strokes } = createContext(labels)
   drawEdges(ctx, {
     map: { nodes, edges },
     selection: null,
@@ -175,4 +178,19 @@ test('hovered edges still flow when the aperture is closed', () => {
   const strokes = draw({ hovered: { kind: 'node', id: 'a' } })
   expect(strokes).toHaveLength(3)
   expect(strokes[2]).toMatchObject({ style: 'node-color', dash: [6, 8] })
+})
+
+
+test.each([
+  ['all', 0.45],
+  ['quiet', 0.5],
+] as const)('background labels in %s mode respect zoom and dimming', (curtainMode, threshold) => {
+  const map = { nodes, edges: [{ ...edges[0], label: 'owns' }] }
+  const labels: string[] = []
+  const scene = { map, curtainMode, edgeLabelMode: 'always' } as const
+  draw({ ...scene, zoom: threshold - 0.01 }, labels)
+  draw({ ...scene, zoom: threshold, dimmedNodeIds: new Set(['a', 'b']) }, labels)
+  expect(labels).toEqual([])
+  draw({ ...scene, zoom: threshold }, labels)
+  expect(labels).toEqual(['owns'])
 })

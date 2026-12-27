@@ -1,4 +1,4 @@
-import { MAX_HOPS_OPTIONS } from '../controls/options'
+import { MAX_HOPS_OPTIONS, choices } from '../controls/options'
 import { memo, useMemo } from 'react'
 import { StripButton } from './StripButton'
 import { ChoiceGroup } from '../../components/ui/choice-group'
@@ -8,32 +8,11 @@ import { getActiveView, GRAPH_VIEW_ID, hasActiveViewFilter, useExploreStore } fr
 import { useGraph } from '../state/store'
 import { countRibbonPaths, LENS_LABELS } from './explore-helpers'
 
-const GRAVITY_HOP_OPTIONS: readonly {
-  value: '0' | '1' | '2' | '3'
-  label: string
-}[] = [
-  { value: '0', label: '0' },
-  { value: '1', label: '1' },
-  { value: '2', label: '2' },
-  { value: '3', label: '3' },
-]
+const GRAVITY_HOP_OPTIONS = choices({ '0': '0', '1': '1', '2': '2', '3': '3' })
 
-const GRAVITY_DIR_OPTIONS: readonly {
-  value: 'in' | 'both' | 'out'
-  label: string
-}[] = [
-  { value: 'in', label: 'In' },
-  { value: 'both', label: 'Both' },
-  { value: 'out', label: 'Out' },
-]
+const GRAVITY_DIR_OPTIONS = choices({ in: 'In', both: 'Both', out: 'Out' })
 
-const CORRAL_TAB_OPTIONS: readonly {
-  value: 'missing' | 'broken'
-  label: string
-}[] = [
-  { value: 'missing', label: 'Attributes' },
-  { value: 'broken', label: 'Broken & Orphans' },
-]
+const CORRAL_TAB_OPTIONS = choices({ missing: 'Attributes', broken: 'Broken & Orphans' })
 
 export type ActiveModeStripProps = {
   onToggleRibbonUnroll: () => void
@@ -61,9 +40,7 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
   const workingSetIds = useExploreStore((state) => state.workingSetIds)
   const pulledProxyIds = useExploreStore((state) => state.pulledProxyIds)
   const unfoldedNodeId = useExploreStore((state) => state.unfoldedNodeId)
-  const hiddenTypes = useExploreStore((state) => state.hiddenTypes)
-  const hiddenEdgeLabels = useExploreStore((state) => state.hiddenEdgeLabels)
-  const hideUnconnectedByFilter = useExploreStore((state) => state.hideUnconnectedByFilter)
+  const { hiddenTypes, hiddenEdgeLabels, hideUnconnectedByFilter } = activeView.filter
   const revealOverrideNodeIds = useExploreStore((state) => state.revealOverrideNodeIds)
 
   const {
@@ -89,19 +66,11 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
   const ribbonPathCount = useMemo(
     () =>
       countRibbonPaths(document, activeInspection, {
+        ...activeView.filter,
         applyViewFilterInInspection,
-        hiddenTypes,
-        hiddenEdgeLabels,
         revealOverrideNodeIds,
       }),
-    [
-      document,
-      activeInspection,
-      applyViewFilterInInspection,
-      hiddenTypes,
-      hiddenEdgeLabels,
-      revealOverrideNodeIds,
-    ],
+    [document, activeInspection, activeView.filter, applyViewFilterInInspection, revealOverrideNodeIds],
   )
 
   const unfoldedLabel = useMemo(() => {
@@ -110,48 +79,23 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
     return node ? getNodeDisplayLabel(node) || 'Untitled' : null
   }, [document.nodes, unfoldedNodeId])
 
-  const { visibleVerbCount, soleVerb } = useMemo(() => {
-    if (hiddenEdgeLabels.size === 0) {
-      return { visibleVerbCount: 0, soleVerb: '' }
-    }
-    const allLabels = new Set<string>()
-    for (const edge of document.edges) {
-      allLabels.add(edge.label ?? '')
-    }
-    const visible: string[] = []
-    for (const label of allLabels) {
-      if (!hiddenEdgeLabels.has(label)) visible.push(label)
-    }
-    return {
-      visibleVerbCount: visible.length,
-      soleVerb: visible.length === 1 ? visible[0] || 'Unlabeled' : '',
-    }
+  const visibleVerbs = useMemo(() => {
+    if (!hiddenEdgeLabels.size) return []
+    const verbs = new Set(document.edges.map((edge) => edge.label ?? ''))
+    return [...verbs].filter((verb) => !hiddenEdgeLabels.has(verb))
   }, [document.edges, hiddenEdgeLabels])
 
+  const ignoreFilter = activeInspection?.kind === 'ribbon' && !applyViewFilterInInspection
   const hiddenSelectedIds = useMemo(() => {
-    if (hiddenTypes.size === 0) return []
-    if (activeInspection?.kind === 'ribbon' && !applyViewFilterInInspection) {
-      return []
+    if (!hiddenTypes.size || ignoreFilter) return []
+    const selected = getSelectedNodeIds(selection)
+    if (!selected.length) return []
+    const hidden = new Set<string>()
+    for (const node of document.nodes) {
+      if (hiddenTypes.has(node.type)) hidden.add(node.id)
     }
-    const selectedIds = getSelectedNodeIds(selection)
-    if (selectedIds.length === 0) return []
-    const hidden: string[] = []
-    for (const id of selectedIds) {
-      if (revealOverrideNodeIds.has(id)) continue
-      const node = document.nodes.find((candidate) => candidate.id === id)
-      if (node && hiddenTypes.has(node.type)) {
-        hidden.push(id)
-      }
-    }
-    return hidden
-  }, [
-    document.nodes,
-    selection,
-    hiddenTypes,
-    revealOverrideNodeIds,
-    activeInspection?.kind,
-    applyViewFilterInInspection,
-  ])
+    return selected.filter((id) => hidden.has(id) && !revealOverrideNodeIds.has(id))
+  }, [document.nodes, selection, hiddenTypes, revealOverrideNodeIds, ignoreFilter])
 
   const activeCount = [
     activeInspection,
@@ -185,7 +129,7 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
           <span className="flex h-8 shrink-0 items-center px-2.5 font-medium text-foreground">
             Preview: {arrangePreview.layout === 'cloud' ? 'Cloud' : 'Columns by Type'}
           </span>
-          <StripButton variant="primary" onClick={() => onApplyArrangePreview()} className="px-2.5">
+          <StripButton variant="primary" onClick={onApplyArrangePreview} className="px-2.5">
             Apply
           </StripButton>
           <StripButton onClick={onCancelArrangePreview}>Cancel (Esc)</StripButton>
@@ -223,7 +167,6 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
               optionClassName="h-6 px-1.5 text-xs"
             />
           </div>
-          <StripButton onClick={clearInspection}>Esc → {returnLabel}</StripButton>
         </>
       )}
 
@@ -246,7 +189,6 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
               optionClassName="h-6 px-1.5 text-xs"
             />
           </div>
-          <StripButton onClick={clearInspection}>Esc → {returnLabel}</StripButton>
         </>
       )}
 
@@ -323,8 +265,6 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
           ) : (
             <span className="flex h-8 shrink-0 items-center px-2 text-muted">Full Graph</span>
           )}
-
-          <StripButton onClick={clearInspection}>Esc → {returnLabel}</StripButton>
         </>
       )}
 
@@ -341,8 +281,13 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
               optionClassName="h-6 px-2 text-xs"
             />
           </div>
-          <StripButton onClick={clearInspection}>Close (Esc)</StripButton>
         </>
+      )}
+
+      {activeInspection && (
+        <StripButton onClick={clearInspection}>
+          {activeInspection.kind === 'corral' ? 'Close (Esc)' : `Esc → ${returnLabel}`}
+        </StripButton>
       )}
 
       {stageCount && (
@@ -352,39 +297,21 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
       )}
 
       {unfoldedLabel && (
-        <div className="flex h-8 shrink-0 items-center gap-1 px-2">
-          <span className="max-w-32 truncate text-foreground">Focus: {unfoldedLabel}</span>
-          <StripButton onClick={() => setUnfoldedNode(null)} className="h-6 border-0 px-1.5 text-xs">
-            Fold
-          </StripButton>
-        </div>
+        <StatusAction
+          label={`Focus: ${unfoldedLabel}`}
+          action="Fold"
+          onClick={() => setUnfoldedNode(null)}
+          truncate
+        />
       )}
-
       {workingSetIds.size > 0 && (
-        <div className="flex h-8 shrink-0 items-center gap-1 px-2">
-          <span className="text-foreground tabular-nums">Pinned: {workingSetIds.size}</span>
-          <StripButton onClick={clearWorkingSet} className="h-6 border-0 px-1.5 text-xs">
-            Clear
-          </StripButton>
-        </div>
+        <StatusAction label={`Pinned: ${workingSetIds.size}`} onClick={clearWorkingSet} />
       )}
-
       {pulledProxyIds.length > 0 && (
-        <div className="flex h-8 shrink-0 items-center gap-1 px-2">
-          <span className="text-foreground tabular-nums">Proxies: {pulledProxyIds.length}</span>
-          <StripButton onClick={clearProxies} className="h-6 border-0 px-1.5 text-xs">
-            Retract
-          </StripButton>
-        </div>
+        <StatusAction label={`Proxies: ${pulledProxyIds.length}`} action="Retract" onClick={clearProxies} />
       )}
-
       {activeLens && (
-        <div className="flex h-8 shrink-0 items-center gap-1 px-2">
-          <span className="text-foreground">Lens: {LENS_LABELS[activeLens]}</span>
-          <StripButton onClick={() => setActiveLens(null)} className="h-6 border-0 px-1.5 text-xs">
-            Clear
-          </StripButton>
-        </div>
+        <StatusAction label={`Lens: ${LENS_LABELS[activeLens]}`} onClick={() => setActiveLens(null)} />
       )}
 
       {showGraphFilters && hiddenTypes.size > 0 && (
@@ -395,8 +322,8 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
 
       {showGraphFilters && hiddenEdgeLabels.size > 0 && (
         <StripButton onClick={showAllEdgeLabels} className="text-foreground tabular-nums">
-          {visibleVerbCount === 1
-            ? `${soleVerb} Only`
+          {visibleVerbs.length === 1
+            ? `${visibleVerbs[0] || 'Unlabeled'} Only`
             : hiddenEdgeLabels.size === 1
               ? '1 Relation Hidden'
               : `${hiddenEdgeLabels.size} Relations Hidden`}{' '}
@@ -426,3 +353,18 @@ export const ActiveModeStrip = memo(function ActiveModeStrip({
     </div>
   )
 })
+
+type StatusActionProps = { label: string; action?: string; onClick: () => void; truncate?: boolean }
+
+function StatusAction({ label, action = 'Clear', onClick, truncate }: StatusActionProps) {
+  return (
+    <div className="flex h-8 shrink-0 items-center gap-1 px-2">
+      <span className={truncate ? 'max-w-32 truncate text-foreground' : 'text-foreground tabular-nums'}>
+        {label}
+      </span>
+      <StripButton onClick={onClick} className="h-6 border-0 px-1.5 text-xs">
+        {action}
+      </StripButton>
+    </div>
+  )
+}

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent } from '../../components/ui/dialog'
 import { Field } from '../../components/ui/field'
@@ -11,6 +12,9 @@ type Props = {
   description?: string
   confirmLabel: string
   name: string
+  disabled?: boolean
+  defaultName?: string
+  children?: ReactNode
   onNameChange: (name: string) => void
   onConfirm: (name: string) => void
 }
@@ -23,11 +27,14 @@ export function ViewNameDialog({
   description,
   confirmLabel,
   name,
+  disabled,
+  defaultName,
+  children,
   onNameChange,
   onConfirm,
 }: Props) {
   const finalFocus = useReturnFocus(open)
-  const trimmed = name.trim()
+  const trimmed = disabled ? '' : name.trim() || defaultName
   const confirm = () => {
     if (!trimmed) return
     onConfirm(trimmed)
@@ -58,20 +65,26 @@ export function ViewNameDialog({
           </>
         }
       >
-        <Field label="View Name">
-          <Input
-            value={name}
-            onChange={(event) => onNameChange(event.target.value)}
-            placeholder="View Name"
-            autoFocus
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && trimmed) {
-                event.preventDefault()
-                confirm()
-              }
-            }}
-          />
-        </Field>
+        <div className="flex flex-col gap-3">
+          {children}
+          <Field
+            label="View Name"
+            description={children ? 'Leave blank to use the default entity table name.' : undefined}
+          >
+            <Input
+              value={name}
+              onChange={(event) => onNameChange(event.target.value)}
+              placeholder={defaultName ?? (children ? 'Table View' : 'View Name')}
+              autoFocus={!children}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && trimmed) {
+                  event.preventDefault()
+                  confirm()
+                }
+              }}
+            />
+          </Field>
+        </div>
       </DialogContent>
     </Dialog>
   )

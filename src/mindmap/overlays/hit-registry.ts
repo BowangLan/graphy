@@ -1,17 +1,10 @@
 import type { Point, Rect } from '../../geometry'
 import { contains } from '../../graph/geometry'
-import type { GroupItemStyle } from '../../graph/layouts/groups'
 import type { EntityNodeType } from '../../graph/model'
 
 export type WorldHitTarget =
   | { kind: 'group-drag'; groupId: string; rect: Rect }
   | { kind: 'group-menu'; groupId: string; rect: Rect }
-  | {
-      kind: 'group-style'
-      groupId: string
-      style: GroupItemStyle
-      rect: Rect
-    }
   | { kind: 'group-tidy'; groupId: string; rect: Rect }
   | {
       kind: 'group-sort'
@@ -82,10 +75,14 @@ export type HitRegistry = {
   findScreenAt: (point: Point) => ScreenHitTarget | null
 }
 
-/**
- * Pure, allocation-light hit-testing registry populated on each canvas paint
- * pass. Last-added (topmost) matching target wins.
- */
+/** Last-added (topmost) matching target wins. */
+function topmost<T extends { rect: Rect }>(targets: T[], point: Point) {
+  for (let i = targets.length - 1; i >= 0; i--) {
+    if (contains(targets[i].rect, point)) return targets[i]
+  }
+  return null
+}
+
 export function createHitRegistry(): HitRegistry {
   const worldTargets: WorldHitTarget[] = []
   const screenTargets: ScreenHitTarget[] = []
@@ -94,28 +91,12 @@ export function createHitRegistry(): HitRegistry {
     clearWorld() {
       worldTargets.length = 0
     },
-    addWorld(target) {
-      worldTargets.push(target)
-    },
-    findWorldAt(point) {
-      for (let i = worldTargets.length - 1; i >= 0; i -= 1) {
-        const target = worldTargets[i]
-        if (contains(target.rect, point)) return target
-      }
-      return null
-    },
+    addWorld: (target) => worldTargets.push(target),
+    findWorldAt: (point) => topmost(worldTargets, point),
     clearScreen() {
       screenTargets.length = 0
     },
-    addScreen(target) {
-      screenTargets.push(target)
-    },
-    findScreenAt(point) {
-      for (let i = screenTargets.length - 1; i >= 0; i -= 1) {
-        const target = screenTargets[i]
-        if (contains(target.rect, point)) return target
-      }
-      return null
-    },
+    addScreen: (target) => screenTargets.push(target),
+    findScreenAt: (point) => topmost(screenTargets, point),
   }
 }

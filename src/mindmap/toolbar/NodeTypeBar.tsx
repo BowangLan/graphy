@@ -1,3 +1,4 @@
+import { countNodeTypes } from '../explore/explore-helpers'
 import { memo, useMemo } from 'react'
 import { Button } from '../../components/ui/button'
 import { ChevronDownIcon } from '../../components/ui/icons'
@@ -21,59 +22,25 @@ export const NodeTypeBar = memo(function NodeTypeBar({ activeType, onActiveTypeC
   const { toggleHiddenType, setNodeTypeBarExpanded } = useExploreStore.getState()
   const nodeTypeBarExpanded = useExploreStore((state) => state.nodeTypeBarExpanded)
 
-  const counts = useMemo(() => {
-    const map = new Map<NodeType, number>()
-    for (const node of nodes) {
-      map.set(node.type, (map.get(node.type) ?? 0) + 1)
-    }
-    return map
-  }, [nodes])
-
+  const counts = useMemo(() => countNodeTypes(nodes), [nodes])
   const isExpanded = nodeTypeBarExpanded ?? entityTypes.length > 0
 
-  if (!isExpanded) {
-    return (
-      <div className="flex items-center border border-border bg-surface">
-        <Button
-          variant="ghost"
-          size="default"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onOpenTypes}
-          className="px-2.5 text-sm"
-        >
-          <Icon name="settings" size={13} />
-          Types
-        </Button>
-        {entityTypes.length > 0 && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Expand Entity Types Bar"
-            title="Expand Entity Types Bar"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setNodeTypeBarExpanded(true)}
-            className="w-7 border-l border-border"
-          >
-            <ChevronDownIcon width={12} height={12} className="-rotate-90" />
-          </Button>
-        )}
-      </div>
-    )
-  }
+  const toggleLabel = isExpanded ? 'Collapse Entity Types Bar' : 'Expand Entity Types Bar'
 
   return (
     <div className="flex flex-wrap items-center border border-border bg-surface">
-      {entityTypes.map((entity) => (
-        <NodeTypeButton
-          key={entity.type}
-          entity={entity}
-          isActive={activeType === entity.type}
-          count={counts.get(entity.type) ?? 0}
-          isHidden={hiddenTypes.has(entity.type)}
-          onSelect={onActiveTypeChange}
-          onToggleHidden={toggleHiddenType}
-        />
-      ))}
+      {isExpanded &&
+        entityTypes.map((entity) => (
+          <NodeTypeButton
+            key={entity.type}
+            entity={entity}
+            isActive={activeType === entity.type}
+            count={counts.get(entity.type) ?? 0}
+            isHidden={hiddenTypes.has(entity.type)}
+            onSelect={onActiveTypeChange}
+            onToggleHidden={toggleHiddenType}
+          />
+        ))}
       <Button
         variant="ghost"
         size="default"
@@ -88,13 +55,13 @@ export const NodeTypeBar = memo(function NodeTypeBar({ activeType, onActiveTypeC
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Collapse Entity Types Bar"
-          title="Collapse Entity Types Bar"
+          aria-label={toggleLabel}
+          title={toggleLabel}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setNodeTypeBarExpanded(false)}
+          onClick={() => setNodeTypeBarExpanded(!isExpanded)}
           className="w-7 border-l border-border"
         >
-          <ChevronDownIcon width={12} height={12} className="rotate-90" />
+          <ChevronDownIcon width={12} height={12} className={isExpanded ? 'rotate-90' : '-rotate-90'} />
         </Button>
       )}
     </div>

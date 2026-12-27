@@ -1,35 +1,26 @@
 import type { GroupItemStyle } from '../../graph/layouts/groups'
 import type { Settings } from '../state/settings'
 
-export const ITEM_STYLE_OPTIONS: readonly {
-  value: GroupItemStyle
-  label: string
-}[] = [
-  { value: 'list', label: 'List' },
-  { value: 'grid', label: 'Grid' },
-  { value: 'table', label: 'Table' },
-  { value: 'free', label: 'Free' },
-]
+export function choices<T extends string>(labels: Record<T, string>) {
+  return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }))
+}
 
-export const MAX_HOPS_OPTIONS: readonly { value: '1' | '2'; label: string }[] = [
-  { value: '1', label: '1 Hop' },
-  { value: '2', label: '2 Hops' },
-]
+export const ITEM_STYLE_OPTIONS = choices<GroupItemStyle>({
+  list: 'List',
+  grid: 'Grid',
+  table: 'Table',
+  free: 'Free',
+})
 
-export const EDGE_SHAPE_OPTIONS: readonly {
-  value: Settings['edgeType']
-  label: string
-}[] = [
-  { value: 'curve', label: 'Curved' },
-  { value: 'organic', label: 'Organic' },
-  { value: 'arc', label: 'Arc' },
-  { value: 'straight', label: 'Straight' },
-  { value: 'smooth-step', label: 'Smooth Step' },
-  { value: 'elbow', label: 'Elbow' },
-]
+export const MAX_HOPS_OPTIONS = choices({ '1': '1 Hop', '2': '2 Hops' })
 
-export const GRID_OPTIONS: readonly { value: Settings['grid']; label: string }[] = [
-  { value: 'dots', label: 'Dots' },
-  { value: 'lines', label: 'Lines' },
-  { value: 'none', label: 'None' },
-]
+export const EDGE_SHAPE_OPTIONS = choices<Settings['edgeType']>({
+  curve: 'Curved',
+  organic: 'Organic',
+  arc: 'Arc',
+  straight: 'Straight',
+  'smooth-step': 'Smooth Step',
+  elbow: 'Elbow',
+})
+
+export const GRID_OPTIONS = choices<Settings['grid']>({ dots: 'Dots', lines: 'Lines', none: 'None' })

@@ -1,3 +1,5 @@
+import { predictedVerbs } from '../controls/suggest-verbs'
+import { choices } from '../controls/options'
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { ChoiceGroup } from '../../components/ui/choice-group'
@@ -39,10 +41,7 @@ import {
   removeQueryTokenAt,
 } from './explore-helpers'
 
-const CONNECT_DIR_OPTIONS: readonly { value: 'out' | 'in'; label: string }[] = [
-  { value: 'out', label: 'Outgoing →' },
-  { value: 'in', label: '← Incoming' },
-]
+const CONNECT_DIR_OPTIONS = choices({ out: 'Outgoing →', in: '← Incoming' })
 
 export type CommandQueryDialogProps = {
   onRevealNode: (id: string) => void
@@ -112,28 +111,16 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({ onRevealNod
   const groupedResults = useMemo(() => {
     const byType = new Map<NodeType, MindMapNode[]>()
     for (const node of matchingNodes) {
-      let list = byType.get(node.type)
-      if (!list) {
-        list = []
-        byType.set(node.type, list)
-      }
-      list.push(node)
+      const list = byType.get(node.type)
+      if (list) list.push(node)
+      else byType.set(node.type, [node])
     }
-
-    const groups: Array<{
-      type: NodeType
-      label: string
-      nodes: Array<{ node: MindMapNode; flatIndex: number }>
-    }> = []
     let cursor = 0
-    for (const [type, nodes] of byType) {
-      groups.push({
-        type,
-        label: getEntityTypeLabel(document, type),
-        nodes: nodes.map((node) => ({ node, flatIndex: cursor++ })),
-      })
-    }
-    return groups
+    return Array.from(byType, ([type, nodes]) => ({
+      type,
+      label: getEntityTypeLabel(document, type),
+      nodes: nodes.map((node) => ({ node, flatIndex: cursor++ })),
+    }))
   }, [matchingNodes, document])
 
   const flatNodes = useMemo(
@@ -186,18 +173,10 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({ onRevealNod
   }
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      if (flatNodes.length > 0) {
-        setHighlightedIndex((prev) => (prev + 1) % flatNodes.length)
-      }
-      return
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      if (flatNodes.length > 0) {
-        setHighlightedIndex((prev) => (prev - 1 + flatNodes.length) % flatNodes.length)
-      }
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      if (flatNodes.length) setHighlightedIndex((prev) => (prev + step + flatNodes.length) % flatNodes.length)
       return
     }
     if (event.key === 'Enter') {
@@ -219,12 +198,8 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({ onRevealNod
   }
 
   // Quick Capture schema stats & target options
-  const captureTypeOptions = useMemo<SelectOption<EntityNodeType>[]>(
-    () =>
-      entityTypes.map((entity) => ({
-        value: entity.type,
-        label: entity.label,
-      })),
+  const captureTypeOptions = useMemo(
+    () => entityTypes.map(({ type, label }) => ({ value: type, label })),
     [entityTypes],
   )
 
@@ -255,15 +230,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({ onRevealNod
   const predictedCaptureVerbs = useMemo(() => {
     if (!effectiveCaptureType) return []
     const patterns = predictNextPatterns(document, effectiveCaptureType, connectDir)
-    const seen = new Set<string>()
-    const verbs: string[] = []
-    for (const pattern of patterns) {
-      if (pattern.verb && !seen.has(pattern.verb)) {
-        seen.add(pattern.verb)
-        verbs.push(pattern.verb)
-      }
-    }
-    return verbs.slice(0, 5)
+    return predictedVerbs(patterns)
   }, [document, effectiveCaptureType, connectDir])
 
   const invalidCapture =

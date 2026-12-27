@@ -11,9 +11,19 @@ import { EdgeContextMenuItems } from './EdgeContextMenuItems'
 import { MultiNodeContextMenuItems } from './MultiNodeContextMenuItems'
 import { NodeContextMenuItems } from './NodeContextMenuItems'
 import { ProxyContextMenuItems } from './ProxyContextMenuItems'
-import type { ContextMenuState } from './types'
+import type { ContextMenuState, SelectionActions } from './types'
 
-export type CanvasContextMenuProps = {
+export type WorkspaceActions = SelectionActions & {
+  onShowAll: () => void
+  onPreviewArrange: (layout: LayoutType) => void
+  onApplyArrangePreview: () => void
+  onCancelArrangePreview: () => void
+  onOpenTypes: () => void
+  onOpenHelp: () => void
+  onOpenSettings: () => void
+}
+
+export type CanvasContextMenuProps = WorkspaceActions & {
   state: ContextMenuState | null
   onClose: () => void
   activeType: NodeType
@@ -24,25 +34,12 @@ export type CanvasContextMenuProps = {
   onAddChild: (nodeId: string) => void
   onAddSibling: (nodeId: string) => void
   onAddParent: (nodeId: string) => void
-  onRevealNode: (nodeId: string) => void
   onFitNodes: (nodeIds: readonly string[]) => void
-  onShowAll: () => void
   onResetZoom: () => void
-  onTrace: (nodeId: string, direction: 'upstream' | 'downstream') => void
-  onFindPaths: (fromId: string, toId: string) => void
-  onUnrollRibbon: () => void
-  onCompare: (nodeIds: readonly string[]) => void
-  onExpandHops: (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both') => void
-  onConnectPair: (fromNodeId: string, toNodeId: string, anchorPoint: { x: number; y: number }) => void
-  onEditEdgeLabel: (edgeId: string, anchorPoint: { x: number; y: number }) => void
+  onConnectPair: (fromNodeId: string, toNodeId: string, anchorPoint: Point) => void
+  onEditEdgeLabel: (edgeId: string, anchorPoint: Point) => void
   onJumpToNode: (nodeId: string) => void
   onDismissProxy: (nodeId: string) => void
-  onPreviewArrange: (layout: LayoutType) => void
-  onApplyArrangePreview: () => void
-  onCancelArrangePreview: () => void
-  onOpenTypes: () => void
-  onOpenHelp: () => void
-  onOpenSettings: () => void
 }
 
 /**
@@ -88,12 +85,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
         )}
         {target.kind === 'proxy' && <ProxyContextMenuItems {...actions} realNodeId={target.realNodeId} />}
         {target.kind === 'edge' && (
-          <EdgeContextMenuItems
-            {...actions}
-            edgeId={target.edgeId}
-            anchorPoint={anchorPoint}
-            onEditLabel={actions.onEditEdgeLabel}
-          />
+          <EdgeContextMenuItems {...actions} edgeId={target.edgeId} anchorPoint={anchorPoint} />
         )}
         {target.kind === 'canvas' && (
           <BackgroundContextMenuItems {...actions} worldPoint={target.worldPoint} axisLane={target.axisLane} />

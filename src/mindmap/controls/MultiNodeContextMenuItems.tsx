@@ -1,3 +1,4 @@
+import type { CanvasContextMenuProps } from './CanvasContextMenu'
 import { ExpandNeighbors } from './ExpandNeighbors'
 import { Submenu } from './Submenu'
 import { MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator } from '../../components/ui/menu'
@@ -12,19 +13,20 @@ import { ChangeTypeSubmenu } from './ChangeTypeSubmenu'
 import { copyToClipboard, formatNodesAsMarkdown, getNodeTitle } from './copy'
 import { DEL_KEY, MOD_KEY } from './types'
 
-type Props = {
+type Props = Pick<
+  CanvasContextMenuProps,
+  | 'isFreeform'
+  | 'onFitNodes'
+  | 'onFindPaths'
+  | 'onUnrollRibbon'
+  | 'onCompare'
+  | 'onExpandHops'
+  | 'onConnectPair'
+  | 'onOpenTypes'
+> & {
   nodeIds: readonly string[]
   clickedNodeId: string
-  /** Whether nodes stay where the user puts them, so they can be aligned. */
-  isFreeform: boolean
   anchorPoint: { x: number; y: number }
-  onFitNodes: (nodeIds: readonly string[]) => void
-  onFindPaths: (fromId: string, toId: string) => void
-  onUnrollRibbon: () => void
-  onCompare: (nodeIds: readonly string[]) => void
-  onExpandHops: (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both') => void
-  onConnectPair: (fromNodeId: string, toNodeId: string, anchorPoint: { x: number; y: number }) => void
-  onOpenTypes: () => void
 }
 
 /** Multi-node Level 2 context menu items when 2+ nodes are selected. */

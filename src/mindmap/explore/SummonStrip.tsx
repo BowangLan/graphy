@@ -1,9 +1,10 @@
+import { predictedVerbs } from '../controls/suggest-verbs'
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { cn } from '../../components/ui/cn'
 import { Input } from '../../components/ui/input'
 import { Kbd } from '../../components/ui/kbd'
-import { Select, type SelectOption } from '../../components/ui/select'
+import { Select } from '../../components/ui/select'
 import { isEntityNodeType, type EntityNodeType } from '../../graph/model'
 import { getEntityTypeConfig } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
@@ -48,17 +49,7 @@ export const SummonStrip = memo(function SummonStrip({ onCommitted }: SummonStri
     return predictNextPatterns(document, sourceNode.type, summon.direction)
   }, [document, summon, sourceNode])
 
-  const verbSuggestions = useMemo(() => {
-    const seen = new Set<string>()
-    const verbs: string[] = []
-    for (const pattern of predictedPatterns) {
-      if (pattern.verb && !seen.has(pattern.verb)) {
-        seen.add(pattern.verb)
-        verbs.push(pattern.verb)
-      }
-    }
-    return verbs.slice(0, 5)
-  }, [predictedPatterns])
+  const verbSuggestions = useMemo(() => predictedVerbs(predictedPatterns), [predictedPatterns])
 
   const candidates = useMemo(() => (summon ? getSummonCandidates(document, summon) : []), [document, summon])
 
@@ -81,12 +72,8 @@ export const SummonStrip = memo(function SummonStrip({ onCommitted }: SummonStri
       ? ghostTypeOverride
       : defaultGhostType
 
-  const ghostTypeOptions = useMemo<SelectOption<EntityNodeType>[]>(
-    () =>
-      entityTypes.map((entity) => ({
-        value: entity.type,
-        label: entity.label,
-      })),
+  const ghostTypeOptions = useMemo(
+    () => entityTypes.map(({ type, label }) => ({ value: type, label })),
     [entityTypes],
   )
 
@@ -136,22 +123,11 @@ export const SummonStrip = memo(function SummonStrip({ onCommitted }: SummonStri
       closeSummon()
       return
     }
-    if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      if (candidates.length > 0) {
-        updateSummon({
-          selectedIndex: (clampedIndex + 1) % candidates.length,
-        })
-      }
-      return
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      if (candidates.length > 0) {
-        updateSummon({
-          selectedIndex: (clampedIndex - 1 + candidates.length) % candidates.length,
-        })
-      }
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      if (candidates.length)
+        updateSummon({ selectedIndex: (clampedIndex + step + candidates.length) % candidates.length })
       return
     }
     if (event.key === 'Enter') {

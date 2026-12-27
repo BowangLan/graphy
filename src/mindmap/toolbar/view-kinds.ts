@@ -1,11 +1,7 @@
-import {
-  isEntityNode,
-  type EntityNodeType,
-  type MindMapDocument,
-} from '../../graph/model'
+import { type EntityNodeType, type MindMapDocument } from '../../graph/model'
 import { getEntityTypeConfig } from '../../graph/node-types'
 import { getTypePropertyStats } from '../../graph/queries'
-import { getDotPropertyOptions } from '../explore/explore-helpers'
+import { getDefaultAxisSelection, getDotPropertyOptions, getEntityTypes } from '../explore/explore-helpers'
 import {
   createDefaultSheetConfig,
   type SavedView,
@@ -28,9 +24,10 @@ export const VIEW_KINDS: readonly { value: ViewKind; label: string }[] = [
   { value: 'matrix', label: 'Matrix' },
 ]
 
-export const VIEW_KIND_LABELS = Object.fromEntries(
-  VIEW_KINDS.map(({ value, label }) => [value, label]),
-) as Record<ViewKind, string>
+export const VIEW_KIND_LABELS = Object.fromEntries(VIEW_KINDS.map(({ value, label }) => [value, label])) as Record<
+  ViewKind,
+  string
+>
 
 /** Such as `Pipeline Board · Board View`. */
 export function describeView({ name, pinned, spec }: SavedView): string {
@@ -38,20 +35,8 @@ export function describeView({ name, pinned, spec }: SavedView): string {
   return pinned ? title : `${title} · Unpinned`
 }
 
-function getEntityTypes(document: MindMapDocument): EntityNodeType[] {
-  return [
-    ...new Set([
-      ...(document.entityTypes ?? []).map(({ type }) => type),
-      ...document.nodes.filter(isEntityNode).map(({ type }) => type),
-    ]),
-  ]
-}
-
 /** The entity type a view is about, or the map's first if it has none. */
-function getViewEntityType(
-  spec: ViewConfig,
-  document: MindMapDocument,
-): EntityNodeType | null {
+function getViewEntityType(spec: ViewConfig, document: MindMapDocument): EntityNodeType | null {
   const types = getEntityTypes(document)
   const candidates: (EntityNodeType | undefined)[] = []
   if (spec.kind === 'sheet') candidates.push(spec.config.entityType)
@@ -59,9 +44,7 @@ function getViewEntityType(
     candidates.push(spec.entityType)
   } else if (spec.kind === 'matrix') {
     candidates.push(
-      ...(spec.mode === 'card-grid'
-        ? [spec.entityType, spec.rowType]
-        : [spec.rowType, spec.entityType]),
+      ...(spec.mode === 'card-grid' ? [spec.entityType, spec.rowType] : [spec.rowType, spec.entityType]),
     )
   }
   return candidates.find((type) => type && types.includes(type)) ?? types[0] ?? null
@@ -79,10 +62,7 @@ function getGroupingProperty(
       : spec.kind === 'board' || spec.kind === 'timeline'
         ? spec.propertyKey
         : null
-  return key &&
-    getTypePropertyStats(document, entityType).some((stat) => stat.key === key)
-    ? key
-    : null
+  return key && getTypePropertyStats(document, entityType).some((stat) => stat.key === key) ? key : null
 }
 
 /** Dates or numbers for a timeline, categories for a board. Empty if none. */
@@ -91,21 +71,7 @@ export function pickDefaultAxisProperty(
   entityType: EntityNodeType,
   isTimeline: boolean,
 ): string {
-  const stats = getTypePropertyStats(document, entityType)
-  const preferred = isTimeline
-    ? (stats.find((s) => /year|date|quarter|month|released/i.test(s.key)) ??
-      stats.find((s) => s.isNumeric && s.distinctValues.length >= 2) ??
-      stats.find((s) => s.isNumeric))
-    : (stats.find((s) =>
-        /^(stage|tier|status|segment|category|role|phase)$/i.test(s.key),
-      ) ??
-      stats.find(
-        (s) =>
-          !s.isCurrency &&
-          s.distinctValues.length >= 2 &&
-          s.distinctValues.length <= 10,
-      ))
-  return (preferred ?? stats[0])?.key ?? ''
+  return getDefaultAxisSelection(document, isTimeline, entityType)?.propertyKey ?? ''
 }
 
 /** A card grid for a type. It has no axes if there are no properties to use. */
@@ -114,14 +80,11 @@ export function createCardGrid(
   entityType: EntityNodeType,
   preferredColKey?: string | null,
 ): MatrixViewConfig {
-  const keys = getDotPropertyOptions(document, entityType).map(
-    ({ value }) => value,
-  )
+  const keys = getDotPropertyOptions(document, entityType).map(({ value }) => value)
   const colKey =
-    [
-      preferredColKey,
-      pickDefaultAxisProperty(document, entityType, false),
-    ].find((key) => key && keys.includes(key)) ?? keys[0]
+    [preferredColKey, pickDefaultAxisProperty(document, entityType, false)].find(
+      (key) => key && keys.includes(key),
+    ) ?? keys[0]
   const rowKey = keys.find((key) => key !== colKey) ?? colKey
   return {
     kind: 'matrix',
@@ -132,10 +95,7 @@ export function createCardGrid(
 }
 
 /** Compares a type with another, preferably one it has relationships with. */
-function createRelationMatrix(
-  document: MindMapDocument,
-  rowType: EntityNodeType,
-): MatrixViewConfig {
+function createRelationMatrix(document: MindMapDocument, rowType: EntityNodeType): MatrixViewConfig {
   const typeById = new Map(document.nodes.map(({ id, type }) => [id, type]))
   const linked = new Set<string | undefined>()
   for (const { from, to } of document.edges) {
@@ -158,11 +118,7 @@ function createRelationMatrix(
  * Turns a view into another kind, keeping its entity type and grouping where
  * the new kind has them. Unchanged if the map has no entity types to show.
  */
-export function convertViewSpec(
-  prev: ViewConfig,
-  nextKind: ViewKind,
-  document: MindMapDocument,
-): ViewConfig {
+export function convertViewSpec(prev: ViewConfig, nextKind: ViewKind, document: MindMapDocument): ViewConfig {
   if (prev.kind === nextKind) return prev
   if (nextKind === 'graph') return { kind: 'graph' }
 
@@ -175,11 +131,7 @@ export function convertViewSpec(
       return {
         kind: 'sheet',
         config: createDefaultSheetConfig(entityType, {
-          groupBy:
-            property ??
-            getEntityTypeConfig(document.entityTypes, entityType)
-              ?.defaultGroupBy ??
-            null,
+          groupBy: property ?? getEntityTypeConfig(document.entityTypes, entityType)?.defaultGroupBy ?? null,
         }),
       }
     case 'board':
@@ -187,9 +139,7 @@ export function convertViewSpec(
       return {
         kind: nextKind,
         entityType,
-        propertyKey:
-          property ??
-          pickDefaultAxisProperty(document, entityType, nextKind === 'timeline'),
+        propertyKey: property ?? pickDefaultAxisProperty(document, entityType, nextKind === 'timeline'),
       }
     case 'matrix': {
       const grid = createCardGrid(document, entityType, property)
@@ -221,13 +171,10 @@ export function changeSheetEntityType(
   if (prev.entityType === entityType) return prev
   const { sortKey } = prev
   const canSort =
-    sortKey === NAME_SORT_KEY ||
-    getTypePropertyStats(document, entityType).some(({ key }) => key === sortKey)
+    sortKey === NAME_SORT_KEY || getTypePropertyStats(document, entityType).some(({ key }) => key === sortKey)
   return createDefaultSheetConfig(entityType, {
     ...(canSort ? { sortKey, sortDir: prev.sortDir } : {}),
-    groupBy:
-      getEntityTypeConfig(document.entityTypes, entityType)?.defaultGroupBy ??
-      null,
+    groupBy: getEntityTypeConfig(document.entityTypes, entityType)?.defaultGroupBy ?? null,
     alignNeighbors: prev.alignNeighbors,
     compactMatches: prev.compactMatches,
   })

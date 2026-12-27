@@ -1,17 +1,9 @@
+import { RadioSubmenu } from '../controls/Submenu'
 import { ITEM_STYLE_OPTIONS } from '../controls/options'
 import { memo } from 'react'
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuSub,
-  MenuSubTrigger,
-} from '../../components/ui/menu'
+import { Menu, MenuContent, MenuItem, MenuSeparator } from '../../components/ui/menu'
 import type { Point } from '../../geometry'
-import type { GroupContainer, GroupItemStyle } from '../../graph/layouts/groups'
+import type { GroupContainer } from '../../graph/layouts/groups'
 import { useMenuAnchor } from '../hooks/use-menu-anchor'
 import { useExploreStore } from '../state/explore'
 
@@ -56,24 +48,17 @@ export const GroupMenu = memo(function GroupMenu({ anchor, group, onClose, onEdi
         finalFocus={finalFocus}
         className="min-w-44"
       >
-        <MenuSub>
-          <MenuSubTrigger>View Mode</MenuSubTrigger>
-          <MenuContent side="right" align="start" sideOffset={4} className="min-w-36">
-            <MenuRadioGroup
-              value={group.itemStyle}
-              onValueChange={(style: GroupItemStyle) => {
-                setGroupItemStyle(group.id, style)
-                onClose()
-              }}
-            >
-              {ITEM_STYLE_OPTIONS.map((option) => (
-                <MenuRadioItem key={option.value} value={option.value}>
-                  {option.label}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuContent>
-        </MenuSub>
+        <RadioSubmenu
+          label="View Mode"
+          className="min-w-36"
+          sideOffset={4}
+          options={ITEM_STYLE_OPTIONS}
+          value={group.itemStyle}
+          onValueChange={(style) => {
+            setGroupItemStyle(group.id, style)
+            onClose()
+          }}
+        />
 
         {(canSolo || group.isDirty || (group.kind === 'entity-type' && group.entityType && onEditEntityType)) && (
           <MenuSeparator />

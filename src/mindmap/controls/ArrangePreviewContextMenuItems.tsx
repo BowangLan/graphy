@@ -1,18 +1,9 @@
-import {
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuSeparator,
-} from '../../components/ui/menu'
-import type { LayoutType } from '../../graph/layouts'
+import type { CanvasContextMenuProps } from './CanvasContextMenu'
+import { MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator } from '../../components/ui/menu'
 import { useExploreStore } from '../state/explore'
 import { useEntityTypes } from '../state/store'
 
-type Props = {
-  onApplyArrangePreview: () => void
-  onCancelArrangePreview: () => void
-  onPreviewArrange: (layout: LayoutType) => void
-}
+type Props = Pick<CanvasContextMenuProps, 'onApplyArrangePreview' | 'onCancelArrangePreview' | 'onPreviewArrange'>
 
 /** Safe context menu shown while a non-destructive Arrange Preview is active. */
 export function ArrangePreviewContextMenuItems({
@@ -28,10 +19,7 @@ export function ArrangePreviewContextMenuItems({
       <MenuGroupLabel>Arrange Preview</MenuGroupLabel>
       <MenuItem onClick={onApplyArrangePreview}>Apply Layout</MenuItem>
       <MenuSeparator />
-      <MenuItem
-        disabled={layout === 'cloud'}
-        onClick={() => onPreviewArrange('cloud')}
-      >
+      <MenuItem disabled={layout === 'cloud'} onClick={() => onPreviewArrange('cloud')}>
         Preview Cloud
       </MenuItem>
       <MenuItem

@@ -1,3 +1,4 @@
+import { UiIcon } from '../../components/ui/icons'
 import { memo, type MouseEvent } from 'react'
 import { cn } from '../../components/ui/cn'
 import type { EntityTypeConfig, NodeType } from '../../graph/model'
@@ -61,9 +62,7 @@ export const NodeTypeButton = memo(function NodeTypeButton({
           <Icon name={entity.icon} size={13} />
         </span>
         <span className={cn(isHidden && 'line-through')}>{entity.label}</span>
-        {count !== undefined && (
-          <span className="text-xs text-muted tabular-nums">{count}</span>
-        )}
+        {count !== undefined && <span className="text-xs text-muted tabular-nums">{count}</span>}
       </button>
       <button
         type="button"
@@ -81,30 +80,14 @@ export const NodeTypeButton = memo(function NodeTypeButton({
         )}
       >
         {isHidden ? (
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            aria-hidden="true"
-          >
+          <UiIcon width="12" height="12">
             <path d="M2 2l12 12M6.5 6.5a2.1 2.1 0 0 0 3 3M3.5 4.8C2.3 5.7 1.5 7 1.5 8c1.3 2.5 3.8 4 6.5 4 1.1 0 2.1-.3 3-.7M6.3 4.2A7 7 0 0 1 8 4c2.7 0 5.2 1.5 6.5 4-.5 1-1.3 1.9-2.2 2.6" />
-          </svg>
+          </UiIcon>
         ) : (
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            aria-hidden="true"
-          >
+          <UiIcon width="12" height="12">
             <path d="M1.5 8C2.8 5.5 5.3 4 8 4s5.2 1.5 6.5 4c-1.3 2.5-3.8 4-6.5 4S2.8 10.5 1.5 8Z" />
             <circle cx="8" cy="8" r="2" />
-          </svg>
+          </UiIcon>
         )}
       </button>
     </div>

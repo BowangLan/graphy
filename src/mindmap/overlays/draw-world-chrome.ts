@@ -2,7 +2,6 @@ import type { GetPosition } from '../../canvas/motion'
 import type { Point, Rect } from '../../geometry'
 import { contains } from '../../graph/geometry'
 import type { HeightOf, WidthOf } from '../../graph/layout'
-import type { AxisGeometry } from '../../graph/layouts/axis'
 import type { CompareGeometry } from '../../graph/layouts/compare'
 import type { CorralGeometry } from '../../graph/layouts/corral'
 import type { GravityGeometry } from '../../graph/layouts/gravity'
@@ -22,13 +21,6 @@ import { getEntityTypeConfig, getNodeSpec } from '../../graph/node-types'
 import { formatAggValue } from '../../graph/queries/properties'
 import type { HitRegistry } from './hit-registry'
 import { drawCrispRect, formatCompactDelta, readChromeTokens, truncateText, type ChromeTokens } from './tokens'
-
-export type AxisDragPreview = {
-  nodeId: string
-  targetLaneKey: string | null
-  deltaValue?: number
-  sampleRaw?: string
-}
 
 export type GroupDropPreview = {
   nodeId: string
@@ -85,14 +77,11 @@ export type WorldChromeScene = {
   sheetGroupBy?: ReadonlyMap<EntityNodeType, string>
   sheetAlignNeighbors?: ReadonlySet<EntityNodeType> | boolean
   sheetFilterActive?: ReadonlySet<EntityNodeType> | boolean
-  /** Elastic Axis-Morph lanes & live drag delta preview. */
-  axisGeometry?: AxisGeometry | null
-  dragPreview?: AxisDragPreview | null
   /** Spatial Gravity Lens frame & concentric hop rings. */
   gravityGeometry?: GravityGeometry | null
   /** Compare Dock frames for shared and unique neighbor columns. */
   compareGeometry?: CompareGeometry | null
-  /** Pivot Matrix (card-grid or zero-DOM relation-matrix). */
+  /** Relation matrix. */
   pivotGeometry?: PivotGeometry | null
   /** Path Ribbon hop columns, origin silhouettes, and expand triggers. */
   ribbonGeometry?: RibbonGeometry | null
@@ -155,6 +144,7 @@ export function drawWorldUnderlay(
     Boolean(scene.sheetHeaders?.length) ||
     Boolean(scene.gravityGeometry) ||
     Boolean(scene.compareGeometry) ||
+    Boolean(scene.cardGridMeta) ||
     Boolean(scene.pivotGeometry) ||
     Boolean(scene.ribbonGeometry) ||
     Boolean(scene.corralGeometry) ||
@@ -172,9 +162,9 @@ export function drawWorldUnderlay(
       drawSheetHeaders(ctx, scene, tokens, hits)
     }
     // Lanes and card grids are drawn by their Group containers.
-    if (scene.pivotGeometry?.mode === 'card-grid') {
+    if (scene.cardGridMeta) {
       // An empty grid has no Groups, but still shows the grand total.
-      const { gridRect, grandTotalText } = scene.pivotGeometry
+      const { gridRect, grandTotalText } = scene.cardGridMeta
       drawGridTotal(
         ctx,
         tokens,
@@ -279,9 +269,7 @@ function drawGridTotal(
   ctx.restore()
 }
 
-// ---------------------------------------------------------------------------
-// 1. Sheet / Column Headers
-// ---------------------------------------------------------------------------
+// Sheet / Column Headers
 
 function drawGroupBands(ctx: CanvasRenderingContext2D, header: SheetColumnHeader, tokens: ChromeTokens) {
   if (header.bands && header.bands.length > 0) {
@@ -762,7 +750,7 @@ function drawUnifiedGroupContainer(
   const { headerRect } = group
   const headerHovered = isHovered(headerRect, hoveredWorldPoint)
   drawCrispRect(ctx, headerRect, {
-    fill: isDropTarget ? tokens.hover : isNested ? tokens.hover : isDragged ? tokens.hover : tokens.surface,
+    fill: isDropTarget || isNested || isDragged ? tokens.hover : tokens.surface,
     stroke: isDropTarget || isDragged || isSoloed ? tokens.foreground : tokens.border,
   })
 
@@ -969,9 +957,7 @@ function drawUnifiedGroupContainer(
   ctx.restore()
 }
 
-// ---------------------------------------------------------------------------
-// 3. Spatial Gravity Lens
-// ---------------------------------------------------------------------------
+// Spatial Gravity Lens
 
 function drawGravityChrome(ctx: CanvasRenderingContext2D, geometry: GravityGeometry, tokens: ChromeTokens) {
   // 1px #454545 outer Focal Frame
@@ -1034,69 +1020,29 @@ function drawGravityChrome(ctx: CanvasRenderingContext2D, geometry: GravityGeome
   ctx.restore()
 }
 
-// ---------------------------------------------------------------------------
-// 4. Compare Dock
-// ---------------------------------------------------------------------------
+// Compare Dock
 
 function drawCompareChrome(ctx: CanvasRenderingContext2D, geometry: CompareGeometry, tokens: ChromeTokens) {
-  // Top compared cards dock frame
-  drawCrispRect(ctx, geometry.topRowRect, {
-    fill: tokens.surface,
-    stroke: tokens.borderStrong,
-  })
-  const diffCount = geometry.compareKeys.filter((k) => !k.allSame).length
-  const topTitle = `COMPARE · ${geometry.compareIds.length}${diffCount > 0 ? ` · ${diffCount} DIFF` : ''}`
-  drawSectionHeaderTag(ctx, geometry.topRowRect, topTitle, tokens, true)
-
-  // Shared neighbors frame
-  if (geometry.sharedRect) {
-    drawCrispRect(ctx, geometry.sharedRect, {
-      fill: tokens.surface,
-      stroke: tokens.borderStrong,
-    })
-    drawSectionHeaderTag(ctx, geometry.sharedRect, 'SHARED NEIGHBORS', tokens, true)
+  function section(frame: Rect, text: string, emphasized = true) {
+    const style = { fill: tokens.surface, stroke: emphasized ? tokens.borderStrong : tokens.border }
+    drawCrispRect(ctx, frame, style)
+    drawCrispRect(ctx, { ...frame, height: 22 }, style)
+    ctx.fillStyle = emphasized ? tokens.foreground : tokens.muted
+    ctx.fillText(truncateText(ctx, text, frame.width - 16), frame.x + 8, frame.y + 11.5)
   }
 
-  // Unique neighbor stacks under compared cards
-  for (const unique of geometry.uniqueRects) {
-    drawCrispRect(ctx, unique.rect, {
-      fill: tokens.surface,
-      stroke: tokens.border,
-    })
-    const cleanName = unique.label.replace(/^Only\s+/i, '')
-    drawSectionHeaderTag(ctx, unique.rect, `UNIQUE · ${cleanName.toUpperCase()}`, tokens, false)
-  }
-}
-
-function drawSectionHeaderTag(
-  ctx: CanvasRenderingContext2D,
-  frame: Rect,
-  text: string,
-  tokens: ChromeTokens,
-  emphasized: boolean,
-) {
-  const barRect: Rect = {
-    x: frame.x,
-    y: frame.y,
-    width: frame.width,
-    height: 22,
-  }
-  drawCrispRect(ctx, barRect, {
-    fill: tokens.surface,
-    stroke: emphasized ? tokens.borderStrong : tokens.border,
-  })
   ctx.save()
   ctx.font = `600 10px ${tokens.fontFamily}`
-  ctx.fillStyle = emphasized ? tokens.foreground : tokens.muted
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(truncateText(ctx, text, barRect.width - 16), barRect.x + 8, barRect.y + barRect.height / 2 + 0.5)
+  const diffs = geometry.compareKeys.filter((key) => !key.allSame).length
+  section(geometry.topRowRect, `COMPARE · ${geometry.compareIds.length}${diffs ? ` · ${diffs} DIFF` : ''}`)
+  if (geometry.sharedRect) section(geometry.sharedRect, 'SHARED NEIGHBORS')
+  for (const { rect, label } of geometry.uniqueRects) {
+    section(rect, `UNIQUE · ${label.replace(/^Only\s+/i, '').toUpperCase()}`, false)
+  }
   ctx.restore()
 }
-
-// ---------------------------------------------------------------------------
-// 5. Pivot Matrix (`card-grid` and zero-DOM `relation-matrix`)
-// ---------------------------------------------------------------------------
 
 function drawPivotChrome(
   ctx: CanvasRenderingContext2D,
@@ -1105,46 +1051,16 @@ function drawPivotChrome(
   tokens: ChromeTokens,
   hits?: HitRegistry,
 ) {
-  // Zero-DOM Relation Matrix
-  let hoveredRowIdx = -1
-  let hoveredColIdx = -1
-  if (hoveredWorldPoint) {
-    hoveredRowIdx = geometry.rows.findIndex(
-      (r) => hoveredWorldPoint.y >= r.y && hoveredWorldPoint.y <= r.y + r.height,
-    )
-    hoveredColIdx = geometry.cols.findIndex(
-      (c) => hoveredWorldPoint.x >= c.x && hoveredWorldPoint.x <= c.x + c.width,
-    )
-    if (hoveredRowIdx === -1 || hoveredColIdx === -1) {
-      hoveredRowIdx = -1
-      hoveredColIdx = -1
-    }
-  }
-
-  // Subtle hover row/col crosshair guides across the matrix grid.
-  if (hoveredRowIdx >= 0 && hoveredColIdx >= 0) {
-    const hRow = geometry.rows[hoveredRowIdx]
-    const hCol = geometry.cols[hoveredColIdx]
-    drawCrispRect(
-      ctx,
-      {
-        x: geometry.gridRect.x - 16,
-        y: hRow.y,
-        width: geometry.gridRect.width + 16,
-        height: hRow.height,
-      },
-      { fill: tokens.hover },
-    )
-    drawCrispRect(
-      ctx,
-      {
-        x: hCol.x,
-        y: geometry.gridRect.y - 16,
-        width: hCol.width,
-        height: geometry.gridRect.height + 16,
-      },
-      { fill: tokens.hover },
-    )
+  const { rows, cols, gridRect } = geometry
+  const rowUnderPointer =
+    hoveredWorldPoint &&
+    rows.find(({ y, height }) => hoveredWorldPoint.y >= y && hoveredWorldPoint.y <= y + height)
+  const colUnderPointer =
+    hoveredWorldPoint && cols.find(({ x, width }) => hoveredWorldPoint.x >= x && hoveredWorldPoint.x <= x + width)
+  if (rowUnderPointer && colUnderPointer) {
+    const { x, y, width, height } = gridRect
+    drawCrispRect(ctx, { ...rowUnderPointer, x: x - 16, width: width + 16 }, { fill: tokens.hover })
+    drawCrispRect(ctx, { ...colUnderPointer, y: y - 16, height: height + 16 }, { fill: tokens.hover })
   }
 
   // Intersection cells
@@ -1152,19 +1068,12 @@ function drawPivotChrome(
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
 
-  for (let rIdx = 0; rIdx < geometry.rows.length; rIdx += 1) {
-    const row = geometry.rows[rIdx]
-    for (let cIdx = 0; cIdx < geometry.cols.length; cIdx += 1) {
-      const col = geometry.cols[cIdx]
-      const cellRect: Rect = {
-        x: col.x,
-        y: row.y,
-        width: col.width,
-        height: row.height,
-      }
+  for (const row of rows) {
+    for (const col of cols) {
+      const cellRect = { x: col.x, y: row.y, width: col.width, height: row.height }
       const cell = geometry.cells.get(`${row.key}::${col.key}`)
       const isEmpty = !cell
-      const isCellHovered = rIdx === hoveredRowIdx && cIdx === hoveredColIdx
+      const isCellHovered = row === rowUnderPointer && col === colUnderPointer
 
       hits?.addWorld({
         kind: 'pivot-cell',
@@ -1189,33 +1098,19 @@ function drawPivotChrome(
         continue
       }
 
-      if (cell.isMutating) {
-        // Inverted foreground/background fill for WRITES / UPDATES
-        drawCrispRect(ctx, cellRect, {
-          fill: tokens.foreground,
-          stroke: tokens.foreground,
-        })
-        ctx.font = `600 11px ${tokens.fontFamily}`
-        ctx.fillStyle = tokens.background
-      } else if (cell.isContrast) {
-        // 1px dashed border for CONTRASTED_ON
-        drawCrispRect(ctx, cellRect, {
-          fill: isCellHovered ? tokens.hover : tokens.surface,
-          stroke: isCellHovered ? tokens.foreground : tokens.borderStrong,
-          lineWidth: 1,
-          dash: [4, 3],
-        })
-        ctx.font = `500 11px ${tokens.fontFamily}`
-        ctx.fillStyle = isCellHovered ? tokens.foreground : tokens.muted
-      } else {
-        // Bordered surface/border-strong for READS / EVALUATED_ON / $ARR
-        drawCrispRect(ctx, cellRect, {
-          fill: isCellHovered ? tokens.hover : tokens.surface,
-          stroke: isCellHovered ? tokens.foreground : tokens.borderStrong,
-        })
-        ctx.font = `500 11px ${tokens.fontFamily}`
-        ctx.fillStyle = tokens.foreground
-      }
+      // Invert mutating relations. Contrast relations use a dashed outline.
+      const { isMutating, isContrast } = cell
+      drawCrispRect(ctx, cellRect, {
+        fill: isMutating ? tokens.foreground : isCellHovered ? tokens.hover : tokens.surface,
+        stroke: isMutating || isCellHovered ? tokens.foreground : tokens.borderStrong,
+        dash: isContrast && !isMutating ? [4, 3] : undefined,
+      })
+      ctx.font = `${isMutating ? 600 : 500} 11px ${tokens.fontFamily}`
+      ctx.fillStyle = isMutating
+        ? tokens.background
+        : isContrast && !isCellHovered
+          ? tokens.muted
+          : tokens.foreground
 
       ctx.fillText(
         truncateText(ctx, cell.label, cellRect.width - 12),
@@ -1227,9 +1122,7 @@ function drawPivotChrome(
   ctx.restore()
 }
 
-// ---------------------------------------------------------------------------
-// 6. Path Ribbon
-// ---------------------------------------------------------------------------
+// Path Ribbon
 
 function drawRibbonChrome(
   ctx: CanvasRenderingContext2D,
@@ -1316,21 +1209,11 @@ function drawRibbonChrome(
     for (const edge of document.edges) {
       const fromIn = geometry.ribbonNodeIds.has(edge.from.nodeId)
       const toIn = geometry.ribbonNodeIds.has(edge.to.nodeId)
-      if (fromIn && !toIn) {
-        let set = offRibbonByNode.get(edge.from.nodeId)
-        if (!set) {
-          set = new Set()
-          offRibbonByNode.set(edge.from.nodeId, set)
-        }
-        set.add(edge.to.nodeId)
-      } else if (toIn && !fromIn) {
-        let set = offRibbonByNode.get(edge.to.nodeId)
-        if (!set) {
-          set = new Set()
-          offRibbonByNode.set(edge.to.nodeId, set)
-        }
-        set.add(edge.from.nodeId)
-      }
+      if (fromIn === toIn) continue
+      const id = fromIn ? edge.from.nodeId : edge.to.nodeId
+      const neighbors = offRibbonByNode.get(id) ?? new Set<string>()
+      neighbors.add(fromIn ? edge.to.nodeId : edge.from.nodeId)
+      offRibbonByNode.set(id, neighbors)
     }
 
     ctx.save()
@@ -1339,7 +1222,6 @@ function drawRibbonChrome(
     ctx.textBaseline = 'middle'
 
     for (const [nodeId, neighbors] of offRibbonByNode) {
-      if (neighbors.size === 0) continue
       const node = nodeById.get(nodeId)
       if (!node) continue
       const rect = getLiveNodeRect(node, getPosition, heightOf, widthOf)
@@ -1369,9 +1251,7 @@ function drawRibbonChrome(
   }
 }
 
-// ---------------------------------------------------------------------------
-// 7. Hygiene Corral
-// ---------------------------------------------------------------------------
+// Hygiene Corral
 
 function drawCorralChrome(
   ctx: CanvasRenderingContext2D,
@@ -1506,9 +1386,7 @@ function drawCorralChrome(
   }
 }
 
-// ---------------------------------------------------------------------------
-// 8. Summon Footprints & Ghost Slot
-// ---------------------------------------------------------------------------
+// Summon Footprints & Ghost Slot
 
 function drawSummonFootprints(
   ctx: CanvasRenderingContext2D,

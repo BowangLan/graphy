@@ -1,3 +1,4 @@
+import type { SelectionActions } from '../controls/types'
 import { memo } from 'react'
 import { StripButton } from './StripButton'
 import { ChevronDownIcon } from '../../components/ui/icons'
@@ -8,20 +9,6 @@ import { useGraph, useRun } from '../state/store'
 import { BatchPropertyPopover } from './BatchPropertyPopover'
 import { ConnectPairPopover } from './ConnectPairPopover'
 import { HopsExpandPopover } from './HopsExpandPopover'
-
-export type SelectionDockProps = {
-  onRevealNode: (id: string) => void
-  onTrace: (nodeId: string, direction: 'upstream' | 'downstream') => void
-  onFindPaths: (fromId: string, toId: string) => void
-  onUnrollRibbon: () => void
-  onCompare: (nodeIds: readonly string[]) => void
-  onExpandHops: (
-    seedIds: readonly string[],
-    hops: 1 | 2 | 3,
-    direction: 'in' | 'out' | 'both',
-    verbs?: readonly string[],
-  ) => void
-}
 
 const DOCK_CLASS =
   'fixed bottom-4 left-1/2 -translate-x-1/2 z-10 h-8 bg-surface border border-border divide-x divide-border flex items-center'
@@ -34,7 +21,7 @@ export const SelectionDock = memo(function SelectionDock({
   onUnrollRibbon,
   onCompare,
   onExpandHops,
-}: SelectionDockProps) {
+}: SelectionActions) {
   const selection = useGraph((graph) => graph.selection)
   const edges = useGraph((graph) => graph.document.edges)
   const run = useRun()

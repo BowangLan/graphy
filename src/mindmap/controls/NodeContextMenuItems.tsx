@@ -1,3 +1,4 @@
+import type { CanvasContextMenuProps } from './CanvasContextMenu'
 import { ExpandNeighbors } from './ExpandNeighbors'
 import { Submenu } from './Submenu'
 import { MenuItem, MenuSeparator } from '../../components/ui/menu'
@@ -15,15 +16,11 @@ import { ChangeTypeSubmenu } from './ChangeTypeSubmenu'
 import { copyToClipboard, formatNodeAsMarkdown, getNodeTitle } from './copy'
 import { DEL_KEY, MOD_KEY } from './types'
 
-type Props = {
+type Props = Pick<
+  CanvasContextMenuProps,
+  'onAddChild' | 'onAddSibling' | 'onAddParent' | 'onFitNodes' | 'onTrace' | 'onExpandHops' | 'onOpenTypes'
+> & {
   nodeId: string
-  onAddChild: (nodeId: string) => void
-  onAddSibling: (nodeId: string) => void
-  onAddParent: (nodeId: string) => void
-  onFitNodes: (nodeIds: readonly string[]) => void
-  onTrace: (nodeId: string, direction: 'upstream' | 'downstream') => void
-  onExpandHops: (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both') => void
-  onOpenTypes: () => void
 }
 
 /** Single-node Level 2 context menu items (used by right-click and the Level 1 More button). */

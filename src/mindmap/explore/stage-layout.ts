@@ -12,7 +12,6 @@ import {
   computePivotMatrixLayout,
   computePropertyGroupsLayout,
   GROUP_SHEET_ROW_HEIGHT,
-  type AxisGeometry,
   type CardGridMeta,
   type CompareGeometry,
   type CorralGeometry,
@@ -26,13 +25,7 @@ import {
 } from '../../graph/layouts'
 import { computeAnchoredFocusPositions } from '../../graph/layouts/focus'
 import { groupByEntityType } from '../../graph/layouts/shared'
-import {
-  isEntityNodeType,
-  type EntityNodeType,
-  type MindMapDocument,
-  type MindMapNode,
-  type NodeType,
-} from '../../graph/model'
+import { isEntityNodeType, type EntityNodeType, type MindMapDocument, type MindMapNode } from '../../graph/model'
 import { getEntityTypeConfig, getNodeSpec } from '../../graph/node-types'
 import { computeArrangePositions } from '../../graph/operations/arrange'
 import { placeNodes } from '../../graph/placement'
@@ -87,13 +80,9 @@ export type StageLayout = {
   cardGridMeta?: CardGridMeta
   /** Optional timeline ruler metadata for chronological Property groups. */
   timelineMeta?: { propertyKey: string }
-  sheetHeaders?: SheetColumnHeader[]
-  /** Columns of the types shown as table rows. */
-  sheetColumns?: ReadonlyMap<NodeType, SheetRowColumn[]>
   sheetSortBy?: SheetSort
   /** Rows that don't match the table's filter, but stay in it. */
   sheetFilteredOutIds?: ReadonlySet<string>
-  axisGeometry?: AxisGeometry
   timelineArcNodeIds?: ReadonlySet<string>
   gravityGeometry?: GravityGeometry
   gravityMatchIds?: ReadonlySet<string>
@@ -244,24 +233,12 @@ function buildTracePaths(
     const fromHop = hopByNodeId.get(edge.from.nodeId)
     const toHop = hopByNodeId.get(edge.to.nodeId)
     if (fromHop === undefined || toHop === undefined) continue
-    if (direction === 'upstream') {
-      if (fromHop === toHop + 1 && !parentByNode.has(edge.from.nodeId)) {
-        parentByNode.set(edge.from.nodeId, {
-          prevId: edge.to.nodeId,
-          edgeId: edge.id,
-        })
-      }
-    } else if (toHop === fromHop + 1 && !parentByNode.has(edge.to.nodeId)) {
-      parentByNode.set(edge.to.nodeId, {
-        prevId: edge.from.nodeId,
-        edgeId: edge.id,
-      })
-    } else if (direction === 'both' && fromHop === toHop + 1 && !parentByNode.has(edge.from.nodeId)) {
-      parentByNode.set(edge.from.nodeId, {
-        prevId: edge.to.nodeId,
-        edgeId: edge.id,
-      })
-    }
+    const forward = toHop === fromHop + 1 && direction !== 'upstream'
+    const backward = fromHop === toHop + 1 && direction !== 'downstream'
+    if (!forward && !backward) continue
+    const id = forward ? edge.to.nodeId : edge.from.nodeId
+    const prevId = forward ? edge.from.nodeId : edge.to.nodeId
+    if (!parentByNode.has(id)) parentByNode.set(id, { prevId, edgeId: edge.id })
   }
 
   const paths: GraphPath[] = []
@@ -296,45 +273,6 @@ function groupStage(res: UnifiedGroupLayoutResult): StageLayout {
     widthByNodeId: res.widthByNodeId,
     sheetColumnsByNodeId: res.tableColumnsByNodeId,
   }
-}
-
-function tableStage(res: UnifiedGroupLayoutResult, sheetSortBy?: SheetSort): StageLayout {
-  const sheetColumns = new Map<NodeType, SheetRowColumn[]>()
-  for (const group of res.groups) {
-    if (group.entityType && group.itemStyle === 'table' && group.columns) {
-      sheetColumns.set(group.entityType, group.columns)
-    }
-  }
-  return { ...groupStage(res), sheetColumns, sheetSortBy, sheetHeaders: groupsToCompatSheetHeaders(res.groups) }
-}
-
-function groupsToCompatSheetHeaders(groups: readonly GroupContainer[]): SheetColumnHeader[] {
-  const headers: SheetColumnHeader[] = []
-  for (const group of groups) {
-    if (!group.entityType) continue
-    headers.push({
-      entityType: group.entityType,
-      label: group.label,
-      count: group.count,
-      rect: group.tableHeaderRect ?? group.headerRect,
-      isUnfolded: group.itemStyle === 'table',
-      ...(group.columns ? { columns: group.columns } : {}),
-      ...(group.footerRect ? { footerRect: group.footerRect } : {}),
-      ...(group.footerCells ? { footerCells: group.footerCells } : {}),
-      ...(group.subGroups
-        ? {
-            bands: group.subGroups.map((sub) => ({
-              label: sub.label,
-              value: sub.propertyValue ?? null,
-              rect: sub.rect,
-              count: sub.count,
-              ...(sub.summary ? { aggregateText: sub.summary } : {}),
-            })),
-          }
-        : {}),
-    })
-  }
-  return headers
 }
 
 /** Manual Freeform Frames overlay on a Freeform Graph view. */
@@ -391,7 +329,7 @@ export function computeHomeLayout(
     },
   )
 
-  return tableStage(res, sortByType)
+  return { ...groupStage(res), sheetSortBy: sortByType }
 }
 
 /** The Graph view as a cloud, without changing the user's arrangement. */
@@ -462,7 +400,7 @@ function computeSheetLayout(
     alignSheetNeighbors(rows, entityType, res.positions, sizeOf)
   }
 
-  return { ...tableStage(res, sheetSortBy), sheetFilteredOutIds }
+  return { ...groupStage(res), sheetSortBy, sheetFilteredOutIds }
 }
 
 function computePropertyStage(
@@ -477,44 +415,14 @@ function computePropertyStage(
 ): StageLayout {
   const res = computePropertyGroupsLayout(doc, config, grouping ?? {}, cardSizeOf)
 
-  const axisGeometry: AxisGeometry | undefined = config.entityType
-    ? {
-        entityType: config.entityType,
-        propertyKey: config.propertyKey,
-        isTimeline: res.isTimeline,
-        lanes: res.groups.map((group) => ({
-          key: group.label,
-          label: group.label,
-          value: group.propertyValue ?? null,
-          rect: group.rect,
-          nodeIds: group.nodeIds,
-          count: group.count,
-          ...(group.summary ? { rollupText: group.summary } : {}),
-        })),
-        stageBounds: res.bounds ?? { x: -160, y: -120, width: 320, height: 240 },
-      }
-    : undefined
-
-  const frameBounds = res.bounds
-    ? res.isTimeline
-      ? {
-          ...res.bounds,
-          y: res.bounds.y - 36,
-          height: res.bounds.height + 36,
-        }
-      : res.bounds
-    : null
-
+  const stage = groupStage(res)
+  if (!res.isTimeline) return stage
+  const { bounds } = res
   return {
-    ...groupStage(res),
-    frameBounds,
-    axisGeometry,
-    ...(res.isTimeline
-      ? {
-          timelineMeta: { propertyKey: config.propertyKey },
-          timelineArcNodeIds: new Set(res.groups.flatMap((group) => group.nodeIds)),
-        }
-      : {}),
+    ...stage,
+    frameBounds: bounds && { ...bounds, y: bounds.y - 36, height: bounds.height + 36 },
+    timelineMeta: { propertyKey: config.propertyKey },
+    timelineArcNodeIds: new Set(res.groups.flatMap((group) => group.nodeIds)),
   }
 }
 
@@ -529,30 +437,7 @@ function computeCardGridStage(
   grouping?: ViewGroupingState,
 ): StageLayout {
   const res = computeCardGridGroupsLayout(doc, config, grouping ?? {}, cardSizeOf)
-  const meta = res.cardGridMeta!
-  const pivotGeometry: PivotGeometry = {
-    mode: 'card-grid',
-    cols: res.groups.map((group) => ({
-      key: group.label,
-      label: group.label,
-      x: group.rect.x,
-      width: group.rect.width,
-      ...(group.summary ? { totalText: group.summary } : {}),
-    })),
-    rows: meta.rows.map((row) => ({
-      key: row.key,
-      label: row.label,
-      y: row.y,
-      height: row.height,
-      ...(row.totalText ? { totalText: row.totalText } : {}),
-    })),
-    gridRect: meta.gridRect,
-    ...(meta.grandTotalText ? { grandTotalText: meta.grandTotalText } : {}),
-    cells: new Map(),
-    activeIds: new Set(res.positions.keys()),
-  }
-
-  return { ...groupStage(res), cardGridMeta: meta, pivotGeometry }
+  return { ...groupStage(res), cardGridMeta: res.cardGridMeta }
 }
 
 function getPivotConfig(mode: PivotExploreMode): PivotMatrixConfig | null {

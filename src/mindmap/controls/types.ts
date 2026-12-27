@@ -1,8 +1,7 @@
 import type { Point, Rect, Size } from '../../geometry'
 import type { AxisLaneDropTarget } from '../hooks/use-explore-controller'
 
-const isMac =
-  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 
 export const MOD_KEY = isMac ? '⌘' : 'Ctrl'
 export const DEL_KEY = isMac ? '⌫' : 'Del'
@@ -73,10 +72,20 @@ export function computeActionBarPlacement(params: {
   }
 
   // If the node is taller than the viewport, clamp near the top safe edge.
-  if (aboveY < safeTop && belowY > maxBottomY) {
-    const clampedY = Math.max(safeTop, Math.min(maxBottomY, aboveY))
-    return { x, y: Math.round(clampedY), placement: 'above', visible: true }
-  }
+  const clampedY = Math.max(safeTop, Math.min(maxBottomY, aboveY))
+  return { x, y: Math.round(clampedY), placement: 'above', visible: true }
+}
 
-  return { x, y: Math.round(aboveY), placement: 'above', visible: false }
+export type SelectionActions = {
+  onRevealNode: (id: string) => void
+  onTrace: (nodeId: string, direction: 'upstream' | 'downstream') => void
+  onFindPaths: (fromId: string, toId: string) => void
+  onUnrollRibbon: () => void
+  onCompare: (nodeIds: readonly string[]) => void
+  onExpandHops: (
+    seedIds: readonly string[],
+    hops: 1 | 2 | 3,
+    direction: 'in' | 'out' | 'both',
+    verbs?: readonly string[],
+  ) => void
 }
