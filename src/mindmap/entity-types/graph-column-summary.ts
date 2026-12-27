@@ -1,14 +1,18 @@
 import type { EntityTypeConfig } from '../../graph/model'
-import type { GraphColumn } from '../state/explore'
+import {
+  resolveGraphColumn,
+  type GraphColumn,
+  type ViewGroupingState,
+} from '../state/explore'
 
 export function graphColumnSummary(
   entity: EntityTypeConfig,
-  column?: GraphColumn,
+  column: GraphColumn | undefined,
+  grouping: ViewGroupingState,
 ) {
-  const group =
-    column?.groupBy === undefined ? entity.defaultGroupBy : column.groupBy
-  const view = { list: 'List', grid: 'Grid', table: 'Table', free: 'Free' }[
-    column?.view ?? 'list'
+  const { view, groupBy } = resolveGraphColumn(entity, column, grouping)
+  const label = { list: 'List', grid: 'Grid', table: 'Table', free: 'Free' }[
+    view
   ]
-  return group ? `${view} · ${group}` : view
+  return groupBy ? `${label} · ${groupBy}` : label
 }

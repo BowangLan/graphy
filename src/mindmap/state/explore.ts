@@ -154,7 +154,7 @@ export type ViewDisplayState = {
 
 export type GraphColumn = {
   view?: GroupItemStyle
-  /** Undefined inherits the entity default. Null explicitly disables grouping. */
+  /** Undefined inherits the view or entity default. Null explicitly disables grouping. */
   groupBy?: string | null | undefined
   sort?: { key: string; dir: 'asc' | 'desc' }
 }
@@ -227,6 +227,49 @@ export function resolveGraphLayout(
   return columns || entityTypes?.some((t) => t.defaultGroupBy !== undefined)
     ? 'columns'
     : 'freeform'
+}
+
+export function resolveGraphColumn(
+  entity: EntityTypeConfig,
+  column?: GraphColumn,
+  grouping?: ViewGroupingState,
+) {
+  const inheritedGroupBy = grouping?.subGroupBy !== undefined
+    ? grouping.subGroupBy
+    : entity.defaultGroupBy ?? null
+  return {
+    view: grouping?.groupItemStyles?.[`type:${entity.type}`] ??
+      column?.view ?? grouping?.defaultItemStyle ?? 'list',
+    groupBy: column?.groupBy === undefined ? inheritedGroupBy : column.groupBy,
+    inheritedGroupBy,
+    sort: column?.sort,
+  }
+}
+
+/** Older views can specify a Graph column style twice. Keep the winning style on the column. */
+function normalizeColumnStyles(view: SavedView) {
+  const { spec, grouping } = view
+  if (spec.kind !== 'graph' || !grouping.groupItemStyles) return
+  const columns = { ...spec.columns }
+  for (const [id, style] of Object.entries(grouping.groupItemStyles)) {
+    if (!style || !id.startsWith('type:entity:')) continue
+    const type = id.slice('type:'.length) as EntityNodeType
+    columns[type] = { ...columns[type], view: style }
+    spec.columns = columns
+    delete grouping.groupItemStyles[id]
+  }
+}
+
+function resetColumnStyles(spec: ViewConfig): ViewConfig {
+  if (spec.kind !== 'graph' || !spec.columns) return spec
+  const columns = { ...spec.columns }
+  for (const type of Object.keys(columns) as EntityNodeType[]) {
+    const column = columns[type]
+    if (!column?.view) continue
+    columns[type] = { ...column }
+    delete columns[type].view
+  }
+  return { ...spec, columns }
 }
 
 export function updateGraphColumn(
@@ -972,6 +1015,7 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
         ...(defaultStyle ? { defaultItemStyle: defaultStyle } : {}),
       }),
     }
+    normalizeColumnStyles(newView)
     set((state) => ({
       ...syncViewDerivedFields([...state.views, newView], id, null),
       unfoldedNodeId: null,
@@ -1397,6 +1441,7 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
     set((state) =>
       updateActiveView(state, (view) => ({
         ...view,
+        spec: resetColumnStyles(view.spec),
         grouping: {
           ...view.grouping,
           defaultItemStyle: style,
@@ -1409,17 +1454,12 @@ export const useExploreStore = create<ExploreStore>()((set, get) => ({
   setGroupItemStyle: (groupId, style) =>
     set((state) =>
       updateActiveView(state, (view) => {
-        const nextSpec =
-          view.spec.kind === 'graph' && groupId.startsWith('type:entity:')
-            ? updateGraphColumn(
-                view.spec,
-                groupId.slice('type:'.length) as EntityNodeType,
-                { view: style },
-              )
-            : view.spec
+        if (view.spec.kind === 'graph' && groupId.startsWith('type:entity:')) {
+          const type = groupId.slice('type:'.length) as EntityNodeType
+          return { ...view, spec: updateGraphColumn(view.spec, type, { view: style }) }
+        }
         return {
           ...view,
-          spec: nextSpec,
           grouping: {
             ...view.grouping,
             groupItemStyles: {

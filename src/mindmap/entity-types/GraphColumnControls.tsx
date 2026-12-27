@@ -3,6 +3,7 @@ import { Switch } from '../../components/ui/switch'
 import type { EntityTypeConfig } from '../../graph/model'
 import {
   getActiveView,
+  resolveGraphColumn,
   updateGraphColumn,
   useExploreStore,
   type GraphColumn,
@@ -11,12 +12,13 @@ import { GroupingSelect } from './GroupingSelect'
 
 export function GraphColumnControls({ entity }: { entity: EntityTypeConfig }) {
   const { type } = entity
-  const spec = useExploreStore((state) => getActiveView(state).spec)
+  const { spec, grouping } = useExploreStore(getActiveView)
   const hidden = useExploreStore((state) => state.hiddenTypes.has(type))
   const toggle = useExploreStore((state) => state.toggleHiddenType)
   const update = useExploreStore((state) => state.updateActiveViewSpec)
   if (spec.kind !== 'graph') return null
   const column = spec.columns?.[type]
+  const resolved = resolveGraphColumn(entity, column, grouping)
   const change = (patch: GraphColumn) =>
     update((prev) => updateGraphColumn(prev, type, patch))
   return (
@@ -38,12 +40,13 @@ export function GraphColumnControls({ entity }: { entity: EntityTypeConfig }) {
             { value: 'free', label: 'Free' },
           ] as const
         }
-        value={column?.view ?? 'list'}
+        value={resolved.view}
         onValueChange={(view) => change({ view })}
       />
       <GroupingSelect
         entity={entity}
         inherit
+        inheritedGroupBy={resolved.inheritedGroupBy}
         value={column?.groupBy}
         onChange={(groupBy) => change({ groupBy })}
       />

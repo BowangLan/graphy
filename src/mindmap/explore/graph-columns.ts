@@ -7,7 +7,7 @@ import {
   type MindMapDocument,
   type MindMapNode,
 } from '../../graph/model'
-import type { GraphViewConfig } from '../state/explore'
+import { resolveGraphColumn, type GraphViewConfig } from '../state/explore'
 
 export const SHEET_ROW_HEIGHT = 38
 
@@ -21,15 +21,15 @@ export function computeGraphColumns(
   const gridTypes = new Set<EntityNodeType>()
   const groupBy = new Map<EntityNodeType, string>()
   const sortBy = new Map<EntityNodeType, { key: string; dir: 'asc' | 'desc' }>()
-  for (const { type, defaultGroupBy } of doc.entityTypes ?? []) {
-    const column = spec.columns?.[type]
-    if (column?.view === 'table') {
+  for (const entity of doc.entityTypes ?? []) {
+    const { type } = entity
+    const column = resolveGraphColumn(entity, spec.columns?.[type])
+    if (column.view === 'table') {
       unfoldedTypes.add(type)
       if (column.sort) sortBy.set(type, column.sort)
     }
-    if (column?.view === 'grid') gridTypes.add(type)
-    const key = column?.groupBy === undefined ? defaultGroupBy : column.groupBy
-    if (key) groupBy.set(type, key)
+    if (column.view === 'grid') gridTypes.add(type)
+    if (column.groupBy) groupBy.set(type, column.groupBy)
   }
 
   const measure = (node: MindMapNode) => {

@@ -53,7 +53,7 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
   const [propKey, setPropKey] = useState('')
   const [propValue, setPropValue] = useState('')
 
-  const { suggestedStats, isReserved, types } = useMemo(() => {
+  const { suggestedStats, types } = useMemo(() => {
     const idSet = new Set(nodeIds)
     const types = new Set<EntityNodeType>()
     for (const node of document.nodes) {
@@ -87,19 +87,22 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
       }
     }
     return {
-      isReserved,
       types,
       suggestedStats: [...merged.values()]
         .sort((a, b) => b.count - a.count)
         .slice(0, 6),
     }
   }, [document, nodeIds])
-  const reserved = isReserved(propKey)
+  const value = propValue.trim()
+  const edit = isOpen && propKey.trim()
+    ? ops.planPropertyEdits(document, nodeIds, [{ key: propKey, value }])
+    : null
+  const reserved = edit?.error === 'read-only'
   const fields = [...types]
     .map((type) => findAttribute(document, type, propKey))
     .filter((f) => f !== undefined)
   const field = fields[0]
-  const invalid = fields.some((f) => valueError(f, propValue.trim()))
+  const invalid = !!edit?.error && !reserved
 
   const activeKeySamples = useMemo(() => {
     const trimmed = propKey.trim().toLowerCase()
@@ -114,7 +117,7 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
     event.preventDefault()
     const trimmedKey = propKey.trim()
     if (!trimmedKey || reserved || invalid || nodeIds.length === 0) return
-    run(ops.batchSetProperty(nodeIds, trimmedKey, propValue.trim()))
+    run(ops.batchSetProperty(nodeIds, trimmedKey, value))
     setPropKey('')
     setPropValue('')
     setOpen(false)

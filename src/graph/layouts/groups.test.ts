@@ -12,7 +12,6 @@ import {
   computeFloatingSatellites,
   computeFreeformFramesLayout,
   computePropertyGroupsLayout,
-  findDropTargetGroupAt,
   findGroupAtPoint,
   GROUP_HEADER_H,
   GROUP_PAD,
@@ -136,6 +135,22 @@ describe('Unified Group container engine', () => {
     expect(pMoved.y - pBase.y).toBe(50)
   })
 
+  test('expanding a Free Group left or up keeps the offset origin for the next drag', () => {
+    const id = 'svc-auth'
+    const layout = computeEntityTypeGroupsLayout(
+      createSystemArchitectureDocument(),
+      {
+        defaultItemStyle: 'free',
+        freeNodeOffsets: { 'type:entity:service': { [id]: { x: -40, y: -25 } } },
+      },
+      sizeOf,
+    )
+    const placed = layout.positions.get(id)!
+    const origin = layout.autoPositions.get(id)!
+    expect(placed.x - origin.x).toBe(-40)
+    expect(placed.y - origin.y).toBe(-25)
+  })
+
   test('2D Card-Grid Matrix emits column Groups with aligned matrix-cell Sub-Groups and atomic drop targets', () => {
     const crm = createCrmNetworkDocument()
     const res = computeCardGridGroupsLayout(
@@ -154,15 +169,11 @@ describe('Unified Group container engine', () => {
     expect(cell.dropTarget?.previewLabel).toContain('Stage →')
     expect(cell.dropTarget?.previewLabel).toContain('Quarter →')
 
-    const dealNode = crm.nodes.find((n) => n.type === 'entity:deal')!
     const center = {
       x: cell.rect.x + cell.rect.width / 2,
       y: cell.rect.y + cell.rect.height / 2,
     }
     expect(findGroupAtPoint(res.groups, center)?.id).toBe(cell.id)
-    expect(findDropTargetGroupAt(res.groups, center, [dealNode])?.id).toBe(
-      cell.id,
-    )
   })
 
   test('Manual Freeform Frames render with unified GroupContainer grammar in both Free and List styles', () => {

@@ -17,13 +17,11 @@ import { getNodeRect, type HeightOf, type WidthOf } from '../../graph/layout'
 import {
   computeFloatingSatellites,
   computePartWatersPositions,
-  findDropTargetGroupAt,
   findOwnerGroup,
   type GroupContainer,
 } from '../../graph/layouts'
 import { separateStack } from '../../graph/layouts/columns'
 import {
-  isEntityNode,
   type EntityNodeType,
   type MindMapDocument,
   type MindMapNode,
@@ -39,10 +37,8 @@ import {
 } from '../../graph/placement'
 import {
   computeHygieneReport,
-  getEntityProperty,
   getTopologyLensMatches,
   getTypePropertyStats,
-  parsePropertyNumber,
 } from '../../graph/queries'
 import { getFocusedNodeId, getSelectedNodeIds, selectionOf } from '../../graph/state'
 import { useEventCallback } from '../../hooks/use-event-callback'
@@ -52,6 +48,12 @@ import {
   getEntityTypeLabel,
   getSummonCandidates,
 } from '../explore/explore-helpers'
+import {
+  commitGroupDrop,
+  groupDropPreview,
+  resolveGroupDrop,
+  visibleDragNodes,
+} from '../explore/group-drop'
 import type { GroupMenuAnchor } from '../explore/GroupMenu'
 import { createStageCamera } from '../explore/stage-camera'
 import {
@@ -89,6 +91,7 @@ import {
   isInspectionMode,
   updateGraphColumn,
   resolveCurtainMode,
+  resolveGraphColumn,
   resolveGraphLayout,
   useExploreStore,
   viewSpecToExploreMode,
@@ -936,14 +939,9 @@ export function useExploreController({
       homeSpec.groupingMode,
       viewGrouping.defaultItemStyle,
       viewGrouping.subGroupBy,
-      map.entityTypes?.map(({ type, defaultGroupBy, collapsedAttributes }) => {
-        const column = homeSpec.columns?.[type]
-        return [
-          type,
-          column?.view,
-          column?.groupBy === undefined ? defaultGroupBy : column.groupBy,
-          collapsedAttributes,
-        ]
+      map.entityTypes?.map((entity) => {
+        const column = resolveGraphColumn(entity, homeSpec.columns?.[entity.type], viewGrouping)
+        return [entity.type, column.view, column.groupBy, entity.collapsedAttributes]
       }),
       [...hiddenTypes],
     ])
@@ -1286,7 +1284,7 @@ export function useExploreController({
     [placedById],
   )
 
-  // Axis lane lookup helper (shared by drag preview, drag-to-mutate, double-click, and ghost slot drop).
+  // Creation and connection gestures allow a margin outside the lane.
   const getAxisLaneAt = useCallback(
     (point: Point): AxisLaneDropTarget | null => {
       const geom = layout?.axisGeometry
@@ -1509,85 +1507,19 @@ export function useExploreController({
       }
 
       const dragId = draggingNodeIdRef.current
-      if (dragId && world && !dragRef.current?.locked) {
-        const doc = store.getState().graph.document
-        const draggedNode = doc.nodes.find((n) => n.id === dragId)
-
-        if (layout?.groups?.length && draggedNode) {
-          const targetGroup = findDropTargetGroupAt(
-            layout.groups,
-            world,
-            [draggedNode],
-          )
-          const sameGroup =
-            targetGroup !== null &&
-            targetGroup.nodeIds.includes(dragId) &&
-            !targetGroup.subGroups?.length
-          let deltaValue: number | undefined
-          let sampleRaw: string | undefined
-          if (targetGroup && !sameGroup && isEntityNode(draggedNode)) {
-            const stats = getTypePropertyStats(doc, draggedNode.type)
-            const excluded = new Set(
-              targetGroup.dropTarget?.changes.map((c) => c.key) ?? [],
-            )
-            const aggStat =
-              stats.find((s) => s.isCurrency && !excluded.has(s.key)) ??
-              stats.find(
-                (s) =>
-                  s.isNumeric &&
-                  s.coverage >= 0.5 &&
-                  !excluded.has(s.key) &&
-                  s.key.toLowerCase() !== 'year',
-              )
-            if (aggStat) {
-              const raw = getEntityProperty(draggedNode, aggStat.key)
-              if (raw) {
-                const parsed = parsePropertyNumber(raw)
-                if (parsed !== null) {
-                  deltaValue = parsed
-                  sampleRaw = raw
-                }
-              }
-            }
-          }
-
-          groupDropPreviewRef.current =
-            targetGroup && !sameGroup && targetGroup.dropTarget
-              ? {
-                  nodeId: dragId,
-                  targetGroupId: targetGroup.id,
-                  previewLabel: targetGroup.dropTarget.previewLabel,
-                  deltaValue,
-                  sampleRaw,
-                }
-              : null
-          if (layout.axisGeometry) {
-            axisDragPreviewRef.current = {
-              nodeId: dragId,
-              targetLaneKey:
-                targetGroup && !sameGroup ? targetGroup.label : null,
-              deltaValue,
-              sampleRaw,
-            }
-          }
-          needsDraw = true
-        } else if (layout?.axisGeometry) {
-          const geom = layout.axisGeometry
-          const targetLane =
-            geom.lanes.find((l) => contains(l.rect, world)) ??
-            geom.lanes.find(
-              (l) =>
-                world.x >= l.rect.x &&
-                world.x <= l.rect.x + l.rect.width &&
-                world.y >= l.rect.y - 32 &&
-                world.y <= l.rect.y + l.rect.height + 80,
-            )
-          axisDragPreviewRef.current = {
-            nodeId: dragId,
-            targetLaneKey: targetLane?.key ?? null,
-          }
-          needsDraw = true
-        }
+      if (dragId && !dragRef.current?.locked && layout?.groups?.length) {
+        const { graph } = store.getState()
+        const drop = world
+          ? resolveGroupDrop(graph, layout.groups, world, dragId, visibleNodeIds)
+          : null
+        const preview: GroupDropPreview | null = drop?.kind === 'assign'
+          ? groupDropPreview(graph.document, drop)
+          : null
+        groupDropPreviewRef.current = preview
+        axisDragPreviewRef.current = layout.axisGeometry && drop?.kind === 'assign' && preview
+          ? { ...preview, targetLaneKey: drop.target.label }
+          : null
+        needsDraw = true
       }
 
       if (
@@ -1636,54 +1568,19 @@ export function useExploreController({
         return
       }
 
-      const { selection: curSelection, document } = store.getState().graph
-      const selIds = getSelectedNodeIds(curSelection)
-      const draggedIds = new Set(selIds.includes(id) ? selIds : [id])
-      const draggedNodes = document.nodes.filter(
-        (node) =>
-          draggedIds.has(node.id) &&
-          (!visibleNodeIds || visibleNodeIds.has(node.id)),
-      )
-      /** Changes only the dragged nodes of the type this drop target is for. */
-      const drop = (
-        entityType: EntityNodeType | undefined,
-        changes: readonly ops.PropertyChange[],
-      ): boolean => {
-        const ids = draggedNodes
-          .filter((node) => !entityType || node.type === entityType)
-          .map((node) => node.id)
-        if (ids.length === 0 || changes.length === 0) return false
-        run(ops.batchSetProperties(ids, changes))
-        return true
-      }
-
-      // 1. Unified Group semantic drop target (works across Board, Timeline, 2D Grid, Table/Column sub-groups)
+      const { graph } = store.getState()
       if (layout?.groups?.length) {
-        const targetGroup = findDropTargetGroupAt(
-          layout.groups,
-          worldPoint,
-          draggedNodes,
-        )
-        const droppedInSameFreeGroup =
-          ownerGroup?.itemStyle === 'free' &&
-          targetGroup !== null &&
-          targetGroup.id === ownerGroup.id
-        if (targetGroup?.dropTarget && !droppedInSameFreeGroup) {
-          const applied = drop(
-            targetGroup.dropTarget.entityType,
-            targetGroup.dropTarget.changes,
-          )
-          if (applied && ownerGroup?.itemStyle === 'free') {
-            for (const nid of draggedIds) {
-              useExploreStore.getState().setFreeNodeOffset(ownerGroup.id, nid, null)
-            }
-          }
+        const drop = resolveGroupDrop(graph, layout.groups, worldPoint, id, visibleNodeIds)
+        if (drop.kind === 'assign') {
+          commitGroupDrop(drop, layout.groups, run, useExploreStore.getState().setFreeNodeOffset)
+        }
+        if (drop.kind !== 'local') {
           canvasRef.current?.requestDraw()
           return
         }
       }
 
-      // 2. Opt-in `Free` Group item style: persist group-local offsets (non-destructive)
+      // A local Free drag only changes the saved view.
       if (ownerGroup?.itemStyle === 'free' && dropped && layout?.groupAutoPositions) {
         for (const [nid, dropPt] of dropped) {
           if (!ownerGroup.nodeIds.includes(nid)) continue
@@ -1698,13 +1595,8 @@ export function useExploreController({
         return
       }
 
-      // 3. Inspection drops (Corral / Gravity) & fallback axis/pivot drops
-      if (layoutMode?.kind === 'axis' && layout?.axisGeometry) {
-        const lane = getAxisLaneAt(worldPoint)
-        if (lane) {
-          drop(lane.entityType, [{ key: lane.propertyKey, value: lane.value }])
-        }
-      } else if (
+      // Inspections have their own drop geometry.
+      if (
         layoutMode?.kind === 'corral' &&
         layoutMode.tab === 'missing' &&
         layout?.corralGeometry
@@ -1721,11 +1613,13 @@ export function useExploreController({
           targetZone.propertyKey &&
           targetZone.propertyValue !== undefined
         ) {
-          drop(targetZone.entityType, [
-            { key: targetZone.propertyKey, value: targetZone.propertyValue },
-          ])
+          const ids = visibleDragNodes(graph, id, visibleNodeIds)
+            .filter((node) => node.type === targetZone.entityType)
+            .map((node) => node.id)
+          run(ops.batchSetProperty(ids, targetZone.propertyKey, targetZone.propertyValue))
         }
       } else if (layoutMode?.kind === 'gravity' && layout?.gravityGeometry) {
+        const draggedNodes = visibleDragNodes(graph, id, visibleNodeIds)
         const inside = contains(layout.gravityGeometry.frameRect, worldPoint)
         useExploreStore.getState().setActiveMode((prev) => {
           if (prev?.kind !== 'gravity') return prev

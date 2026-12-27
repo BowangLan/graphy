@@ -47,7 +47,7 @@ In **Graph**, open **Display** and find **Entity Types**. Use the switch beside 
 
 Click the view name beside a type to choose **List**, **Table**, or **Grid**. You can mix these on one canvas. Click a table column heading to sort, then click again to reverse the order. The table icon or **Open Table** opens the separate saved table.
 
-Use **Group By** in any of the three views to group nodes by a property. Nodes missing a value appear under **Unset**. Choose **None** to turn grouping off or **Default** to follow the entity type’s setting.
+Use **Group By** in any of the three views to group nodes by a property. Nodes missing a value appear under **Unset**. Choose **None** to turn grouping off or **Default** to inherit the view’s **Sub-Group By** setting. If the view has no setting, the entity type’s default applies.
 
 Click a column’s type name or count to open **Edit Entity Type**. Set **Default Grouping** here to group that type on Graph and in newly created tables. Existing saved tables keep their own grouping.
 
@@ -66,7 +66,7 @@ Open **Display** on any view to configure the same orthogonal controls:
 - **Group By** — **None** (Freeform + optional manual **Frames** or **Cloud**), **Entity Type**, **Property** (Board or Timeline with optional **Timeline Arcs & Ruler**), **2D Grid** (`Columns × Rows`), or **Relations** (Relation Matrix).
 - **Scope** — show all entity types (with per-type visibility switches) or scope to a single entity type.
 - **Sub-Group By** — partition items inside every primary Group by any property.
-- **Item Style** — **List**, **Grid**, **Table**, or **Free** view-wide, or overridden per Group from any Group header, plus **Sort By** and **Sort Direction**.
+- **Item Style** — **List**, **Grid**, **Table**, or **Free** view-wide, or overridden per Group from any Group header, plus **Sort By** and **Sort Direction**. Changing the view-wide style clears individual style overrides and keeps sorting, grouping and saved positions.
 - **Tidy View** — resets all dragged Group offsets and Free-mode node offsets back into clean auto-alignment.
 
 ## Dragging Groups and nodes
@@ -75,6 +75,8 @@ Two rules apply uniformly across every view:
 
 1. **Every Group is draggable.** Drag any Group by its header or grip (`⋮⋮`) to reposition the Group and all of its member nodes live in 2D. Offsets are stored per view and never overwrite your Freeform arrangement. Press `Escape` mid-drag to cancel, or click **Tidy** to snap back.
 2. **Nodes inside Groups stay tidy by default.** Inside **List**, **Grid**, and **Table** Groups, nodes stay locked to their layout. Free 2D node dragging applies only to ungrouped Freeform nodes or inside a Group explicitly set to **Free** (stored as group-local offsets so moving the Group carries its nodes). Dragging a node into another writable Property, Timeline, Sub-Group, or 2D Grid target highlights the target with a preview badge (such as `Stage → Won`) and updates the property atomically; dropping on an invalid target springs back cleanly.
+
+When dragging a selection, the preview applies to visible cards that match the target’s entity type and would change. Cards already in the target keep their positions. If any new value is invalid, the drop changes nothing, including saved Free positions.
 
 ## Floating connected nodes
 

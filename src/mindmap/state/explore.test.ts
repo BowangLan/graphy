@@ -10,6 +10,7 @@ import {
   GRAPH_VIEW_ID,
   hasActiveViewFilter,
   isInspectionMode,
+  resolveGraphColumn,
   updateGraphColumn,
   useExploreStore,
   viewSpecToExploreMode,
@@ -186,6 +187,37 @@ describe('saved views & Graph invariant', () => {
     expect(useExploreStore.getState().views.some((v) => v.id === copyId)).toBe(
       false,
     )
+  })
+
+  test('older Graph overrides survive loading and reset without losing other settings', () => {
+    const store = useExploreStore.getState()
+    const entity = createCrmNetworkDocument().entityTypes![0]
+    const type = entity.type
+    const id = `type:${type}`
+    const sort = { key: 'name', dir: 'asc' } as const
+    const offset = { x: 42, y: 1 }
+    const grouping = {
+      groupItemStyles: { [id]: 'grid' as const },
+      groupOffsets: { [id]: offset },
+      subGroupBy: 'stage',
+    }
+    store.createView({
+      name: 'Legacy',
+      spec: { kind: 'graph', columns: { [type]: { view: 'list', sort } } },
+      grouping,
+    })
+    const current = () => {
+      const view = getActiveView(useExploreStore.getState())
+      if (view.spec.kind !== 'graph') throw Error('Expected a Graph view')
+      return resolveGraphColumn(entity, view.spec.columns?.[type], view.grouping)
+    }
+    expect(current()).toMatchObject({ view: 'grid', groupBy: 'stage', sort })
+    store.updateActiveViewSpec((spec) => updateGraphColumn(spec, type, { view: 'free', groupBy: null }))
+    expect(current()).toMatchObject({ view: 'free', groupBy: null })
+    store.setDefaultItemStyle('table')
+    expect(current()).toMatchObject({ view: 'table', groupBy: null, sort })
+    expect(getActiveView(useExploreStore.getState()).grouping.groupOffsets?.[id]).toEqual(offset)
+    expect(grouping.groupItemStyles[id]).toBe('grid')
   })
 
   test('Graph visibility and column choices survive switching to a saved table', () => {

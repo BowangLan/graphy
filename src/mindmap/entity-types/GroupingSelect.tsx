@@ -10,9 +10,16 @@ type Props = {
   value: string | null | undefined
   onChange: (key: string | null | undefined) => void
   inherit?: boolean
+  inheritedGroupBy?: string | null
 }
 
-export function GroupingSelect({ entity, value, onChange, inherit }: Props) {
+export function GroupingSelect({
+  entity,
+  value,
+  onChange,
+  inherit,
+  inheritedGroupBy = entity.defaultGroupBy,
+}: Props) {
   const doc = useGraph((graph) => graph.document)
   const keys = new Set(
     getTypePropertyStats(doc, entity.type).map((stat) => stat.key),
@@ -24,7 +31,7 @@ export function GroupingSelect({ entity, value, onChange, inherit }: Props) {
       ? [
           {
             value: 'default',
-            label: `Default (${entity.defaultGroupBy ?? 'None'})`,
+            label: `Default (${inheritedGroupBy ?? 'None'})`,
           },
         ]
       : []),

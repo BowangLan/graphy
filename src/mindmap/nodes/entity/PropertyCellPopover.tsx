@@ -17,7 +17,6 @@ import {
   PopoverTrigger,
 } from '../../../components/ui/popover'
 import {
-  findAttribute,
   getAttributes,
   normalizeKey,
   valueError,
@@ -123,18 +122,17 @@ export function PropertyCellPopover({
     (f) => normalizeKey(f.key) === normalizeKey(trimmedKey),
   )
   const reserved = field?.kind === 'relationship'
-  const selectionError = useGraph(({ document }) => {
-    if (!open || !isMultiSelected) return
-    for (const node of document.nodes) {
-      if (!snapshot.selectedIds.includes(node.id) || node.type === entityType)
-        continue
-      const other = findAttribute(document, node.type, trimmedKey)
-      if (other?.kind === 'relationship' || valueError(other, valueDraft))
-        return 'This value cannot be applied to every selected type.'
-    }
+  const targetIds = isMultiSelected ? snapshot.selectedIds : [nodeId]
+  const invalid = useGraph(({ document }) => {
+    if (!open || !trimmedKey) return false
+    const { error } = ops.planPropertyEdits(document, targetIds, [
+      { key: trimmedKey, value: valueDraft },
+    ])
+    return error !== null
   })
-  const invalid =
-    reserved || !!selectionError || !!valueError(field, valueDraft)
+  const selectionError = invalid && !reserved && !valueError(field, valueDraft)
+    ? 'This value cannot be applied to every selected type.'
+    : undefined
 
   const keySuggestions = useMemo(() => {
     if (mode !== 'add') return []
@@ -165,11 +163,7 @@ export function PropertyCellPopover({
 
   const handleSave = () => {
     if (!trimmedKey || invalid) return
-    if (isMultiSelected) {
-      run(ops.batchSetProperty(snapshot.selectedIds, trimmedKey, valueDraft))
-    } else {
-      run(ops.setEntityProperty(nodeId, trimmedKey, valueDraft))
-    }
+    run(ops.batchSetProperty(targetIds, trimmedKey, valueDraft))
     setOpen(false)
   }
 

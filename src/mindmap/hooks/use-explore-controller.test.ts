@@ -5,7 +5,7 @@ import { createNode } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
 import { getEntityProperty } from '../../graph/queries'
 import { testEdge, testNode } from '../../graph/testing'
-import { useExploreStore, type ViewConfig } from '../state/explore'
+import { getActiveView, updateGraphColumn, useExploreStore, type ViewConfig } from '../state/explore'
 import { createTestStore, renderHookOnce } from './testing'
 import { useExploreController } from './use-explore-controller'
 
@@ -99,6 +99,37 @@ function cellPoint(controller: Controller, doc: MindMapDocument, col: string, ro
 }
 
 describe('dropping on a Board lane', () => {
+  test('previews a move for peers even when the grabbed card is already in the lane', () => {
+    const { run, doc, value, render } = setup(board)
+    run(ops.selectNodes(['t1', 't2']))
+    const controller = render()
+    const point = lanePoint(controller, doc(), 'Done')
+    controller.onItemDragStart('t2')
+    controller.onScreenPointerMove(point, point)
+    expect(getScene(controller, doc()).groupDropPreview?.targetGroupId).toBe('prop:status:Done')
+    controller.onItemDragEnd('t2', point, point)
+    expect(value('t1', 'status')).toBe('Done')
+  })
+
+  test('only clears offsets of cards that moved, across Free lanes', () => {
+    const { run, doc, render } = setup(board)
+    const explore = useExploreStore.getState()
+    explore.setDefaultItemStyle('free')
+    const offset = { x: 9, y: 3 }
+    for (const [lane, id] of [['Open', 't1'], ['Done', 't2'], ['Unset', 't3']]) {
+      explore.setFreeNodeOffset('prop:status:' + lane, id, offset)
+    }
+    run(ops.selectNodes(['t1', 't2', 't3']))
+    const controller = render()
+    const point = lanePoint(controller, doc(), 'Done')
+    controller.onItemDragStart('t1')
+    controller.onItemDragEnd('t1', point, point)
+    const offsets = getActiveView(useExploreStore.getState()).grouping.freeNodeOffsets
+    expect(offsets?.['prop:status:Open']?.t1).toBeUndefined()
+    expect(offsets?.['prop:status:Unset']?.t3).toBeUndefined()
+    expect(offsets?.['prop:status:Done']?.t2).toEqual(offset)
+  })
+
   test('changes only the selected nodes of its type', () => {
     const { run, doc, value, render } = setup(board)
     run(ops.selectNodes(['t1', 't3', 'p1', 'note']))
@@ -108,6 +139,39 @@ describe('dropping on a Board lane', () => {
     controller.onItemDragEnd('t1', point, point)
     expect(value('t1', 'status')).toBe('Done')
     expect(value('t3', 'status')).toBe('Done')
+    expect(value('p1', 'status')).toBe('Away')
+  })
+
+  test('a drop outside the highlighted lane does not assign its value', () => {
+    const { doc, render, value } = setup(board)
+    const controller = render()
+    const lane = getScene(controller, doc()).axisGeometry!.lanes.find((l) => l.value === 'Done')!
+    const point = { x: center(lane.rect).x, y: lane.rect.y - 1 }
+    controller.onItemDragStart('t1')
+    controller.onScreenPointerMove(point, point)
+    expect(getScene(controller, doc()).groupDropPreview).toBeNull()
+    controller.onItemDragEnd('t1', point, point)
+    expect(value('t1', 'status')).toBe('Open')
+  })
+
+  test('a mixed Graph selection previews the eligible peer in another column', () => {
+    const { run, doc, render, value } = setup({
+      kind: 'graph',
+      layout: 'columns',
+      columns: { [TASK]: { groupBy: 'status' } },
+    })
+    run(ops.selectNodes(['t1', 'p1']))
+    const controller = render()
+    const tasks = getScene(controller, doc()).groups!.find((g) => g.entityType === TASK)!
+    const done = tasks.subGroups!.find((g) => g.propertyValue === 'Done')!
+    const point = center(done.rect)
+    controller.onItemDragStart('p1')
+    controller.onScreenPointerMove(point, point)
+    expect(getScene(controller, doc()).groupDropPreview).toMatchObject({
+      targetGroupId: done.id, nodeId: 't1',
+    })
+    controller.onItemDragEnd('p1', point, point)
+    expect(value('t1', 'status')).toBe('Done')
     expect(value('p1', 'status')).toBe('Away')
   })
 
@@ -153,6 +217,52 @@ describe('dropping on a Board lane', () => {
 })
 
 describe('dropping on a Matrix cell', () => {
+  test('a rejected cell assignment has no preview and preserves Free offsets', () => {
+    const document = createDocument()
+    document.entityTypes![0].attributes = [
+      { key: 'team', kind: 'singleChoice', options: ['Red'] },
+    ]
+    const { doc, render } = setup(matrix, document)
+    const explore = useExploreStore.getState()
+    explore.setDefaultItemStyle('free')
+    const owner = getScene(render(), doc()).groups!.find((g) => g.nodeIds.includes('t1'))!
+    const offset = { x: 12, y: 4 }
+    explore.setFreeNodeOffset(owner.id, 't1', offset)
+    const controller = render()
+    const point = cellPoint(controller, doc(), 'Done', 'Blue')
+    const before = doc()
+    controller.onItemDragStart('t1')
+    controller.onItemMove('t1', point.x, point.y)
+    controller.onScreenPointerMove(point, point)
+    const preview = getScene(controller, doc()).groupDropPreview
+    controller.onItemDragEnd('t1', point, point)
+    expect(doc()).toBe(before)
+    expect(getActiveView(useExploreStore.getState()).grouping.freeNodeOffsets?.[owner.id]?.t1).toEqual(offset)
+    expect(preview).toBeNull()
+  })
+
+  test('a local Free drag within one Matrix cell keeps its new position', () => {
+    const { doc, render } = setup(matrix)
+    useExploreStore.getState().setDefaultItemStyle('free')
+    const controller = render()
+    const card = controller.placedNodes.find((node) => node.id === 't1')!
+    const point = cellPoint(controller, doc(), 'Open', 'Red')
+    const before = doc()
+    controller.onItemDragStart(card.id)
+    controller.onItemMove(card.id, card.x + 7, card.y + 4)
+    controller.onScreenPointerMove(point, point)
+    expect(getScene(controller, doc()).groupDropPreview).toBeNull()
+    controller.onItemDragEnd(card.id, point, point)
+    expect(doc()).toBe(before)
+    // The Matrix recenters when a cell grows. Check the displacement inside the cell.
+    const cell = (c: Controller) => getScene(c, doc()).groups!
+      .flatMap((g) => g.subGroups ?? []).find((g) => g.nodeIds.includes(card.id))!.rect
+    const after = render()
+    const moved = after.placedNodes.find((node) => node.id === card.id)!
+    expect(moved.x - cell(after).x).toBe(card.x - cell(controller).x + 7)
+    expect(moved.y - cell(after).y).toBe(card.y - cell(controller).y + 4)
+  })
+
   test('sets the row and column in one update', () => {
     const { store, run, doc, value, render } = setup(matrix)
     run(ops.selectNodes(['t1', 'p1']))
@@ -183,6 +293,21 @@ describe('dropping on a Matrix cell', () => {
 describe('Graph layout while hiding types', () => {
   const headerTypes = (controller: Controller, doc: MindMapDocument) =>
     getScene(controller, doc).sheetHeaders?.map(({ entityType }) => entityType)
+
+  test('a later column edit wins over the Group menu and a view-wide style resets both', () => {
+    const { doc, render } = setup({ kind: 'graph', layout: 'columns' })
+    const explore = useExploreStore.getState()
+    const style = () => getScene(render(), doc()).groups!.find((g) => g.entityType === TASK)?.itemStyle
+    explore.setGroupItemStyle('type:' + TASK, 'grid')
+    expect(style()).toBe('grid')
+    explore.updateActiveViewSpec((spec) => updateGraphColumn(spec, TASK, { view: 'table', groupBy: null }))
+    expect(style()).toBe('table')
+    explore.setDefaultItemStyle('free')
+    expect(style()).toBe('free')
+    expect(getActiveView(useExploreStore.getState()).spec).toMatchObject({
+      columns: { [TASK]: { groupBy: null } },
+    })
+  })
 
   test('a filter does not start the column layout', () => {
     const document = createDocument()

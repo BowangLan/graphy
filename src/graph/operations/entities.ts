@@ -2,10 +2,8 @@ import { Effect } from 'effect'
 import {
   attributeError,
   changeAttribute,
-  findAttribute,
   getAttributes,
   normalizeKey,
-  valueError,
 } from '../attributes'
 import {
   isEntityNode,
@@ -26,9 +24,7 @@ import {
   type NodeNotFound,
   type Operation,
 } from '../operation'
-import { getEntityProperty } from '../queries/properties'
 import { createGraphState, getSelectedNodeIds, type GraphState } from '../state'
-import { batchSetProperty, removeEntityProperty } from './nodes'
 
 function getAffectedIds({ selection }: GraphState, id: string) {
   const selected = getSelectedNodeIds(selection)
@@ -184,49 +180,6 @@ export const setNodeType = (
     return updateNodes(state, getAffectedIds(state, id), (node) =>
       convertNode(node, type, state.document.entityTypes),
     )
-  })
-
-/** A new property value, or null to remove the property. */
-export type PropertyChange = { key: string; value: string | null }
-
-/**
- * Applies several property changes to several entity nodes in one atomic step.
- * If any change is invalid for any node, nothing changes. Values a node already
- * has are skipped, so an old invalid one doesn't block the other changes.
- */
-export const batchSetProperties = (
-  ids: readonly string[],
-  changes: readonly PropertyChange[],
-): Operation<NodeNotFound> =>
-  Effect.fnUntraced(function* (state) {
-    const nodes: MindMapNode[] = []
-    for (const id of new Set(ids)) {
-      nodes.push(yield* findNode(state.document, id))
-    }
-    let next = state
-    for (const { key, value } of changes) {
-      const changing = nodes.filter(
-        (node) => getEntityProperty(node, key) !== (value ?? undefined),
-      )
-      for (const node of changing) {
-        const field = findAttribute(state.document, node.type, key)
-        if (
-          field?.kind === 'relationship' ||
-          (value !== null && valueError(field, value))
-        ) {
-          return state
-        }
-      }
-      if (value !== null) {
-        const changingIds = changing.map(({ id }) => id)
-        next = yield* batchSetProperty(changingIds, key, value)(next)
-      } else {
-        for (const { id } of changing) {
-          next = yield* removeEntityProperty(id, key)(next)
-        }
-      }
-    }
-    return next
   })
 
 /** Replaces the entire document (for loading presets or saved graphs). */

@@ -1,5 +1,4 @@
 import type { Point, Rect, Size } from '../../geometry'
-import { findAttribute } from '../attributes'
 import { isDerivedKey } from '../derived-attributes'
 import { boundsOf, contains } from '../geometry'
 import {
@@ -10,6 +9,7 @@ import {
   type MindMapNode,
 } from '../model'
 import { getEntityTypeConfig } from '../node-types'
+import type { PropertyChange } from '../operations/properties'
 import { computeCardGridData, sortAxisLabels } from '../queries/matrix'
 import {
   formatAggValue,
@@ -45,11 +45,9 @@ export type GroupItemStyle = 'list' | 'grid' | 'table' | 'free'
 
 export type GroupSort = { key: string; dir: 'asc' | 'desc' }
 
-export type GroupPropertyChange = { key: string; value: string | null }
-
 export type GroupDropAssignment = {
   entityType?: EntityNodeType
-  changes: GroupPropertyChange[]
+  changes: PropertyChange[]
   /** Crisp preview label shown during drag, e.g. `Stage → Won`. */
   previewLabel: string
 }
@@ -91,6 +89,8 @@ export type GroupContainer = {
   label: string
   count: number
   summary?: string
+  /** The numeric field used for this Group’s total and drag preview. */
+  summaryKey?: string
   entityType?: EntityNodeType
   propertyKey?: string
   propertyValue?: string | null
@@ -178,7 +178,7 @@ export function formatPropertyKeyLabel(key: string): string {
 }
 
 export function formatDropPreview(
-  changes: readonly GroupPropertyChange[],
+  changes: readonly PropertyChange[],
 ): string {
   return changes
     .map(
@@ -195,10 +195,7 @@ export function isWritableProperty(
 ): boolean {
   if (!key || key.includes('.')) return false
   if (!entityType) return true
-  const attr = findAttribute(doc, entityType, key)
-  if (attr?.kind === 'relationship') return false
-  if (isDerivedKey(doc, entityType, key)) return false
-  return true
+  return !isDerivedKey(doc, entityType, key)
 }
 
 function summarizeNumericProperty(
@@ -644,8 +641,11 @@ function layoutNodeListBody(params: {
     const shiftY = minY < originY ? originY - minY : 0
     if (shiftX > 0 || shiftY > 0) {
       for (const node of sorted) {
-        const p = positions.get(node.id)!
-        positions.set(node.id, { x: p.x + shiftX, y: p.y + shiftY })
+        // Keep placed - auto equal to the saved offset across repeated drags.
+        for (const points of [positions, autoPositions]) {
+          const p = points.get(node.id)!
+          points.set(node.id, { x: p.x + shiftX, y: p.y + shiftY })
+        }
       }
       maxX += shiftX
       maxY += shiftY
@@ -783,7 +783,7 @@ export function buildSingleGroupContainer(params: SingleGroupBuildParams): {
     for (const key of orderedKeys) {
       const list = buckets.get(key) ?? []
       const subValue = key === 'Unset' ? null : key
-      const subChanges: GroupPropertyChange[] = []
+      const subChanges: PropertyChange[] = []
       if (dropTarget) {
         subChanges.push(...dropTarget.changes)
       }
@@ -894,6 +894,7 @@ export function buildSingleGroupContainer(params: SingleGroupBuildParams): {
     label,
     count: nodes.length,
     ...(summary ? { summary } : {}),
+    summaryKey,
     ...(entityType ? { entityType } : {}),
     ...(propertyKey ? { propertyKey } : {}),
     ...(propertyValue !== undefined ? { propertyValue } : {}),
@@ -1254,7 +1255,7 @@ export function computeCardGridGroupsLayout(
         freeOffsets: options.freeNodeOffsets?.[colGroupId],
       })
 
-      const changes: GroupPropertyChange[] = []
+      const changes: PropertyChange[] = []
       if (colWritable) {
         changes.push({
           key: config.colKey,
@@ -1390,6 +1391,7 @@ export function computeCardGridGroupsLayout(
         label: row.label,
         count: cell.nodes.length,
         ...(cellSummary ? { summary: cellSummary } : {}),
+        summaryKey: data.aggPropertyKey,
         entityType: config.entityType,
         propertyKey: config.rowKey,
         propertyValue: row.key === 'Unset' ? null : row.key,
@@ -1475,6 +1477,7 @@ export function computeCardGridGroupsLayout(
       label: col.label,
       count: col.nodeIds.length,
       ...(col.aggregateText ? { summary: col.aggregateText } : {}),
+      summaryKey: data.aggPropertyKey,
       entityType: config.entityType,
       propertyKey: config.colKey,
       propertyValue: col.key === 'Unset' ? null : col.key,
@@ -1678,28 +1681,6 @@ export function findOwnerGroup(
     if (group.nodeIds.includes(nodeId)) return group
   }
   return null
-}
-
-/**
- * Finds the writable drop target Group under `point` for a set of dragged nodes.
- * Prefers nested sub-groups over outer groups and skips groups where none of the
- * dragged nodes match the target entityType.
- */
-export function findDropTargetGroupAt(
-  groups: readonly GroupContainer[],
-  point: Point,
-  draggedNodes: readonly MindMapNode[],
-): GroupContainer | null {
-  const hit = findGroupAtPoint(groups, point)
-  if (!hit?.dropTarget) return null
-  const { entityType } = hit.dropTarget
-  if (
-    entityType &&
-    !draggedNodes.some((node) => node.type === entityType)
-  ) {
-    return null
-  }
-  return hit
 }
 
 /**

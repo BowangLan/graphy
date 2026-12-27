@@ -22,7 +22,7 @@ type Props = { entity: EntityTypeConfig; onRemoved: () => void }
 export function EntityTypeEditor({ entity, onRemoved }: Props) {
   const run = useRun()
   const { type, collapsedAttributes = [] } = entity
-  const spec = useExploreStore((state) => getActiveView(state).spec)
+  const { spec, grouping } = useExploreStore(getActiveView)
   const hidden = useExploreStore((state) => state.hiddenTypes.has(type))
   const color = getNodeColor(entity)
 
@@ -90,7 +90,7 @@ export function EntityTypeEditor({ entity, onRemoved }: Props) {
             summary={
               hidden
                 ? 'Hidden'
-                : graphColumnSummary(entity, spec.columns?.[type])
+                : graphColumnSummary(entity, spec.columns?.[type], grouping)
             }
           >
             <GraphColumnControls entity={entity} />

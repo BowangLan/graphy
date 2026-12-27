@@ -57,6 +57,7 @@ import type {
   SheetExploreMode,
   ViewGroupingState,
 } from '../state/explore'
+import { resolveGraphColumn } from '../state/explore'
 import { SHEET_ROW_HEIGHT } from './graph-columns'
 
 const COMPARE_CARD_WIDTH = 248
@@ -445,24 +446,12 @@ export function computeHomeLayout(
   const subGroupByType = new Map<EntityNodeType, string | null>()
   const sortByType = new Map<EntityNodeType, { key: string; dir: 'asc' | 'desc' }>()
 
-  for (const { type, defaultGroupBy } of doc.entityTypes ?? []) {
-    const column = spec.columns?.[type]
-    const groupId = `type:${type}`
-    if (column?.view && !groupItemStyles[groupId]) {
-      groupItemStyles[groupId] = column.view
-    }
-    if (column?.sort) {
-      sortByType.set(type, column.sort)
-    }
-    const resolvedSub =
-      column?.groupBy !== undefined
-        ? column.groupBy
-        : grouping?.subGroupBy !== undefined
-          ? grouping.subGroupBy
-          : (defaultGroupBy ?? null)
-    if (resolvedSub !== undefined) {
-      subGroupByType.set(type, resolvedSub)
-    }
+  for (const entity of doc.entityTypes ?? []) {
+    const { type } = entity
+    const column = resolveGraphColumn(entity, spec.columns?.[type], grouping)
+    groupItemStyles[`type:${type}`] = column.view
+    if (column.sort) sortByType.set(type, column.sort)
+    subGroupByType.set(type, column.groupBy)
   }
 
   const res = computeEntityTypeGroupsLayout(

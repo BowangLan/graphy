@@ -958,7 +958,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
                           className="max-w-36"
                         >
                           <span className="truncate">
-                            {graphColumnSummary(entity, column)}
+                            {graphColumnSummary(entity, column, grouping)}
                           </span>
                         </PopoverTrigger>
                         <PopoverContent
