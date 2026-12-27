@@ -1,18 +1,9 @@
-import {
-  memo,
-  useMemo,
-  useState,
-  type FormEvent,
-  type ReactElement,
-} from 'react'
+import { StripButton } from './StripButton'
+import { memo, useMemo, useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { findAttribute, valueError } from '../../graph/attributes'
 import { AttributeInput } from '../entity-types/AttributeInput'
 import { isDerivedKey } from '../../graph/derived-attributes'
@@ -24,31 +15,13 @@ import { useGraph, useRun } from '../state/store'
 
 export type BatchPropertyPopoverProps = {
   nodeIds: readonly string[]
-  trigger?: ReactElement
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  side?: 'top' | 'bottom' | 'left' | 'right'
-  align?: 'start' | 'center' | 'end'
 }
 
 /** Contextual popover to batch-set a property key and value across multiple nodes. */
-export const BatchPropertyPopover = memo(function BatchPropertyPopover({
-  nodeIds,
-  trigger,
-  open: controlledOpen,
-  onOpenChange,
-  side = 'top',
-  align = 'center',
-}: BatchPropertyPopoverProps) {
+export const BatchPropertyPopover = memo(function BatchPropertyPopover({ nodeIds }: BatchPropertyPopoverProps) {
   const document = useGraph((graph) => graph.document)
   const run = useRun()
-  const [internalOpen, setInternalOpen] = useState(false)
-  const isOpen = controlledOpen ?? internalOpen
-  const setOpen = (next: boolean) => {
-    setInternalOpen(next)
-    onOpenChange?.(next)
-  }
-
+  const [isOpen, setOpen] = useState(false)
   const finalFocus = useReturnFocus(isOpen)
   const [propKey, setPropKey] = useState('')
   const [propValue, setPropValue] = useState('')
@@ -61,12 +34,8 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
         types.add(node.type)
       }
     }
-    const isReserved = (key: string) =>
-      [...types].some((type) => isDerivedKey(document, type, key))
-    const merged = new Map<
-      string,
-      { key: string; sampleValues: string[]; count: number }
-    >()
+    const isReserved = (key: string) => [...types].some((type) => isDerivedKey(document, type, key))
+    const merged = new Map<string, { key: string; sampleValues: string[]; count: number }>()
     for (const type of types) {
       for (const stat of getTypePropertyStats(document, type)) {
         if (isReserved(stat.key)) continue
@@ -74,8 +43,7 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
         if (existing) {
           existing.count += stat.count
           for (const v of stat.sampleValues) {
-            if (!existing.sampleValues.includes(v))
-              existing.sampleValues.push(v)
+            if (!existing.sampleValues.includes(v)) existing.sampleValues.push(v)
           }
         } else {
           merged.set(stat.key, {
@@ -88,29 +56,21 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
     }
     return {
       types,
-      suggestedStats: [...merged.values()]
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 6),
+      suggestedStats: [...merged.values()].sort((a, b) => b.count - a.count).slice(0, 6),
     }
   }, [document, nodeIds])
   const value = propValue.trim()
-  const edit = isOpen && propKey.trim()
-    ? ops.planPropertyEdits(document, nodeIds, [{ key: propKey, value }])
-    : null
+  const edit =
+    isOpen && propKey.trim() ? ops.planPropertyEdits(document, nodeIds, [{ key: propKey, value }]) : null
   const reserved = edit?.error === 'read-only'
-  const fields = [...types]
-    .map((type) => findAttribute(document, type, propKey))
-    .filter((f) => f !== undefined)
+  const fields = [...types].map((type) => findAttribute(document, type, propKey)).filter((f) => f !== undefined)
   const field = fields[0]
   const invalid = !!edit?.error && !reserved
 
   const activeKeySamples = useMemo(() => {
     const trimmed = propKey.trim().toLowerCase()
     if (!trimmed) return []
-    return (
-      suggestedStats.find((stat) => stat.key.toLowerCase() === trimmed)
-        ?.sampleValues ?? []
-    )
+    return suggestedStats.find((stat) => stat.key.toLowerCase() === trimmed)?.sampleValues ?? []
   }, [propKey, suggestedStats])
 
   const handleSubmit = (event: FormEvent) => {
@@ -123,23 +83,12 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
     setOpen(false)
   }
 
-  const defaultTrigger = (
-    <Button
-      variant="ghost"
-      size="small"
-      onMouseDown={(event) => event.preventDefault()}
-      className="h-8 border-0 px-2.5 text-xs"
-    >
-      Set Property
-    </Button>
-  )
-
   return (
     <Popover open={isOpen} onOpenChange={setOpen}>
-      <PopoverTrigger render={trigger ?? defaultTrigger} />
+      <PopoverTrigger render={<StripButton className="px-2.5" />}>Set Property</PopoverTrigger>
       <PopoverContent
-        side={side}
-        align={align}
+        side="top"
+        align="center"
         sideOffset={8}
         finalFocus={finalFocus}
         title="Set Property"
@@ -161,10 +110,7 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
             </div>
           )}
 
-          <Field
-            label="Property Key"
-            error={reserved && 'Derived attributes are read-only.'}
-          >
+          <Field label="Property Key" error={reserved && 'Derived attributes are read-only.'}>
             <Input
               value={propKey}
               onChange={(event) => setPropKey(event.target.value)}
@@ -173,49 +119,34 @@ export const BatchPropertyPopover = memo(function BatchPropertyPopover({
             />
           </Field>
 
-          <AttributeInput
-            field={field}
-            label="Property Value"
-            value={propValue}
-            onChange={setPropValue}
-          />
+          <AttributeInput field={field} label="Property Value" value={propValue} onChange={setPropValue} />
           {invalid && !valueError(field, propValue) && (
-            <span className="text-xs text-danger">
-              This value cannot be applied to every selected type.
-            </span>
+            <span className="text-xs text-danger">This value cannot be applied to every selected type.</span>
           )}
-          {(!field || field.kind === 'text' || field.kind === 'number') &&
-            activeKeySamples.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {activeKeySamples.slice(0, 5).map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    onClick={() => setPropValue(sample)}
-                    className="h-6 border border-border bg-background px-1.5 text-xs text-muted transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground"
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-            )}
+          {(!field || field.kind === 'text' || field.kind === 'number') && activeKeySamples.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {activeKeySamples.slice(0, 5).map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => setPropValue(sample)}
+                  className="h-6 border border-border bg-background px-1.5 text-xs text-muted transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground"
+                >
+                  {sample}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-1.5 pt-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="small"
-              onClick={() => setOpen(false)}
-            >
+            <Button type="button" variant="ghost" size="small" onClick={() => setOpen(false)}>
               Cancel
             </Button>
             <Button
               type="submit"
               variant="primary"
               size="small"
-              disabled={
-                !propKey.trim() || reserved || invalid || nodeIds.length === 0
-              }
+              disabled={!propKey.trim() || reserved || invalid || nodeIds.length === 0}
             >
               <span className="tabular-nums">Apply ({nodeIds.length})</span>
             </Button>

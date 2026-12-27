@@ -19,9 +19,7 @@ export const SchemaTab = memo(function SchemaTab() {
   const run = useRun()
 
   const hiddenTypes = useExploreStore((state) => state.hiddenTypes)
-  const toggleHiddenType = useExploreStore((state) => state.toggleHiddenType)
-  const showAllTypes = useExploreStore((state) => state.showAllTypes)
-  const setActiveMode = useExploreStore((state) => state.setActiveMode)
+  const { toggleHiddenType, showAllTypes, setActiveMode } = useExploreStore.getState()
 
   const nodeIdsByType = useMemo(() => {
     const map = new Map<NodeType, string[]>()
@@ -47,11 +45,7 @@ export const SchemaTab = memo(function SchemaTab() {
       const fromType = typeById.get(edge.from.nodeId)
       const toType = typeById.get(edge.to.nodeId)
       const label = edge.label?.trim() ?? ''
-      if (
-        fromType === triple.fromType &&
-        toType === triple.toType &&
-        label === triple.label
-      ) {
+      if (fromType === triple.fromType && toType === triple.toType && label === triple.label) {
         matchedIds.add(edge.from.nodeId)
         matchedIds.add(edge.to.nodeId)
       }
@@ -77,16 +71,9 @@ export const SchemaTab = memo(function SchemaTab() {
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-foreground">
-            Entity Distribution
-          </h3>
+          <h3 className="text-sm font-medium text-foreground">Entity Distribution</h3>
           {hiddenTypes.size > 0 && (
-            <Button
-              variant="ghost"
-              size="small"
-              onClick={showAllTypes}
-              className="h-6 px-1.5 text-xs"
-            >
+            <Button variant="ghost" size="small" onClick={showAllTypes} className="h-6 px-1.5 text-xs">
               Show All
             </Button>
           )}
@@ -101,10 +88,7 @@ export const SchemaTab = memo(function SchemaTab() {
               const visible = !hiddenTypes.has(entity.type)
 
               return (
-                <div
-                  key={entity.type}
-                  className="flex h-9 items-center justify-between gap-2 px-2.5"
-                >
+                <div key={entity.type} className="flex h-9 items-center justify-between gap-2 px-2.5">
                   <div className="flex min-w-0 items-center gap-2">
                     <span
                       className="flex shrink-0 items-center"
@@ -123,9 +107,7 @@ export const SchemaTab = memo(function SchemaTab() {
                     >
                       {entity.label}
                     </span>
-                    <span className="text-xs text-muted tabular-nums">
-                      {ids.length}
-                    </span>
+                    <span className="text-xs text-muted tabular-nums">{ids.length}</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <Button
@@ -161,9 +143,7 @@ export const SchemaTab = memo(function SchemaTab() {
                   >
                     Text
                   </span>
-                  <span className="text-xs text-muted tabular-nums">
-                    {textNodeIds.length}
-                  </span>
+                  <span className="text-xs text-muted tabular-nums">{textNodeIds.length}</span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <Button
@@ -191,12 +171,8 @@ export const SchemaTab = memo(function SchemaTab() {
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-foreground">
-            Relation Triples
-          </h3>
-          <span className="text-xs text-muted tabular-nums">
-            {triples.length}
-          </span>
+          <h3 className="text-sm font-medium text-foreground">Relation Triples</h3>
+          <span className="text-xs text-muted tabular-nums">{triples.length}</span>
         </div>
 
         {triples.length === 0 ? (
@@ -206,14 +182,8 @@ export const SchemaTab = memo(function SchemaTab() {
         ) : (
           <div className="flex flex-col divide-y divide-border border border-border bg-background">
             {triples.map((triple) => {
-              const fromConfig = getEntityTypeConfig(
-                document.entityTypes,
-                triple.fromType,
-              )
-              const toConfig = getEntityTypeConfig(
-                document.entityTypes,
-                triple.toType,
-              )
+              const fromConfig = getEntityTypeConfig(document.entityTypes, triple.fromType)
+              const toConfig = getEntityTypeConfig(document.entityTypes, triple.toType)
               const fromLabel = getEntityTypeLabel(document, triple.fromType)
               const toLabel = getEntityTypeLabel(document, triple.toType)
 
@@ -230,9 +200,7 @@ export const SchemaTab = memo(function SchemaTab() {
                       <span
                         className="flex items-center"
                         style={{
-                          color: fromConfig
-                            ? getNodeColor(fromConfig)
-                            : undefined,
+                          color: fromConfig ? getNodeColor(fromConfig) : undefined,
                         }}
                       >
                         <Icon name={fromConfig?.icon ?? 'text'} size={12} />
@@ -256,9 +224,7 @@ export const SchemaTab = memo(function SchemaTab() {
                       <span>{toLabel}</span>
                     </span>
                   </div>
-                  <span className="shrink-0 text-xs text-muted tabular-nums">
-                    {triple.count}
-                  </span>
+                  <span className="shrink-0 text-xs text-muted tabular-nums">{triple.count}</span>
                 </button>
               )
             })}

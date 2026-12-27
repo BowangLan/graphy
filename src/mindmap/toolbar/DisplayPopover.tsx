@@ -1,27 +1,20 @@
+import { ITEM_STYLE_OPTIONS, MAX_HOPS_OPTIONS, EDGE_SHAPE_OPTIONS, GRID_OPTIONS } from '../controls/options'
 import { memo, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { ChoiceGroup } from '../../components/ui/choice-group'
 import { Field } from '../../components/ui/field'
 import { Kbd } from '../../components/ui/kbd'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { Select, type SelectOption } from '../../components/ui/select'
 import { Separator } from '../../components/ui/separator'
 import { Switch } from '../../components/ui/switch'
 import type { GroupItemStyle } from '../../graph/layouts/groups'
-import { isEntityNode, type EntityNodeType } from '../../graph/model'
+import type { EntityNodeType } from '../../graph/model'
 import { getTypePropertyStats } from '../../graph/queries'
 import { getSelectedNodeIds } from '../../graph/state'
 import { graphColumnSummary } from '../entity-types/graph-column-summary'
 import { GraphColumnControls } from '../entity-types/GraphColumnControls'
-import {
-  CURTAIN_OPTIONS,
-  getDotPropertyOptions,
-  getEntityTypeLabel,
-} from '../explore/explore-helpers'
+import { CURTAIN_OPTIONS, getDotPropertyOptions, entityOptions, axisProperties } from '../explore/explore-helpers'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import {
   getActiveView,
@@ -30,11 +23,10 @@ import {
   resolveCurtainMode,
   resolveGraphLayout,
   useExploreStore,
-  type CurtainMode,
   type EdgeLabelMode,
   type RadarMode,
 } from '../state/explore'
-import { useSettings, type Settings } from '../state/settings'
+import { useSettings } from '../state/settings'
 import { useEntityTypes, useGraph } from '../state/store'
 import {
   changeSheetEntityType,
@@ -51,12 +43,7 @@ import { ViewKindIcon } from './ViewKindIcon'
 const NONE_OPTION = '__none__'
 const BORDERED_OPTION = 'border-border data-checked:border-foreground'
 
-type PrimaryGroupMode =
-  | 'none'
-  | 'entity-type'
-  | 'property'
-  | '2d-grid'
-  | 'relation-matrix'
+type PrimaryGroupMode = 'none' | 'entity-type' | 'property' | '2d-grid' | 'relation-matrix'
 
 const PRIMARY_GROUP_OPTIONS: readonly {
   value: PrimaryGroupMode
@@ -69,19 +56,6 @@ const PRIMARY_GROUP_OPTIONS: readonly {
   { value: 'relation-matrix', label: 'Relations' },
 ]
 
-const ITEM_STYLE_OPTIONS: readonly {
-  value: GroupItemStyle
-  label: string
-}[] = [
-  { value: 'list', label: 'List' },
-  { value: 'grid', label: 'Grid' },
-  { value: 'table', label: 'Table' },
-  { value: 'free', label: 'Free' },
-]
-
-const CURTAIN_CHOICES: readonly { value: CurtainMode; label: string }[] =
-  CURTAIN_OPTIONS.map(({ value, label }) => ({ value, label }))
-
 const EDGE_LABEL_OPTIONS: readonly { value: EdgeLabelMode; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'always', label: 'Always' },
@@ -91,29 +65,6 @@ const EDGE_LABEL_OPTIONS: readonly { value: EdgeLabelMode; label: string }[] = [
 const SORT_DIR_OPTIONS: readonly { value: 'asc' | 'desc'; label: string }[] = [
   { value: 'asc', label: 'Asc' },
   { value: 'desc', label: 'Desc' },
-]
-
-const MAX_HOPS_OPTIONS: readonly { value: '1' | '2'; label: string }[] = [
-  { value: '1', label: '1 Hop' },
-  { value: '2', label: '2 Hops' },
-]
-
-const EDGE_SHAPE_OPTIONS: readonly {
-  value: Settings['edgeType']
-  label: string
-}[] = [
-  { value: 'curve', label: 'Curved' },
-  { value: 'organic', label: 'Organic' },
-  { value: 'arc', label: 'Arc' },
-  { value: 'straight', label: 'Straight' },
-  { value: 'smooth-step', label: 'Smooth Step' },
-  { value: 'elbow', label: 'Elbow' },
-]
-
-const GRID_OPTIONS: readonly { value: Settings['grid']; label: string }[] = [
-  { value: 'dots', label: 'Dots' },
-  { value: 'lines', label: 'Lines' },
-  { value: 'none', label: 'None' },
 ]
 
 const RADAR_OPTIONS: readonly { value: RadarMode; label: string }[] = [
@@ -128,33 +79,24 @@ export const DisplayPopover = memo(function DisplayPopover() {
   const selection = useGraph((graph) => graph.selection)
   const entityTypes = useEntityTypes()
 
-  const views = useExploreStore((state) => state.views)
-  const activeViewId = useExploreStore((state) => state.activeViewId)
-  const toggleHiddenType = useExploreStore((state) => state.toggleHiddenType)
-  const curtainMode = useExploreStore((state) => state.curtainMode)
-  const setCurtainMode = useExploreStore((state) => state.setCurtainMode)
-  const edgeLabelMode = useExploreStore((state) => state.edgeLabelMode)
-  const setEdgeLabelMode = useExploreStore((state) => state.setEdgeLabelMode)
-  const semanticEdgeStyles = useExploreStore(
-    (state) => state.semanticEdgeStyles,
-  )
-  const setSemanticEdgeStyles = useExploreStore(
-    (state) => state.setSemanticEdgeStyles,
-  )
+  const activeView = useExploreStore(getActiveView)
+  const {
+    toggleHiddenType,
+    setCurtainMode,
+    setEdgeLabelMode,
+    setSemanticEdgeStyles,
+    setRadarMode,
+    updateActiveViewSpec,
+    setArrangePreview,
+    setDefaultItemStyle,
+    setSubGroupBy,
+    setViewSort,
+    tidyView,
+    addManualFrame,
+    removeManualFrame,
+  } = useExploreStore.getState()
+  const { curtainMode, edgeLabelMode, semanticEdgeStyles } = activeView.display
   const radarMode = useExploreStore((state) => state.radarMode)
-  const setRadarMode = useExploreStore((state) => state.setRadarMode)
-  const updateActiveViewSpec = useExploreStore(
-    (state) => state.updateActiveViewSpec,
-  )
-  const setArrangePreview = useExploreStore((state) => state.setArrangePreview)
-  const setDefaultItemStyle = useExploreStore(
-    (state) => state.setDefaultItemStyle,
-  )
-  const setSubGroupBy = useExploreStore((state) => state.setSubGroupBy)
-  const setViewSort = useExploreStore((state) => state.setViewSort)
-  const tidyView = useExploreStore((state) => state.tidyView)
-  const addManualFrame = useExploreStore((state) => state.addManualFrame)
-  const removeManualFrame = useExploreStore((state) => state.removeManualFrame)
 
   const grid = useSettings((settings) => settings.grid)
   const edgeType = useSettings((settings) => settings.edgeType)
@@ -162,56 +104,22 @@ export const DisplayPopover = memo(function DisplayPopover() {
   const [isOpen, setIsOpen] = useState(false)
   const finalFocus = useReturnFocus(isOpen)
 
-  const activeView = useMemo(
-    () => getActiveView({ views, activeViewId }),
-    [views, activeViewId],
-  )
   const spec = activeView.spec
   const grouping = activeView.grouping
   const isHomeGraph = activeView.id === GRAPH_VIEW_ID
 
   const resolvedAuto = resolveCurtainMode('auto', document.edges.length)
-  const activeCurtainOption = CURTAIN_OPTIONS.find(
-    (opt) => opt.value === curtainMode,
-  )
+  const activeCurtainOption = CURTAIN_OPTIONS.find((opt) => opt.value === curtainMode)
   const curtainLabel = activeCurtainOption?.label ?? curtainMode
 
-  const entityTypeOptions = useMemo<SelectOption<EntityNodeType>[]>(() => {
-    const counts = new Map<EntityNodeType, number>()
-    const extraTypes: EntityNodeType[] = []
-    for (const node of document.nodes) {
-      if (isEntityNode(node)) {
-        counts.set(node.type, (counts.get(node.type) ?? 0) + 1)
-        if (
-          !entityTypes.some((entry) => entry.type === node.type) &&
-          !extraTypes.includes(node.type)
-        ) {
-          extraTypes.push(node.type)
-        }
-      }
-    }
-
-    const base = entityTypes.map((entity) => ({
-      value: entity.type,
-      label: `${entity.label} (${counts.get(entity.type) ?? 0})`,
-    }))
-    for (const extra of extraTypes) {
-      base.push({
-        value: extra,
-        label: `${getEntityTypeLabel(document, extra)} (${counts.get(extra) ?? 0})`,
-      })
-    }
-    return base
-  }, [document, entityTypes])
+  const entityTypeOptions = useMemo(() => entityOptions(document, true), [document])
 
   // Derive the active orthogonal Primary Group Mode from any ViewConfig.
   const primaryGroupMode: PrimaryGroupMode = (() => {
     if (spec.kind === 'graph') {
       if (spec.groupingMode?.kind === 'property') return 'property'
       if (spec.groupingMode?.kind === '2d-grid') return '2d-grid'
-      return resolveGraphLayout(spec, entityTypes) === 'columns'
-        ? 'entity-type'
-        : 'none'
+      return resolveGraphLayout(spec, entityTypes) === 'columns' ? 'entity-type' : 'none'
     }
     if (spec.kind === 'sheet') return 'entity-type'
     if (spec.kind === 'board' || spec.kind === 'timeline') return 'property'
@@ -221,9 +129,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
   const isRelationMatrix = primaryGroupMode === 'relation-matrix'
   const showEdgeControls = spec.kind !== 'matrix'
   const isCloudGraph =
-    spec.kind === 'graph' &&
-    !spec.groupingMode &&
-    resolveGraphLayout(spec, entityTypes) === 'cloud'
+    spec.kind === 'graph' && !spec.groupingMode && resolveGraphLayout(spec, entityTypes) === 'cloud'
 
   // Determine the scoped entity type (if single-type) or null (all types).
   const scopedEntityType: EntityNodeType | null = (() => {
@@ -246,30 +152,15 @@ export const DisplayPopover = memo(function DisplayPopover() {
     if (scopedEntityType) {
       return getTypePropertyStats(document, scopedEntityType)
     }
-    const merged = new Map<
-      string,
-      { key: string; distinctCount: number; isCurrency: boolean; isNumeric: boolean }
-    >()
+    const merged = new Map<string, ReturnType<typeof getTypePropertyStats>[number]>()
     for (const entity of entityTypes) {
       if (activeView.filter.hiddenTypes.has(entity.type)) continue
       for (const stat of getTypePropertyStats(document, entity.type)) {
         const existing = merged.get(stat.key)
-        if (!existing || stat.distinctValues.length > existing.distinctCount) {
-          merged.set(stat.key, {
-            key: stat.key,
-            distinctCount: stat.distinctValues.length,
-            isCurrency: stat.isCurrency,
-            isNumeric: stat.isNumeric,
-          })
-        }
+        if (!existing || stat.distinctValues.length > existing.distinctValues.length) merged.set(stat.key, stat)
       }
     }
-    return [...merged.values()].map((entry) => ({
-      key: entry.key,
-      distinctValues: new Array(entry.distinctCount),
-      isCurrency: entry.isCurrency,
-      isNumeric: entry.isNumeric,
-    }))
+    return [...merged.values()]
   }, [document, scopedEntityType, entityTypes, activeView.filter.hiddenTypes])
 
   // Active Property axis config (for Board, Timeline, or Graph property grouping).
@@ -289,24 +180,12 @@ export const DisplayPopover = memo(function DisplayPopover() {
   const propertyAxisOptions = useMemo<SelectOption<string>[]>(() => {
     const targetType = scopedEntityType ?? entityTypeOptions[0]?.value
     if (!targetType) return []
-    const stats = getTypePropertyStats(document, targetType)
-    const ordered = activeIsTimeline
-      ? [...stats].sort((a, b) => {
-          const aDate = /year|date|quarter|month|released/i.test(a.key) ? 0 : 1
-          const bDate = /year|date|quarter|month|released/i.test(b.key) ? 0 : 1
-          if (aDate !== bDate) return aDate - bDate
-          if (a.isNumeric !== b.isNumeric) return a.isNumeric ? -1 : 1
-          return b.coverage - a.coverage
-        })
-      : stats
+    const ordered = axisProperties(document, targetType, activeIsTimeline)
     const options = ordered.map((stat) => ({
       value: stat.key,
       label: `${stat.key} · ${stat.distinctValues.length}`,
     }))
-    if (
-      activePropertyKey &&
-      !stats.some(({ key }) => key === activePropertyKey)
-    ) {
+    if (activePropertyKey && !ordered.some(({ key }) => key === activePropertyKey)) {
       options.push({ value: activePropertyKey, label: activePropertyKey })
     }
     return options
@@ -319,14 +198,10 @@ export const DisplayPopover = memo(function DisplayPopover() {
   }, [document, scopedEntityType, entityTypeOptions])
 
   const activeSubGroupBy =
-    spec.kind === 'sheet'
-      ? (spec.config.groupBy ?? grouping.subGroupBy ?? null)
-      : (grouping.subGroupBy ?? null)
+    spec.kind === 'sheet' ? (spec.config.groupBy ?? grouping.subGroupBy ?? null) : (grouping.subGroupBy ?? null)
 
   const subGroupOptions = useMemo<SelectOption<string>[]>(() => {
-    const options: SelectOption<string>[] = [
-      { value: NONE_OPTION, label: 'None' },
-    ]
+    const options: SelectOption<string>[] = [{ value: NONE_OPTION, label: 'None' }]
     const seen = new Set<string>([NONE_OPTION])
     for (const stat of sharedPropertyStats) {
       if (stat.isCurrency || stat.key === activePropertyKey || seen.has(stat.key)) {
@@ -382,13 +257,9 @@ export const DisplayPopover = memo(function DisplayPopover() {
     if (isHomeGraph) {
       updateActiveViewSpec((prev) => {
         if (prev.kind !== 'graph') return prev
-        if (mode === 'none') {
+        if (mode === 'none' || mode === 'entity-type') {
           const { groupingMode: _drop, ...rest } = prev
-          return { ...rest, layout: 'freeform' }
-        }
-        if (mode === 'entity-type') {
-          const { groupingMode: _drop, ...rest } = prev
-          return { ...rest, layout: 'columns' }
+          return { ...rest, layout: mode === 'none' ? 'freeform' : 'columns' }
         }
         if (mode === 'property' && fallbackType) {
           return {
@@ -430,15 +301,9 @@ export const DisplayPopover = memo(function DisplayPopover() {
       if (mode === 'property') {
         return convertViewSpec(prev, 'board', document)
       }
-      if (mode === '2d-grid') {
-        const next = convertViewSpec(prev, 'matrix', document)
-        return next.kind === 'matrix'
-          ? convertMatrixMode(next, 'card-grid', document)
-          : next
-      }
       const next = convertViewSpec(prev, 'matrix', document)
       return next.kind === 'matrix'
-        ? convertMatrixMode(next, 'relation-matrix', document)
+        ? convertMatrixMode(next, mode === '2d-grid' ? 'card-grid' : 'relation-matrix', document)
         : next
     })
   }
@@ -448,18 +313,57 @@ export const DisplayPopover = memo(function DisplayPopover() {
       ? `Auto · ${resolvedAuto === 'quiet' ? 'Quiet' : 'All'}`
       : (activeCurtainOption?.hint ?? '')
 
-  const activeColKey =
+  const gridSpec =
     spec.kind === 'matrix' && spec.mode === 'card-grid'
-      ? (spec.colKey ?? null)
+      ? spec
       : spec.kind === 'graph' && spec.groupingMode?.kind === '2d-grid'
-        ? spec.groupingMode.colKey
+        ? spec.groupingMode
         : null
-  const activeRowKey =
-    spec.kind === 'matrix' && spec.mode === 'card-grid'
-      ? (spec.rowKey ?? null)
-      : spec.kind === 'graph' && spec.groupingMode?.kind === '2d-grid'
-        ? spec.groupingMode.rowKey
-        : null
+
+  const changeScope = (entityType: EntityNodeType) =>
+    updateActiveViewSpec((prev) => {
+      if (prev.kind === 'sheet')
+        return { ...prev, config: changeSheetEntityType(prev.config, entityType, document) }
+      if (prev.kind === 'matrix') return prev.mode === 'card-grid' ? createCardGrid(document, entityType) : prev
+      if (prev.kind !== 'graph') {
+        return {
+          ...prev,
+          entityType,
+          propertyKey: pickDefaultAxisProperty(document, entityType, prev.kind === 'timeline'),
+        }
+      }
+      const mode = prev.groupingMode
+      if (!mode) return prev
+      if (mode.kind === 'property') {
+        const propertyKey = pickDefaultAxisProperty(document, entityType, Boolean(mode.isTimeline))
+        return { ...prev, groupingMode: { ...mode, entityType, propertyKey } }
+      }
+      const { colKey, rowKey } = createCardGrid(document, entityType)
+      return colKey && rowKey ? { ...prev, groupingMode: { kind: '2d-grid', entityType, colKey, rowKey } } : prev
+    })
+
+  const changeAxis = (patch: { propertyKey?: string; isTimeline?: boolean }) =>
+    updateActiveViewSpec((prev) => {
+      if (prev.kind === 'board' || prev.kind === 'timeline') {
+        const timeline = patch.isTimeline ?? prev.kind === 'timeline'
+        return {
+          ...prev,
+          kind: timeline ? 'timeline' : 'board',
+          propertyKey: patch.propertyKey ?? prev.propertyKey,
+        }
+      }
+      return prev.kind === 'graph' && prev.groupingMode?.kind === 'property'
+        ? { ...prev, groupingMode: { ...prev.groupingMode, ...patch } }
+        : prev
+    })
+
+  const changeGrid = (key: 'colKey' | 'rowKey', value: string) =>
+    updateActiveViewSpec((prev) => {
+      if (prev.kind === 'matrix' && prev.mode === 'card-grid') return { ...prev, [key]: value }
+      return prev.kind === 'graph' && prev.groupingMode?.kind === '2d-grid'
+        ? { ...prev, groupingMode: { ...prev.groupingMode, [key]: value } }
+        : prev
+    })
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -491,24 +395,13 @@ export const DisplayPopover = memo(function DisplayPopover() {
           <span className="text-xs text-muted">· {curtainLabel}</span>
         )}
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        finalFocus={finalFocus}
-        className="max-h-[82vh] w-84 gap-3 overflow-y-auto"
-      >
+      <PopoverContent align="end" finalFocus={finalFocus} className="max-h-[82vh] w-84 gap-3 overflow-y-auto">
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium tracking-wide text-muted uppercase">
-              This View
-            </span>
+            <span className="text-xs font-medium tracking-wide text-muted uppercase">This View</span>
             <div className="flex items-center gap-1.5">
               {isDirty && (
-                <Button
-                  variant="ghost"
-                  size="small"
-                  className="h-6 border-border px-2 text-xs"
-                  onClick={tidyView}
-                >
+                <Button variant="ghost" size="small" className="h-6 border-border px-2 text-xs" onClick={tidyView}>
                   Tidy View
                 </Button>
               )}
@@ -534,11 +427,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
                 ),
               }))}
               value={spec.kind}
-              onValueChange={(kind) =>
-                updateActiveViewSpec((prev) =>
-                  convertViewSpec(prev, kind, document),
-                )
-              }
+              onValueChange={(kind) => updateActiveViewSpec((prev) => convertViewSpec(prev, kind, document))}
               className="grid grid-cols-5 gap-1"
               optionClassName={`${BORDERED_OPTION} h-11`}
             />
@@ -547,12 +436,12 @@ export const DisplayPopover = memo(function DisplayPopover() {
           {/* 1. Primary Group By (Uniform across every view) */}
           <ChoiceGroup
             label="Group By"
-            options={PRIMARY_GROUP_OPTIONS.filter(
-              (opt) => !isHomeGraph || opt.value !== 'relation-matrix',
-            ).map((option) => ({
-              ...option,
-              disabled: option.value !== 'none' && entityTypes.length === 0,
-            }))}
+            options={PRIMARY_GROUP_OPTIONS.filter((opt) => !isHomeGraph || opt.value !== 'relation-matrix').map(
+              (option) => ({
+                ...option,
+                disabled: option.value !== 'none' && entityTypes.length === 0,
+              }),
+            )}
             value={primaryGroupMode}
             onValueChange={handlePrimaryGroupChange}
             className={isHomeGraph ? 'grid grid-cols-4 gap-1' : 'grid grid-cols-3 gap-1'}
@@ -569,9 +458,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
                   onCheckedChange={(checked) => {
                     setArrangePreview(null)
                     updateActiveViewSpec((prev) =>
-                      prev.kind === 'graph'
-                        ? { ...prev, layout: checked ? 'cloud' : 'freeform' }
-                        : prev,
+                      prev.kind === 'graph' ? { ...prev, layout: checked ? 'cloud' : 'freeform' } : prev,
                     )
                   }}
                 />
@@ -581,12 +468,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
                     size="small"
                     disabled={selectedIds.length === 0}
                     className="h-7 border-border px-2 text-xs"
-                    onClick={() =>
-                      addManualFrame(
-                        `Frame ${(grouping.frames?.length ?? 0) + 1}`,
-                        selectedIds,
-                      )
-                    }
+                    onClick={() => addManualFrame(`Frame ${(grouping.frames?.length ?? 0) + 1}`, selectedIds)}
                   >
                     Frame Selection
                   </Button>
@@ -596,15 +478,9 @@ export const DisplayPopover = memo(function DisplayPopover() {
                 <div className="flex flex-col gap-1 border border-border p-2">
                   <span className="text-xs font-medium text-muted">Frames</span>
                   {grouping.frames.map((frame) => (
-                    <div
-                      key={frame.id}
-                      className="flex items-center justify-between gap-2 text-xs"
-                    >
+                    <div key={frame.id} className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate">
-                        {frame.label}{' '}
-                        <span className="text-muted tabular-nums">
-                          · {frame.nodeIds.length}
-                        </span>
+                        {frame.label} <span className="text-muted tabular-nums">· {frame.nodeIds.length}</span>
                       </span>
                       <Button
                         variant="ghost"
@@ -624,82 +500,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
           {/* Scope: Single-Type selector for Table / Property / 2D Grid */}
           {scopedEntityType && !isRelationMatrix && (
             <Field label="Scope Entity Type">
-              <Select
-                options={entityTypeOptions}
-                value={scopedEntityType}
-                onValueChange={(nextType) => {
-                  if (spec.kind === 'sheet') {
-                    updateActiveViewSpec((prev) =>
-                      prev.kind === 'sheet'
-                        ? {
-                            ...prev,
-                            config: changeSheetEntityType(
-                              prev.config,
-                              nextType,
-                              document,
-                            ),
-                          }
-                        : prev,
-                    )
-                  } else if (spec.kind === 'board' || spec.kind === 'timeline') {
-                    const nextKey = pickDefaultAxisProperty(
-                      document,
-                      nextType,
-                      spec.kind === 'timeline',
-                    )
-                    updateActiveViewSpec((prev) =>
-                      prev.kind === 'board' || prev.kind === 'timeline'
-                        ? { ...prev, entityType: nextType, propertyKey: nextKey }
-                        : prev,
-                    )
-                  } else if (spec.kind === 'matrix' && spec.mode === 'card-grid') {
-                    updateActiveViewSpec((prev) =>
-                      prev.kind === 'matrix' && prev.mode === 'card-grid'
-                        ? createCardGrid(document, nextType)
-                        : prev,
-                    )
-                  } else if (spec.kind === 'graph' && spec.groupingMode) {
-                    if (spec.groupingMode.kind === 'property') {
-                      const nextKey = pickDefaultAxisProperty(
-                        document,
-                        nextType,
-                        Boolean(spec.groupingMode.isTimeline),
-                      )
-                      updateActiveViewSpec((prev) =>
-                        prev.kind === 'graph' &&
-                        prev.groupingMode?.kind === 'property'
-                          ? {
-                              ...prev,
-                              groupingMode: {
-                                ...prev.groupingMode,
-                                entityType: nextType,
-                                propertyKey: nextKey,
-                              },
-                            }
-                          : prev,
-                      )
-                    } else {
-                      const nextGrid = createCardGrid(document, nextType)
-                      updateActiveViewSpec((prev) =>
-                        prev.kind === 'graph' &&
-                        prev.groupingMode?.kind === '2d-grid' &&
-                        nextGrid.colKey &&
-                        nextGrid.rowKey
-                          ? {
-                              ...prev,
-                              groupingMode: {
-                                kind: '2d-grid',
-                                entityType: nextType,
-                                colKey: nextGrid.colKey,
-                                rowKey: nextGrid.rowKey,
-                              },
-                            }
-                          : prev,
-                      )
-                    }
-                  }
-                }}
-              />
+              <Select options={entityTypeOptions} value={scopedEntityType} onValueChange={changeScope} />
             </Field>
           )}
 
@@ -711,64 +512,14 @@ export const DisplayPopover = memo(function DisplayPopover() {
                   options={propertyAxisOptions}
                   value={activePropertyKey || null}
                   disabled={propertyAxisOptions.length === 0}
-                  placeholder={
-                    propertyAxisOptions.length === 0
-                      ? 'No Properties Available'
-                      : 'Choose Property…'
-                  }
-                  onValueChange={(propertyKey) => {
-                    updateActiveViewSpec((prev) => {
-                      if (prev.kind === 'board' || prev.kind === 'timeline') {
-                        return { ...prev, propertyKey }
-                      }
-                      if (
-                        prev.kind === 'graph' &&
-                        prev.groupingMode?.kind === 'property'
-                      ) {
-                        return {
-                          ...prev,
-                          groupingMode: { ...prev.groupingMode, propertyKey },
-                        }
-                      }
-                      return prev
-                    })
-                  }}
+                  placeholder={propertyAxisOptions.length === 0 ? 'No Properties Available' : 'Choose Property…'}
+                  onValueChange={(propertyKey) => changeAxis({ propertyKey })}
                 />
               </Field>
               <Switch
                 label="Timeline Arcs & Ruler"
                 checked={activeIsTimeline}
-                onCheckedChange={(checked) => {
-                  updateActiveViewSpec((prev) => {
-                    if (prev.kind === 'board' && checked) {
-                      return {
-                        kind: 'timeline',
-                        entityType: prev.entityType,
-                        propertyKey: prev.propertyKey,
-                      }
-                    }
-                    if (prev.kind === 'timeline' && !checked) {
-                      return {
-                        kind: 'board',
-                        entityType: prev.entityType,
-                        propertyKey: prev.propertyKey,
-                      }
-                    }
-                    if (
-                      prev.kind === 'graph' &&
-                      prev.groupingMode?.kind === 'property'
-                    ) {
-                      return {
-                        ...prev,
-                        groupingMode: {
-                          ...prev.groupingMode,
-                          isTimeline: checked,
-                        },
-                      }
-                    }
-                    return prev
-                  })
-                }}
+                onCheckedChange={(isTimeline) => changeAxis({ isTimeline })}
               />
             </div>
           )}
@@ -776,56 +527,17 @@ export const DisplayPopover = memo(function DisplayPopover() {
           {/* 2D Grid Controls */}
           {primaryGroupMode === '2d-grid' && (
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Columns">
-                <Select
-                  options={matrixDotOptions}
-                  value={activeColKey}
-                  disabled={matrixDotOptions.length === 0}
-                  placeholder="Select…"
-                  onValueChange={(colKey) =>
-                    updateActiveViewSpec((prev) => {
-                      if (prev.kind === 'matrix' && prev.mode === 'card-grid') {
-                        return { ...prev, colKey }
-                      }
-                      if (
-                        prev.kind === 'graph' &&
-                        prev.groupingMode?.kind === '2d-grid'
-                      ) {
-                        return {
-                          ...prev,
-                          groupingMode: { ...prev.groupingMode, colKey },
-                        }
-                      }
-                      return prev
-                    })
-                  }
-                />
-              </Field>
-              <Field label="Rows">
-                <Select
-                  options={matrixDotOptions}
-                  value={activeRowKey}
-                  disabled={matrixDotOptions.length === 0}
-                  placeholder="Select…"
-                  onValueChange={(rowKey) =>
-                    updateActiveViewSpec((prev) => {
-                      if (prev.kind === 'matrix' && prev.mode === 'card-grid') {
-                        return { ...prev, rowKey }
-                      }
-                      if (
-                        prev.kind === 'graph' &&
-                        prev.groupingMode?.kind === '2d-grid'
-                      ) {
-                        return {
-                          ...prev,
-                          groupingMode: { ...prev.groupingMode, rowKey },
-                        }
-                      }
-                      return prev
-                    })
-                  }
-                />
-              </Field>
+              {(['colKey', 'rowKey'] as const).map((key) => (
+                <Field key={key} label={key === 'colKey' ? 'Columns' : 'Rows'}>
+                  <Select
+                    options={matrixDotOptions}
+                    value={gridSpec?.[key] ?? null}
+                    disabled={!matrixDotOptions.length}
+                    placeholder="Select…"
+                    onValueChange={(value) => changeGrid(key, value)}
+                  />
+                </Field>
+              ))}
             </div>
           )}
 
@@ -833,34 +545,21 @@ export const DisplayPopover = memo(function DisplayPopover() {
           {spec.kind === 'matrix' && spec.mode === 'relation-matrix' && (
             <div className="flex flex-col gap-2.5">
               <div className="grid grid-cols-2 gap-2">
-                <Field label="Row Entity Type">
-                  <Select
-                    options={entityTypeOptions}
-                    value={spec.rowType ?? null}
-                    onValueChange={(rowType) =>
-                      updateActiveViewSpec((prev) =>
-                        prev.kind === 'matrix' &&
-                        prev.mode === 'relation-matrix'
-                          ? { ...prev, rowType }
-                          : prev,
-                      )
-                    }
-                  />
-                </Field>
-                <Field label="Column Entity Type">
-                  <Select
-                    options={entityTypeOptions}
-                    value={spec.colType ?? null}
-                    onValueChange={(colType) =>
-                      updateActiveViewSpec((prev) =>
-                        prev.kind === 'matrix' &&
-                        prev.mode === 'relation-matrix'
-                          ? { ...prev, colType }
-                          : prev,
-                      )
-                    }
-                  />
-                </Field>
+                {(['rowType', 'colType'] as const).map((key) => (
+                  <Field key={key} label={key === 'rowType' ? 'Row Entity Type' : 'Column Entity Type'}>
+                    <Select
+                      options={entityTypeOptions}
+                      value={spec[key] ?? null}
+                      onValueChange={(value) =>
+                        updateActiveViewSpec((prev) =>
+                          prev.kind === 'matrix' && prev.mode === 'relation-matrix'
+                            ? { ...prev, [key]: value }
+                            : prev,
+                        )
+                      }
+                    />
+                  </Field>
+                ))}
               </div>
               <ChoiceGroup
                 label="Traversal Depth"
@@ -887,9 +586,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
                   <Select
                     options={subGroupOptions}
                     value={activeSubGroupBy ?? NONE_OPTION}
-                    onValueChange={(value) =>
-                      setSubGroupBy(value === NONE_OPTION ? null : value)
-                    }
+                    onValueChange={(value) => setSubGroupBy(value === NONE_OPTION ? null : value)}
                   />
                 </Field>
               )}
@@ -908,11 +605,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
                   options={sortOptions}
                   value={activeSort?.key ?? NONE_OPTION}
                   onValueChange={(value) =>
-                    setViewSort(
-                      value === NONE_OPTION
-                        ? null
-                        : { key: value, dir: activeSort?.dir ?? 'asc' },
-                    )
+                    setViewSort(value === NONE_OPTION ? null : { key: value, dir: activeSort?.dir ?? 'asc' })
                   }
                 />
               </Field>
@@ -922,9 +615,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
                   label="Sort Direction"
                   options={SORT_DIR_OPTIONS}
                   value={activeSort.dir}
-                  onValueChange={(dir) =>
-                    setViewSort({ key: activeSort.key, dir })
-                  }
+                  onValueChange={(dir) => setViewSort({ key: activeSort.key, dir })}
                   className="grid grid-cols-2 gap-1"
                   optionClassName={BORDERED_OPTION}
                 />
@@ -933,47 +624,36 @@ export const DisplayPopover = memo(function DisplayPopover() {
           )}
 
           {/* Scope: Per-Entity-Type visibility & column overrides for All-Types Graph views */}
-          {spec.kind === 'graph' &&
-            !spec.groupingMode &&
-            entityTypes.length > 0 && (
-              <div className="flex flex-col gap-1 border-t border-border pt-2.5">
-                <span className="font-medium">Entity Types</span>
-                {entityTypes.map((entity) => {
-                  const column = spec.columns?.[entity.type]
-                  return (
-                    <div
-                      key={entity.type}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <Switch
-                        className="min-w-0"
-                        label={<span className="truncate">{entity.label}</span>}
-                        checked={!activeView.filter.hiddenTypes.has(entity.type)}
-                        onCheckedChange={() => toggleHiddenType(entity.type)}
-                      />
-                      <Popover>
-                        <PopoverTrigger
-                          render={<Button variant="ghost" size="small" />}
-                          aria-label={`Configure ${entity.label} View`}
-                          className="max-w-36"
-                        >
-                          <span className="truncate">
-                            {graphColumnSummary(entity, column, grouping)}
-                          </span>
-                        </PopoverTrigger>
-                        <PopoverContent
-                          side="left"
-                          align="start"
-                          title={entity.label}
-                        >
-                          <GraphColumnControls entity={entity} />
-                        </PopoverContent>
-                      </Popover>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+          {spec.kind === 'graph' && !spec.groupingMode && entityTypes.length > 0 && (
+            <div className="flex flex-col gap-1 border-t border-border pt-2.5">
+              <span className="font-medium">Entity Types</span>
+              {entityTypes.map((entity) => {
+                const column = spec.columns?.[entity.type]
+                return (
+                  <div key={entity.type} className="flex items-center justify-between gap-2">
+                    <Switch
+                      className="min-w-0"
+                      label={<span className="truncate">{entity.label}</span>}
+                      checked={!activeView.filter.hiddenTypes.has(entity.type)}
+                      onCheckedChange={() => toggleHiddenType(entity.type)}
+                    />
+                    <Popover>
+                      <PopoverTrigger
+                        render={<Button variant="ghost" size="small" />}
+                        aria-label={`Configure ${entity.label} View`}
+                        className="max-w-36"
+                      >
+                        <span className="truncate">{graphColumnSummary(entity, column, grouping)}</span>
+                      </PopoverTrigger>
+                      <PopoverContent side="left" align="start" title={entity.label}>
+                        <GraphColumnControls entity={entity} />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                )
+              })}
+            </div>
+          )}
 
           {spec.kind === 'sheet' && (
             <div className="flex flex-col gap-2 pt-0.5">
@@ -999,7 +679,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
               <div className="flex flex-col gap-1.5">
                 <ChoiceGroup
                   label="Edge Visibility"
-                  options={CURTAIN_CHOICES}
+                  options={CURTAIN_OPTIONS}
                   value={curtainMode}
                   onValueChange={setCurtainMode}
                   className="grid grid-cols-4 gap-1"
@@ -1040,9 +720,7 @@ export const DisplayPopover = memo(function DisplayPopover() {
 
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium tracking-wide text-muted uppercase">
-              All Canvases
-            </span>
+            <span className="text-xs font-medium tracking-wide text-muted uppercase">All Canvases</span>
             <span className="text-xs text-muted">Global</span>
           </div>
 

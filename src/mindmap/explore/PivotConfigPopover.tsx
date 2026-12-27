@@ -1,14 +1,17 @@
+import { MAX_HOPS_OPTIONS } from '../controls/options'
 import { memo, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { ChoiceGroup } from '../../components/ui/choice-group'
 import { Dialog, DialogContent } from '../../components/ui/dialog'
 import { Field } from '../../components/ui/field'
-import { Select, type SelectOption } from '../../components/ui/select'
+import { Select } from '../../components/ui/select'
 import { Tab, TabPanel, Tabs, TabsList } from '../../components/ui/tabs'
-import { isEntityNode, type EntityNodeType } from '../../graph/model'
+import type { EntityNodeType } from '../../graph/model'
 import { useExploreStore } from '../state/explore'
 import { useEntityTypes, useGraph } from '../state/store'
+import type { PivotMatrixConfig } from '../../graph/layouts'
 import {
+  entityOptions,
   getDotPropertyOptions,
   getEntityTypeLabel,
   getPivotPresets,
@@ -17,32 +20,23 @@ import {
 
 type PivotTab = 'card-grid' | 'relation-matrix'
 
-const MAX_HOPS_OPTIONS: readonly { value: '1' | '2'; label: string }[] = [
-  { value: '1', label: '1 Hop' },
-  { value: '2', label: '2 Hops' },
-]
-
 export type PivotConfigPopoverProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  initialTab?: PivotTab
 }
 
 /** Controlled dialog for launching a Spatial Pivot Matrix (Card Grid or Relation Matrix). */
 export const PivotConfigPopover = memo(function PivotConfigPopover({
   open,
   onOpenChange,
-  initialTab,
 }: PivotConfigPopoverProps) {
   const document = useGraph((graph) => graph.document)
   const entityTypes = useEntityTypes()
   const activeMode = useExploreStore((state) => state.activeMode)
   const createView = useExploreStore((state) => state.createView)
 
-  const [tab, setTab] = useState<PivotTab>(initialTab ?? 'card-grid')
-  const [gridEntityType, setGridEntityType] = useState<EntityNodeType | null>(
-    null,
-  )
+  const [tab, setTab] = useState<PivotTab>('card-grid')
+  const [gridEntityType, setGridEntityType] = useState<EntityNodeType | null>(null)
   const [colKey, setColKey] = useState<string | null>(null)
   const [rowKey, setRowKey] = useState<string | null>(null)
 
@@ -54,15 +48,13 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
   if (open && !wasOpen) {
     setWasOpen(true)
     if (activeMode?.kind === 'pivot') {
-      setTab(initialTab ?? activeMode.mode)
+      setTab(activeMode.mode)
       if (activeMode.entityType) setGridEntityType(activeMode.entityType)
       if (activeMode.colKey) setColKey(activeMode.colKey)
       if (activeMode.rowKey) setRowKey(activeMode.rowKey)
       if (activeMode.rowType) setRowType(activeMode.rowType)
       if (activeMode.colType) setColType(activeMode.colType)
       if (activeMode.maxHops) setMaxHops(String(activeMode.maxHops) as '1' | '2')
-    } else if (initialTab) {
-      setTab(initialTab)
     }
   } else if (!open && wasOpen) {
     setWasOpen(false)
@@ -70,18 +62,7 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
 
   const presets = useMemo(() => getPivotPresets(document), [document])
 
-  const typeOptions = useMemo<SelectOption<EntityNodeType>[]>(() => {
-    const counts = new Map<EntityNodeType, number>()
-    for (const node of document.nodes) {
-      if (isEntityNode(node)) {
-        counts.set(node.type, (counts.get(node.type) ?? 0) + 1)
-      }
-    }
-    return entityTypes.map((entity) => ({
-      value: entity.type,
-      label: `${entity.label} (${counts.get(entity.type) ?? 0})`,
-    }))
-  }, [document.nodes, entityTypes])
+  const typeOptions = useMemo(() => entityOptions(document), [document])
 
   const effectiveGridType: EntityNodeType | null =
     gridEntityType && entityTypes.some((e) => e.type === gridEntityType)
@@ -89,15 +70,12 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
       : (entityTypes[0]?.type ?? null)
 
   const axisOptions = useMemo(
-    () =>
-      effectiveGridType ? getDotPropertyOptions(document, effectiveGridType) : [],
+    () => (effectiveGridType ? getDotPropertyOptions(document, effectiveGridType) : []),
     [document, effectiveGridType],
   )
 
   const effectiveColKey =
-    colKey && axisOptions.some((opt) => opt.value === colKey)
-      ? colKey
-      : (axisOptions[0]?.value ?? '')
+    colKey && axisOptions.some((opt) => opt.value === colKey) ? colKey : (axisOptions[0]?.value ?? '')
 
   const effectiveRowKey =
     rowKey && axisOptions.some((opt) => opt.value === rowKey)
@@ -105,88 +83,32 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
       : (axisOptions[1]?.value ?? axisOptions[0]?.value ?? '')
 
   const effectiveRowType: EntityNodeType | null =
-    rowType && entityTypes.some((e) => e.type === rowType)
-      ? rowType
-      : (entityTypes[0]?.type ?? null)
+    rowType && entityTypes.some((e) => e.type === rowType) ? rowType : (entityTypes[0]?.type ?? null)
 
   const effectiveColType: EntityNodeType | null =
     colType && entityTypes.some((e) => e.type === colType)
       ? colType
       : (entityTypes[1]?.type ?? entityTypes[0]?.type ?? null)
 
-  const resolveTypeLabel = (type: EntityNodeType) =>
-    entityTypes.find((entry) => entry.type === type)?.label ??
-    getEntityTypeLabel(document, type)
-
-  const applyPreset = (preset: PivotPreset) => {
-    if (preset.mode === 'card-grid') {
-      const typeLabel = resolveTypeLabel(preset.entityType)
-      createView({
-        name: `${typeLabel}: ${preset.colKey} × ${preset.rowKey}`,
-        pinned: true,
-        spec: {
-          kind: 'matrix',
-          mode: 'card-grid',
-          entityType: preset.entityType,
-          colKey: preset.colKey,
-          rowKey: preset.rowKey,
-        },
-      })
-    } else {
-      const rowLabel = resolveTypeLabel(preset.rowType)
-      const colLabel = resolveTypeLabel(preset.colType)
-      createView({
-        name: `${rowLabel} × ${colLabel}`,
-        pinned: true,
-        spec: {
-          kind: 'matrix',
-          mode: 'relation-matrix',
-          rowType: preset.rowType,
-          colType: preset.colType,
-          maxHops: preset.maxHops,
-        },
-      })
-    }
+  const launch = (spec: PivotMatrixConfig) => {
+    const label = (type: EntityNodeType) => getEntityTypeLabel(document, type)
+    const name =
+      spec.mode === 'card-grid'
+        ? `${label(spec.entityType)}: ${spec.colKey} × ${spec.rowKey}`
+        : `${label(spec.rowType)} × ${label(spec.colType)}`
+    createView({ name, spec: { kind: 'matrix', ...spec } })
     onOpenChange(false)
   }
-
-  const canLaunchGrid = Boolean(
-    effectiveGridType && effectiveColKey && effectiveRowKey,
-  )
+  const applyPreset = ({ id: _id, label: _label, ...spec }: PivotPreset) => launch(spec)
+  const canLaunchGrid = Boolean(effectiveGridType && effectiveColKey && effectiveRowKey)
   const canLaunchMatrix = Boolean(effectiveRowType && effectiveColType)
-
   const handleLaunch = () => {
     if (tab === 'card-grid') {
       if (!effectiveGridType || !effectiveColKey || !effectiveRowKey) return
-      const typeLabel = resolveTypeLabel(effectiveGridType)
-      createView({
-        name: `${typeLabel}: ${effectiveColKey} × ${effectiveRowKey}`,
-        pinned: true,
-        spec: {
-          kind: 'matrix',
-          mode: 'card-grid',
-          entityType: effectiveGridType,
-          colKey: effectiveColKey,
-          rowKey: effectiveRowKey,
-        },
-      })
-    } else {
-      if (!effectiveRowType || !effectiveColType) return
-      const rowLabel = resolveTypeLabel(effectiveRowType)
-      const colLabel = resolveTypeLabel(effectiveColType)
-      createView({
-        name: `${rowLabel} × ${colLabel}`,
-        pinned: true,
-        spec: {
-          kind: 'matrix',
-          mode: 'relation-matrix',
-          rowType: effectiveRowType,
-          colType: effectiveColType,
-          maxHops: maxHops === '2' ? 2 : 1,
-        },
-      })
+      launch({ mode: tab, entityType: effectiveGridType, colKey: effectiveColKey, rowKey: effectiveRowKey })
+    } else if (effectiveRowType && effectiveColType) {
+      launch({ mode: tab, rowType: effectiveRowType, colType: effectiveColType, maxHops: maxHops === '2' ? 2 : 1 })
     }
-    onOpenChange(false)
   }
 
   return (
@@ -206,9 +128,7 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
               disabled={tab === 'card-grid' ? !canLaunchGrid : !canLaunchMatrix}
               onClick={handleLaunch}
             >
-              {tab === 'card-grid'
-                ? 'Create Card Grid'
-                : 'Create Relation Matrix'}
+              {tab === 'card-grid' ? 'Create Card Grid' : 'Create Relation Matrix'}
             </Button>
           </>
         }
@@ -216,9 +136,7 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
         <div className="flex flex-col gap-3">
           {presets.length > 0 && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted">
-                Quick Presets
-              </span>
+              <span className="text-xs font-medium text-muted">Quick Presets</span>
               <div className="flex flex-wrap gap-1.5">
                 {presets.map((preset) => (
                   <button
@@ -234,10 +152,7 @@ export const PivotConfigPopover = memo(function PivotConfigPopover({
             </div>
           )}
 
-          <Tabs
-            value={tab}
-            onValueChange={(next) => setTab(next as PivotTab)}
-          >
+          <Tabs value={tab} onValueChange={(next) => setTab(next as PivotTab)}>
             <TabsList>
               <Tab value="card-grid">Card Grid</Tab>
               <Tab value="relation-matrix">Relation Matrix</Tab>

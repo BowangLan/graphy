@@ -14,21 +14,12 @@ type Props = {
 }
 
 /** Chooses the type of new nodes, shows live counts, and toggles type layer visibility. */
-export const NodeTypeBar = memo(function NodeTypeBar({
-  activeType,
-  onActiveTypeChange,
-  onOpenTypes,
-}: Props) {
+export const NodeTypeBar = memo(function NodeTypeBar({ activeType, onActiveTypeChange, onOpenTypes }: Props) {
   const entityTypes = useEntityTypes()
   const nodes = useGraph(({ document }) => document.nodes)
   const hiddenTypes = useExploreStore((state) => state.hiddenTypes)
-  const toggleHiddenType = useExploreStore((state) => state.toggleHiddenType)
-  const nodeTypeBarExpanded = useExploreStore(
-    (state) => state.nodeTypeBarExpanded,
-  )
-  const setNodeTypeBarExpanded = useExploreStore(
-    (state) => state.setNodeTypeBarExpanded,
-  )
+  const { toggleHiddenType, setNodeTypeBarExpanded } = useExploreStore.getState()
+  const nodeTypeBarExpanded = useExploreStore((state) => state.nodeTypeBarExpanded)
 
   const counts = useMemo(() => {
     const map = new Map<NodeType, number>()

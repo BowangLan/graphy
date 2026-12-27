@@ -1,12 +1,4 @@
-import {
-  memo,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { ChoiceGroup } from '../../components/ui/choice-group'
 import { cn } from '../../components/ui/cn'
@@ -39,12 +31,7 @@ import { Icon } from '../../icons/Icon'
 import { getNodeColor } from '../appearance/colors'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import { useExploreStore } from '../state/explore'
-import {
-  useEntityTypes,
-  useGraph,
-  useMindMapStore,
-  useRun,
-} from '../state/store'
+import { useEntityTypes, useGraph, useMindMapStore, useRun } from '../state/store'
 import {
   formatQueryToken,
   getEntityTypeLabel,
@@ -62,9 +49,7 @@ export type CommandQueryDialogProps = {
 }
 
 /** Command & Query Dialog (Cmd+K) with structured Search + Gravity Lens and Quick Capture. */
-export const CommandQueryDialog = memo(function CommandQueryDialog({
-  onRevealNode,
-}: CommandQueryDialogProps) {
+export const CommandQueryDialog = memo(function CommandQueryDialog({ onRevealNode }: CommandQueryDialogProps) {
   const document = useGraph((graph) => graph.document)
   const entityTypes = useEntityTypes()
   const store = useMindMapStore()
@@ -72,9 +57,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
 
   const commandOpen = useExploreStore((state) => state.commandOpen)
   const commandTab = useExploreStore((state) => state.commandTab)
-  const openCommand = useExploreStore((state) => state.openCommand)
-  const closeCommand = useExploreStore((state) => state.closeCommand)
-  const setActiveMode = useExploreStore((state) => state.setActiveMode)
+  const { openCommand, closeCommand, setActiveMode } = useExploreStore.getState()
 
   const finalFocus = useReturnFocus(commandOpen)
 
@@ -93,9 +76,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
   const [connectVerb, setConnectVerb] = useState('')
 
   const effectiveCaptureType: EntityNodeType | null =
-    captureType && entityTypes.some((e) => e.type === captureType)
-      ? captureType
-      : (entityTypes[0]?.type ?? null)
+    captureType && entityTypes.some((e) => e.type === captureType) ? captureType : (entityTypes[0]?.type ?? null)
 
   // Focus search input when opening Search tab
   useEffect(() => {
@@ -104,16 +85,10 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
     }
   }, [commandOpen, commandTab])
 
-  const degrees = useMemo(
-    () => (commandOpen ? computeDegrees(document) : new Map()),
-    [commandOpen, document],
-  )
+  const degrees = useMemo(() => (commandOpen ? computeDegrees(document) : new Map()), [commandOpen, document])
 
   const evaluation = useMemo(
-    () =>
-      commandOpen
-        ? evaluateQuery(document, query)
-        : { matchedIds: new Set<string>(), tokens: [] },
+    () => (commandOpen ? evaluateQuery(document, query) : { matchedIds: new Set<string>(), tokens: [] }),
     [commandOpen, document, query],
   )
 
@@ -166,10 +141,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
     [groupedResults],
   )
 
-  const clampedIndex =
-    flatNodes.length === 0
-      ? 0
-      : Math.min(highlightedIndex, flatNodes.length - 1)
+  const clampedIndex = flatNodes.length === 0 ? 0 : Math.min(highlightedIndex, flatNodes.length - 1)
 
   useEffect(() => {
     itemRefs.current.get(clampedIndex)?.scrollIntoView({ block: 'nearest' })
@@ -184,9 +156,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
       const topStat = getTypePropertyStats(document, firstEntity.type)[0]
       if (topStat?.sampleValues[0]) {
         const sample = topStat.sampleValues[0]
-        examples.push(
-          `${topStat.key}=${sample.includes(' ') ? `"${sample}"` : sample}`,
-        )
+        examples.push(`${topStat.key}=${sample.includes(' ') ? `"${sample}"` : sample}`)
       }
     }
     const firstVerb = document.edges.find((e) => e.label?.trim())?.label?.trim()
@@ -226,9 +196,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
     if (event.key === 'ArrowUp') {
       event.preventDefault()
       if (flatNodes.length > 0) {
-        setHighlightedIndex(
-          (prev) => (prev - 1 + flatNodes.length) % flatNodes.length,
-        )
+        setHighlightedIndex((prev) => (prev - 1 + flatNodes.length) % flatNodes.length)
       }
       return
     }
@@ -262,14 +230,16 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
 
   const captureKeys = () => {
     if (!effectiveCaptureType) return []
-    const declared = getAttributes(getEntityTypeConfig(document.entityTypes, effectiveCaptureType)).filter(field => field.kind !== 'relationship')
-    if (declared.length) return declared.map(field => field.key)
+    const declared = getAttributes(getEntityTypeConfig(document.entityTypes, effectiveCaptureType)).filter(
+      (field) => field.kind !== 'relationship',
+    )
+    if (declared.length) return declared.map((field) => field.key)
     const stats = getEditablePropertyStats(document, effectiveCaptureType)
     const high = stats.filter((s) => s.coverage >= 0.35).map((s) => s.key)
     return (high.length > 0 ? high : stats.map((s) => s.key)).slice(0, 4)
   }
   const seededKeys = captureKeys()
-  const captureValue = (key: string) => Object.hasOwn(propValues, key) ? propValues[key] : ''
+  const captureValue = (key: string) => (Object.hasOwn(propValues, key) ? propValues[key] : '')
 
   const targetNodeOptions = useMemo<SelectOption<string>[]>(
     () => [
@@ -284,11 +254,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
 
   const predictedCaptureVerbs = useMemo(() => {
     if (!effectiveCaptureType) return []
-    const patterns = predictNextPatterns(
-      document,
-      effectiveCaptureType,
-      connectDir,
-    )
+    const patterns = predictNextPatterns(document, effectiveCaptureType, connectDir)
     const seen = new Set<string>()
     const verbs: string[] = []
     for (const pattern of patterns) {
@@ -300,8 +266,9 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
     return verbs.slice(0, 5)
   }, [document, effectiveCaptureType, connectDir])
 
-  const invalidCapture = effectiveCaptureType && seededKeys.some(key =>
-    valueError(findAttribute(document, effectiveCaptureType, key), captureValue(key)))
+  const invalidCapture =
+    effectiveCaptureType &&
+    seededKeys.some((key) => valueError(findAttribute(document, effectiveCaptureType, key), captureValue(key)))
   const handleCaptureSubmit = (event: FormEvent) => {
     event.preventDefault()
     const trimmedName = captureName.trim()
@@ -325,21 +292,14 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
       )
       if (ok) {
         const nextSel = store.getState().graph.selection
-        const createdId =
-          nextSel?.kind === 'nodes' ? nextSel.ids[0] : connectTargetId
+        const createdId = nextSel?.kind === 'nodes' ? nextSel.ids[0] : connectTargetId
         if (createdId) onRevealNode(createdId)
       }
     } else {
       const avgX =
-        document.nodes.length > 0
-          ? document.nodes.reduce((sum, n) => sum + n.x, 0) /
-            document.nodes.length
-          : 0
+        document.nodes.length > 0 ? document.nodes.reduce((sum, n) => sum + n.x, 0) / document.nodes.length : 0
       const avgY =
-        document.nodes.length > 0
-          ? document.nodes.reduce((sum, n) => sum + n.y, 0) /
-            document.nodes.length
-          : 0
+        document.nodes.length > 0 ? document.nodes.reduce((sum, n) => sum + n.y, 0) / document.nodes.length : 0
       const id = crypto.randomUUID()
       const base = createNode(
         id,
@@ -394,7 +354,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
                   setHighlightedIndex(0)
                 }}
                 onKeyDown={handleSearchKeyDown}
-                placeholder='Search or filter: stage=Negotiation, type:Deal, rel:WRITES, in=0'
+                placeholder="Search or filter: stage=Negotiation, type:Deal, rel:WRITES, in=0"
                 className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted"
               />
               {query.length > 0 && (
@@ -431,9 +391,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
               onClick={() => openCommand('search')}
               className={cn(
                 'h-6 px-2 text-xs font-medium transition-colors',
-                commandTab === 'search'
-                  ? 'bg-hover text-foreground'
-                  : 'text-muted hover:text-foreground',
+                commandTab === 'search' ? 'bg-hover text-foreground' : 'text-muted hover:text-foreground',
               )}
             >
               Search
@@ -445,9 +403,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
               onClick={() => openCommand('capture')}
               className={cn(
                 'h-6 border-l border-border px-2 text-xs font-medium transition-colors',
-                commandTab === 'capture'
-                  ? 'bg-hover text-foreground'
-                  : 'text-muted hover:text-foreground',
+                commandTab === 'capture' ? 'bg-hover text-foreground' : 'text-muted hover:text-foreground',
               )}
             >
               New
@@ -469,9 +425,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
                       <button
                         type="button"
                         aria-label={`Remove Filter ${formatQueryToken(token)}`}
-                        onClick={() =>
-                          setQuery(removeQueryTokenAt(evaluation.tokens, idx))
-                        }
+                        onClick={() => setQuery(removeQueryTokenAt(evaluation.tokens, idx))}
                         className="text-muted transition-colors hover:text-foreground"
                       >
                         <CloseIcon width={10} height={10} />
@@ -502,46 +456,28 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-background p-1.5">
               {groupedResults.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center">
-                  <p className="text-sm text-muted">
-                    No nodes match this query.
-                  </p>
+                  <p className="text-sm text-muted">No nodes match this query.</p>
                 </div>
               ) : (
                 groupedResults.map((group) => {
-                  const typeConfig = getEntityTypeConfig(
-                    document.entityTypes,
-                    group.type,
-                  )
-                  const typeColor = typeConfig
-                    ? getNodeColor(typeConfig)
-                    : undefined
+                  const typeConfig = getEntityTypeConfig(document.entityTypes, group.type)
+                  const typeColor = typeConfig ? getNodeColor(typeConfig) : undefined
 
                   return (
                     <div key={group.type} className="flex flex-col gap-0.5">
                       <div className="flex items-center justify-between px-2 py-1 text-xs text-muted">
                         <span className="flex items-center gap-1.5 font-medium">
-                          <span
-                            className="flex items-center"
-                            style={{ color: typeColor }}
-                          >
-                            <Icon
-                              name={typeConfig?.icon ?? 'text'}
-                              size={12}
-                            />
+                          <span className="flex items-center" style={{ color: typeColor }}>
+                            <Icon name={typeConfig?.icon ?? 'text'} size={12} />
                           </span>
                           <span>{group.label}</span>
                         </span>
-                        <span className="tabular-nums">
-                          {group.nodes.length}
-                        </span>
+                        <span className="tabular-nums">{group.nodes.length}</span>
                       </div>
 
                       {group.nodes.map(({ node, flatIndex }) => {
                         const isHighlighted = flatIndex === clampedIndex
-                        const hint = getMatchedPropertyHint(
-                          node,
-                          evaluation.tokens,
-                        )
+                        const hint = getMatchedPropertyHint(node, evaluation.tokens)
                         const deg = degrees.get(node.id) ?? {
                           in: 0,
                           out: 0,
@@ -567,18 +503,11 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
                           >
                             <div className="flex min-w-0 flex-1 items-center gap-2">
                               <span
-                                className={cn(
-                                  'truncate text-sm font-medium',
-                                  isHighlighted && 'text-foreground',
-                                )}
+                                className={cn('truncate text-sm font-medium', isHighlighted && 'text-foreground')}
                               >
                                 {getNodeDisplayLabel(node) || 'Untitled'}
                               </span>
-                              {hint && (
-                                <span className="truncate text-xs text-muted">
-                                  {hint}
-                                </span>
-                              )}
+                              {hint && <span className="truncate text-xs text-muted">{hint}</span>}
                             </div>
                             <span className="shrink-0 text-xs text-muted tabular-nums">
                               {deg.in}← {deg.out}→
@@ -608,24 +537,16 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
                 type="button"
                 variant="primary"
                 size="small"
-                disabled={
-                  query.trim().length === 0 || evaluation.matchedIds.size === 0
-                }
+                disabled={query.trim().length === 0 || evaluation.matchedIds.size === 0}
                 onClick={launchGravityLens}
-                className={cn(
-                  'h-6 px-2 text-xs',
-                  query.trim().length === 0 && 'pointer-events-none opacity-0',
-                )}
+                className={cn('h-6 px-2 text-xs', query.trim().length === 0 && 'pointer-events-none opacity-0')}
               >
                 Gravity Lens
               </Button>
             </div>
           </div>
         ) : (
-          <form
-            onSubmit={handleCaptureSubmit}
-            className="flex min-h-0 flex-1 flex-col"
-          >
+          <form onSubmit={handleCaptureSubmit} className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Entity Type">
@@ -651,30 +572,27 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
 
               {seededKeys.length > 0 && (
                 <div className="flex flex-col gap-2 border border-border bg-background p-2.5">
-                  <span className="text-xs font-medium text-muted">
-                    Schema Properties
-                  </span>
+                  <span className="text-xs font-medium text-muted">Schema Properties</span>
                   <div className="grid grid-cols-2 gap-2">
                     {seededKeys.map((key) => (
-                      <AttributeInput key={key} label={key}
-                        field={effectiveCaptureType ? findAttribute(document, effectiveCaptureType, key) : undefined}
+                      <AttributeInput
+                        key={key}
+                        label={key}
+                        field={
+                          effectiveCaptureType ? findAttribute(document, effectiveCaptureType, key) : undefined
+                        }
                         value={captureValue(key)}
-                        onChange={value => setPropValues(prev => ({ ...prev, [key]: value }))} />
+                        onChange={(value) => setPropValues((prev) => ({ ...prev, [key]: value }))}
+                      />
                     ))}
                   </div>
                 </div>
               )}
 
               <div className="flex flex-col gap-2 border border-border bg-background p-2.5">
-                <span className="text-xs font-medium text-muted">
-                  Optional Connection
-                </span>
+                <span className="text-xs font-medium text-muted">Optional Connection</span>
                 <Field label="Connect To">
-                  <Select
-                    options={targetNodeOptions}
-                    value={connectTargetId}
-                    onValueChange={setConnectTargetId}
-                  />
+                  <Select options={targetNodeOptions} value={connectTargetId} onValueChange={setConnectTargetId} />
                 </Field>
 
                 {connectTargetId !== '__none__' && (
@@ -691,9 +609,7 @@ export const CommandQueryDialog = memo(function CommandQueryDialog({
                       <Field label="Verb">
                         <Input
                           value={connectVerb}
-                          onChange={(event) =>
-                            setConnectVerb(event.target.value)
-                          }
+                          onChange={(event) => setConnectVerb(event.target.value)}
                           placeholder="e.g. OWNS, DEPENDS_ON"
                           className="h-7 px-2 text-xs"
                         />

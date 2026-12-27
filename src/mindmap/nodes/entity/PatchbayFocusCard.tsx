@@ -1,12 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../../components/ui/button'
 import { ChoiceGroup } from '../../../components/ui/choice-group'
 import { cn } from '../../../components/ui/cn'
@@ -64,29 +56,21 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
   const cardRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const schema = document.entityTypes?.find(t => t.type === entityType)
-  const properties = useMemo(
-    () => getCardRows(schema, data.properties),
-    [data.properties, schema],
-  )
+  const schema = document.entityTypes?.find((t) => t.type === entityType)
+  const properties = useMemo(() => getCardRows(schema, data.properties), [data.properties, schema])
 
   const existingKeys = useMemo(
     () => data.properties.map((prop) => prop.key).filter((k) => k.trim()),
     [data.properties],
   )
 
-  const { incoming, outgoing } = useMemo(
-    () => computePatchbayRelations(document, nodeId),
-    [document, nodeId],
-  )
+  const { incoming, outgoing } = useMemo(() => computePatchbayRelations(document, nodeId), [document, nodeId])
 
-  const incomingCount = useMemo(
-    () => incoming.reduce((sum, group) => sum + group.items.length, 0),
-    [incoming],
-  )
-  const outgoingCount = useMemo(
-    () => outgoing.reduce((sum, group) => sum + group.items.length, 0),
-    [outgoing],
+  const dot = (
+    <span
+      aria-hidden="true"
+      className="size-1.5 shrink-0 bg-border-strong transition-colors group-hover/row:bg-foreground"
+    />
   )
 
   const measureAnchors = useCallback(() => {
@@ -102,9 +86,7 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
     if (frameRect.height <= 0) return
 
     const scrollRect = scrollRef.current?.getBoundingClientRect()
-    const minY = scrollRect
-      ? Math.max(4, scrollRect.top - frameRect.top + 4)
-      : 4
+    const minY = scrollRect ? Math.max(4, scrollRect.top - frameRect.top + 4) : 4
     const maxY = scrollRect
       ? Math.min(frameRect.height - 4, scrollRect.bottom - frameRect.top - 4)
       : Math.max(4, frameRect.height - 4)
@@ -173,18 +155,9 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
   }
 
   return (
-    <div
-      ref={cardRef}
-      className="flex max-h-[360px] flex-col"
-      data-patchbay-card={nodeId}
-    >
+    <div ref={cardRef} className="flex max-h-[360px] flex-col" data-patchbay-card={nodeId}>
       {/* Header */}
-      <div
-        className={cn(
-          'flex items-start gap-1.5 py-2 pr-2',
-          !iconControl && 'pl-2.5',
-        )}
-      >
+      <div className={cn('flex items-start gap-1.5 py-2 pr-2', !iconControl && 'pl-2.5')}>
         {iconControl}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-0.5">
           <EntityTypeLabel label={typeLabel} />
@@ -195,15 +168,10 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
             onClick={() => run(ops.edit(nodeId))}
             className="w-full truncate text-left text-base font-medium text-foreground transition-colors hover:bg-hover"
           >
-            {data.label || (
-              <span className="font-normal text-muted">Untitled</span>
-            )}
+            {data.label || <span className="font-normal text-muted">Untitled</span>}
           </button>
         </div>
-        <div
-          data-canvas-interactive=""
-          className="flex shrink-0 items-center gap-0.5"
-        >
+        <div data-canvas-interactive="" className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             aria-label="Open Full Editor"
@@ -233,10 +201,7 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
         }}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <TabsList
-          data-canvas-interactive=""
-          className="gap-3 border-t border-border px-2.5"
-        >
+        <TabsList data-canvas-interactive="" className="gap-3 border-t border-border px-2.5">
           <Tab value="overview" className="h-7 px-0.5 text-sm">
             Overview
           </Tab>
@@ -254,12 +219,8 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
           >
             {/* Properties Grid */}
             <div className="flex items-center justify-between px-2.5 py-1.5">
-              <span className="text-xs font-medium tracking-wider text-muted uppercase">
-                Properties
-              </span>
-              <span className="text-xs text-muted tabular-nums">
-                {properties.length}
-              </span>
+              <span className="text-xs font-medium tracking-wider text-muted uppercase">Properties</span>
+              <span className="text-xs text-muted tabular-nums">{properties.length}</span>
             </div>
 
             {properties.length > 0 ? (
@@ -267,15 +228,14 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
                 {properties.map((prop) => {
                   const hasValue = prop.value.trim().length > 0
                   return (
-                    <div
-                      key={prop.key}
-                      className="flex items-center text-sm tabular-nums"
-                    >
+                    <div key={prop.key} className="flex items-center text-sm tabular-nums">
                       <span
                         title={prop.key}
                         className="w-[38%] shrink-0 truncate border-r border-border px-2.5 py-1 text-xs text-muted"
                       >
-                        {prop.key}{prop.field?.required && ' *'}{prop.derivedValues && ' · Derived'}
+                        {prop.key}
+                        {prop.field?.required && ' *'}
+                        {prop.derivedValues && ' · Derived'}
                       </span>
                       <PropertyCellPopover
                         nodeId={nodeId}
@@ -284,17 +244,10 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
                         propertyKey={prop.key}
                         currentValue={prop.value}
                         triggerAriaLabel={`Edit ${prop.key}`}
-                        triggerTitle={
-                          hasValue ? `${prop.key}: ${prop.value}` : `Set ${prop.key}`
-                        }
+                        triggerTitle={hasValue ? `${prop.key}: ${prop.value}` : `Set ${prop.key}`}
                         triggerClassName="flex min-w-0 flex-1 items-center px-2 py-1 text-left text-sm transition-colors hover:bg-hover"
                       >
-                        <span
-                          className={cn(
-                            'truncate',
-                            hasValue ? 'text-foreground' : 'text-muted',
-                          )}
-                        >
+                        <span className={cn('truncate', hasValue ? 'text-foreground' : 'text-muted')}>
                           {hasValue ? prop.value : '—'}
                         </span>
                       </PropertyCellPopover>
@@ -304,9 +257,7 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
                           data-canvas-interactive=""
                           aria-label={`Filter Similar: ${prop.key} = ${prop.value}`}
                           title="Filter Similar"
-                          onClick={() =>
-                            handleFilterSimilar(prop.key, prop.value)
-                          }
+                          onClick={() => handleFilterSimilar(prop.key, prop.value)}
                           className="flex size-6 shrink-0 items-center justify-center border-l border-border text-xs text-muted transition-colors hover:bg-hover hover:text-foreground"
                         >
                           <svg
@@ -327,9 +278,7 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
                 })}
               </div>
             ) : (
-              <div className="border-t border-border px-2.5 py-1.5 text-xs text-muted">
-                No properties yet.
-              </div>
+              <div className="border-t border-border px-2.5 py-1.5 text-xs text-muted">No properties yet.</div>
             )}
 
             <div className="border-b border-border px-2 py-1">
@@ -348,110 +297,61 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
 
             {/* Hardware-Patchbay Relation Rows */}
             <div className="flex flex-col">
-              {/* Incoming */}
-              <div className="flex items-center justify-between px-2.5 pt-2 pb-1">
-                <span className="text-xs font-medium tracking-wider text-muted uppercase">
-                  ← Incoming
-                </span>
-                <span className="text-xs text-muted tabular-nums">
-                  {incomingCount}
-                </span>
-              </div>
-              {incoming.length > 0 ? (
-                <div className="flex flex-col">
-                  {incoming.map((group) => (
-                    <div key={`in-${group.verb}`} className="flex flex-col">
-                      <div className="border-t border-border bg-background px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-muted uppercase">
-                        {group.verb}
-                      </div>
-                      <div className="divide-y divide-border border-t border-border">
-                        {group.items.map((item) => (
-                          <button
-                            key={item.edgeId}
-                            type="button"
-                            data-canvas-interactive=""
-                            data-patchbay-edge-id={item.edgeId}
-                            onClick={() =>
-                              handleNeighborSelect(item.neighborId)
-                            }
-                            className="group/row flex w-full items-center justify-between gap-2 px-2.5 py-1 text-left text-sm text-foreground transition-colors hover:bg-hover"
-                          >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span
-                                aria-hidden="true"
-                                className="size-1.5 shrink-0 bg-border-strong transition-colors group-hover/row:bg-foreground"
-                              />
-                              <span className="truncate">
-                                {item.neighborLabel}
-                              </span>
-                            </span>
-                            <span className="shrink-0 text-xs text-muted">
-                              {item.neighborTypeLabel}
-                            </span>
-                          </button>
+              {(['incoming', 'outgoing'] as const).map((direction) => {
+                const isIn = direction === 'incoming'
+                const groups = isIn ? incoming : outgoing
+                return (
+                  <div key={direction}>
+                    <div
+                      className={cn(
+                        'flex items-center justify-between px-2.5 pt-2 pb-1',
+                        !isIn && 'border-t border-border',
+                      )}
+                    >
+                      <span className="text-xs font-medium tracking-wider text-muted uppercase">
+                        {isIn ? '← Incoming' : '→ Outgoing'}
+                      </span>
+                      <span className="text-xs text-muted tabular-nums">
+                        {groups.reduce((sum, group) => sum + group.items.length, 0)}
+                      </span>
+                    </div>
+                    {groups.length > 0 ? (
+                      <div className="flex flex-col">
+                        {groups.map((group) => (
+                          <div key={group.verb} className="flex flex-col">
+                            <div className="border-t border-border bg-background px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-muted uppercase">
+                              {group.verb}
+                            </div>
+                            <div className="divide-y divide-border border-t border-border">
+                              {group.items.map((item) => (
+                                <button
+                                  key={item.edgeId}
+                                  type="button"
+                                  data-canvas-interactive=""
+                                  data-patchbay-edge-id={item.edgeId}
+                                  onClick={() => handleNeighborSelect(item.neighborId)}
+                                  className="group/row flex w-full items-center justify-between gap-2 px-2.5 py-1 text-left text-sm text-foreground transition-colors hover:bg-hover"
+                                >
+                                  <span className="flex min-w-0 items-center gap-1.5">
+                                    {isIn && dot}
+                                    <span className="truncate">{item.neighborLabel}</span>
+                                  </span>
+                                  <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+                                    {item.neighborTypeLabel}
+                                    {!isIn && dot}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         ))}
                       </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="px-2.5 pb-1.5 text-xs text-muted">
-                  No incoming edges.
-                </div>
-              )}
-
-              {/* Outgoing */}
-              <div className="flex items-center justify-between border-t border-border px-2.5 pt-2 pb-1">
-                <span className="text-xs font-medium tracking-wider text-muted uppercase">
-                  → Outgoing
-                </span>
-                <span className="text-xs text-muted tabular-nums">
-                  {outgoingCount}
-                </span>
-              </div>
-              {outgoing.length > 0 ? (
-                <div className="flex flex-col">
-                  {outgoing.map((group) => (
-                    <div key={`out-${group.verb}`} className="flex flex-col">
-                      <div className="border-t border-border bg-background px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-muted uppercase">
-                        {group.verb}
-                      </div>
-                      <div className="divide-y divide-border border-t border-border">
-                        {group.items.map((item) => (
-                          <button
-                            key={item.edgeId}
-                            type="button"
-                            data-canvas-interactive=""
-                            data-patchbay-edge-id={item.edgeId}
-                            onClick={() =>
-                              handleNeighborSelect(item.neighborId)
-                            }
-                            className="group/row flex w-full items-center justify-between gap-2 px-2.5 py-1 text-left text-sm text-foreground transition-colors hover:bg-hover"
-                          >
-                            <span className="truncate">
-                              {item.neighborLabel}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-1.5">
-                              <span className="text-xs text-muted">
-                                {item.neighborTypeLabel}
-                              </span>
-                              <span
-                                aria-hidden="true"
-                                className="size-1.5 shrink-0 bg-border-strong transition-colors group-hover/row:bg-foreground"
-                              />
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="px-2.5 pb-1.5 text-xs text-muted">
-                  No outgoing edges.
-                </div>
-              )}
-
+                    ) : (
+                      <div className="px-2.5 pb-1.5 text-xs text-muted">No {direction} edges.</div>
+                    )}
+                  </div>
+                )
+              })}
               <div className="border-t border-border px-2 py-1">
                 <button
                   type="button"
@@ -468,10 +368,7 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
         </TabPanel>
 
         <TabPanel value="notes" className="min-h-0 flex-1 pt-0">
-          <div
-            data-canvas-interactive=""
-            className="flex max-h-[260px] flex-col gap-2 overflow-y-auto p-2.5"
-          >
+          <div data-canvas-interactive="" className="flex max-h-[260px] flex-col gap-2 overflow-y-auto p-2.5">
             <div className="flex items-center justify-between gap-2">
               <ChoiceGroup
                 label={<span className="sr-only">Notes Mode</span>}
@@ -485,9 +382,7 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
                 type="button"
                 variant="ghost"
                 size="small"
-                onClick={() =>
-                  useExploreStore.getState().setFullNotesNode(nodeId)
-                }
+                onClick={() => useExploreStore.getState().setFullNotesNode(nodeId)}
               >
                 Open Full Editor
               </Button>
@@ -499,18 +394,13 @@ export const PatchbayFocusCard = memo(function PatchbayFocusCard({
                 aria-label="Entity Notes"
                 value={data.notes ?? ''}
                 placeholder="Write notes… Use [[Entity Name]] to link nodes."
-                onChange={(event) =>
-                  run(ops.setEntityNotes(nodeId, event.target.value))
-                }
+                onChange={(event) => run(ops.setEntityNotes(nodeId, event.target.value))}
                 onKeyDown={(event) => event.stopPropagation()}
                 className="min-h-[140px] border-border bg-background text-sm"
               />
             ) : (
               <div className="min-h-[140px] border border-border bg-background p-2">
-                <NotesPreview
-                  notes={data.notes ?? ''}
-                  onSelectNode={handleNeighborSelect}
-                />
+                <NotesPreview notes={data.notes ?? ''} onSelectNode={handleNeighborSelect} />
               </div>
             )}
           </div>

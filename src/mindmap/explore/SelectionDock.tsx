@@ -1,12 +1,7 @@
 import { memo } from 'react'
-import { Button } from '../../components/ui/button'
+import { StripButton } from './StripButton'
 import { ChevronDownIcon } from '../../components/ui/icons'
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuTrigger,
-} from '../../components/ui/menu'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../components/ui/menu'
 import * as ops from '../../graph/operations'
 import { useExploreStore } from '../state/explore'
 import { useGraph, useRun } from '../state/store'
@@ -31,8 +26,6 @@ export type SelectionDockProps = {
 const DOCK_CLASS =
   'fixed bottom-4 left-1/2 -translate-x-1/2 z-10 h-8 bg-surface border border-border divide-x divide-border flex items-center'
 
-const DOCK_BTN_CLASS = 'h-8 border-0 px-2.5 text-xs'
-
 /** Floating bottom-center contextual action dock mounted only when selection is non-empty. */
 export const SelectionDock = memo(function SelectionDock({
   onRevealNode,
@@ -48,11 +41,7 @@ export const SelectionDock = memo(function SelectionDock({
 
   const unfoldedNodeId = useExploreStore((state) => state.unfoldedNodeId)
   const workingSetIds = useExploreStore((state) => state.workingSetIds)
-  const toggleUnfoldedNode = useExploreStore(
-    (state) => state.toggleUnfoldedNode,
-  )
-  const togglePinNodes = useExploreStore((state) => state.togglePinNodes)
-  const openSummon = useExploreStore((state) => state.openSummon)
+  const { toggleUnfoldedNode, togglePinNodes, openSummon } = useExploreStore.getState()
 
   if (!selection) return null
 
@@ -62,36 +51,24 @@ export const SelectionDock = memo(function SelectionDock({
 
     return (
       <div className={DOCK_CLASS} role="toolbar" aria-label="Edge Actions">
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => run(ops.reverseEdge(edge.id))}
-          className={DOCK_BTN_CLASS}
-        >
+        <StripButton onClick={() => run(ops.reverseEdge(edge.id))} className="px-2.5">
           Reverse Direction
-        </Button>
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
+        </StripButton>
+        <StripButton
           onClick={() => {
             run(ops.selectNodes([edge.from.nodeId, edge.to.nodeId]))
             onRevealNode(edge.from.nodeId)
           }}
-          className={DOCK_BTN_CLASS}
+          className="px-2.5"
         >
           Select Endpoints
-        </Button>
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
+        </StripButton>
+        <StripButton
           onClick={() => run(ops.deleteSelection())}
-          className="h-8 border-0 px-2.5 text-xs text-danger hover:bg-danger/10 hover:text-danger"
+          className="px-2.5 text-danger hover:bg-danger/10 hover:text-danger"
         >
           Delete
-        </Button>
+        </StripButton>
       </div>
     )
   }
@@ -101,215 +78,88 @@ export const SelectionDock = memo(function SelectionDock({
 
   const allPinned = ids.every((id) => workingSetIds.has(id))
 
+  const pin = (
+    <StripButton active={allPinned} className="px-2.5" onClick={() => togglePinNodes(ids)} title="P">
+      {allPinned ? 'Unpin' : 'Pin'}
+    </StripButton>
+  )
+
   if (ids.length === 1) {
     const nodeId = ids[0]
     const isUnfolded = unfoldedNodeId === nodeId
 
     return (
       <div className={DOCK_CLASS} role="toolbar" aria-label="Node Actions">
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onExpandHops([nodeId], 1, 'in')}
-          className={DOCK_BTN_CLASS}
-        >
+        <StripButton onClick={() => onExpandHops([nodeId], 1, 'in')} className="px-2.5">
           ← In
-        </Button>
+        </StripButton>
         <HopsExpandPopover seedIds={[nodeId]} onExpandHops={onExpandHops} />
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onExpandHops([nodeId], 1, 'out')}
-          className={DOCK_BTN_CLASS}
-        >
+        <StripButton onClick={() => onExpandHops([nodeId], 1, 'out')} className="px-2.5">
           Out →
-        </Button>
+        </StripButton>
         <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="small"
-                onMouseDown={(event) => event.preventDefault()}
-                className="h-8 border-0 px-2 text-xs"
-              />
-            }
-          >
+          <MenuTrigger render={<StripButton />}>
             <span>Trace</span>
             <ChevronDownIcon width={11} height={11} />
           </MenuTrigger>
           <MenuContent side="top" align="center" sideOffset={8}>
-            <MenuItem onClick={() => onTrace(nodeId, 'upstream')}>
-              Trace Upstream
-            </MenuItem>
-            <MenuItem onClick={() => onTrace(nodeId, 'downstream')}>
-              Trace Downstream
-            </MenuItem>
+            <MenuItem onClick={() => onTrace(nodeId, 'upstream')}>Trace Upstream</MenuItem>
+            <MenuItem onClick={() => onTrace(nodeId, 'downstream')}>Trace Downstream</MenuItem>
           </MenuContent>
         </Menu>
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
+        <StripButton
           onClick={() => toggleUnfoldedNode(nodeId)}
-          className={
-            isUnfolded
-              ? 'h-8 border-0 bg-hover px-2.5 text-xs text-foreground'
-              : DOCK_BTN_CLASS
-          }
+          active={isUnfolded}
+          className="px-2.5"
           title="Space"
         >
           {isUnfolded ? 'Fold' : 'Unfold'}
-        </Button>
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() =>
-            openSummon({ sourceId: nodeId, portId: 'right', direction: 'out' })
-          }
-          className={DOCK_BTN_CLASS}
+        </StripButton>
+        <StripButton
+          onClick={() => openSummon({ sourceId: nodeId, portId: 'right', direction: 'out' })}
+          className="px-2.5"
           title="C"
         >
           Connect
-        </Button>
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => togglePinNodes([nodeId])}
-          className={
-            allPinned
-              ? 'h-8 border-0 bg-hover px-2.5 text-xs text-foreground'
-              : DOCK_BTN_CLASS
-          }
-          title="P"
-        >
-          {allPinned ? 'Unpin' : 'Pin'}
-        </Button>
+        </StripButton>
+        {pin}
       </div>
     )
   }
 
-  if (ids.length === 2) {
-    const [fromId, toId] = ids
-    return (
-      <div className={DOCK_CLASS} role="toolbar" aria-label="Pair Actions">
-        <Button
-          variant="primary"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onFindPaths(fromId, toId)}
-          className="h-8 border-0 px-3 text-xs"
-        >
-          Find Paths
-        </Button>
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onUnrollRibbon}
-          className={DOCK_BTN_CLASS}
-          title="U"
-        >
-          Unroll
-        </Button>
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onCompare(ids)}
-          className={DOCK_BTN_CLASS}
-          title="M"
-        >
-          Compare
-        </Button>
-        <ConnectPairPopover fromId={fromId} toId={toId} />
-        <BatchPropertyPopover nodeIds={ids} />
-      </div>
-    )
-  }
-
-  if (ids.length <= 5) {
-    return (
-      <div
-        className={DOCK_CLASS}
-        role="toolbar"
-        aria-label="Multi-Selection Actions"
-      >
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onCompare(ids)}
-          className={DOCK_BTN_CLASS}
-          title="M"
-        >
-          Compare
-        </Button>
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onExpandHops(ids, 1, 'both')}
-          className={DOCK_BTN_CLASS}
-        >
-          +1 Hop
-        </Button>
-        <BatchPropertyPopover nodeIds={ids} />
-        <Button
-          variant="ghost"
-          size="small"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => togglePinNodes(ids)}
-          className={
-            allPinned
-              ? 'h-8 border-0 bg-hover px-2.5 text-xs text-foreground'
-              : DOCK_BTN_CLASS
-          }
-          title="P"
-        >
-          {allPinned ? 'Unpin' : 'Pin'}
-        </Button>
-      </div>
-    )
-  }
-
+  const pair = ids.length === 2
+  const bulk = ids.length > 5
+  const label = pair ? 'Pair Actions' : bulk ? 'Bulk Selection Actions' : 'Multi-Selection Actions'
   return (
-    <div
-      className={DOCK_CLASS}
-      role="toolbar"
-      aria-label="Bulk Selection Actions"
-    >
-      <span className="flex h-8 items-center px-2.5 text-xs font-medium text-foreground tabular-nums">
-        {ids.length} Selected
-      </span>
-      <Button
-        variant="ghost"
-        size="small"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => onExpandHops(ids, 1, 'both')}
-        className={DOCK_BTN_CLASS}
-      >
-        +1 Hop
-      </Button>
+    <div className={DOCK_CLASS} role="toolbar" aria-label={label}>
+      {pair && (
+        <>
+          <StripButton variant="primary" className="px-3" onClick={() => onFindPaths(ids[0], ids[1])}>
+            Find Paths
+          </StripButton>
+          <StripButton className="px-2.5" onClick={onUnrollRibbon} title="U">
+            Unroll
+          </StripButton>
+        </>
+      )}
+      {bulk ? (
+        <span className="flex h-8 items-center px-2.5 text-xs font-medium text-foreground tabular-nums">
+          {ids.length} Selected
+        </span>
+      ) : (
+        <StripButton className="px-2.5" onClick={() => onCompare(ids)} title="M">
+          Compare
+        </StripButton>
+      )}
+      {pair ? (
+        <ConnectPairPopover fromId={ids[0]} toId={ids[1]} />
+      ) : (
+        <StripButton className="px-2.5" onClick={() => onExpandHops(ids, 1, 'both')}>
+          +1 Hop
+        </StripButton>
+      )}
       <BatchPropertyPopover nodeIds={ids} />
-      <Button
-        variant="ghost"
-        size="small"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => togglePinNodes(ids)}
-        className={
-          allPinned
-            ? 'h-8 border-0 bg-hover px-2.5 text-xs text-foreground'
-            : DOCK_BTN_CLASS
-        }
-        title="P"
-      >
-        {allPinned ? 'Unpin' : 'Pin'}
-      </Button>
+      {!pair && pin}
     </div>
   )
 })

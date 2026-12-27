@@ -2,11 +2,7 @@ import type { GetPosition } from '../../canvas/motion'
 import type { Point, Rect } from '../../geometry'
 import { contains } from '../../graph/geometry'
 import type { HeightOf, WidthOf } from '../../graph/layout'
-import {
-  LANE_HEADER_H,
-  LANE_PAD,
-  type AxisGeometry,
-} from '../../graph/layouts/axis'
+import type { AxisGeometry } from '../../graph/layouts/axis'
 import type { CompareGeometry } from '../../graph/layouts/compare'
 import type { CorralGeometry } from '../../graph/layouts/corral'
 import type { GravityGeometry } from '../../graph/layouts/gravity'
@@ -21,21 +17,11 @@ import {
 import type { RibbonGeometry } from '../../graph/layouts/path-ribbon'
 import type { PivotGeometry } from '../../graph/layouts/pivot-matrix'
 import { BAND_HEADER_H, type SheetColumnHeader } from '../../graph/layouts/sheet-columns'
-import type {
-  EntityNodeType,
-  MindMapDocument,
-  MindMapNode,
-} from '../../graph/model'
+import type { EntityNodeType, MindMapDocument, MindMapNode } from '../../graph/model'
 import { getEntityTypeConfig, getNodeSpec } from '../../graph/node-types'
 import { formatAggValue } from '../../graph/queries/properties'
 import type { HitRegistry } from './hit-registry'
-import {
-  drawCrispRect,
-  formatCompactDelta,
-  readChromeTokens,
-  truncateText,
-  type ChromeTokens,
-} from './tokens'
+import { drawCrispRect, formatCompactDelta, readChromeTokens, truncateText, type ChromeTokens } from './tokens'
 
 export type AxisDragPreview = {
   nodeId: string
@@ -147,10 +133,7 @@ function isEntityFlagActive(
   return Boolean(flag?.has(entityType))
 }
 
-function isHovered(
-  rect: Rect,
-  hoveredWorldPoint: Point | null | undefined,
-): boolean {
+function isHovered(rect: Rect, hoveredWorldPoint: Point | null | undefined): boolean {
   return hoveredWorldPoint ? contains(rect, hoveredWorldPoint) : false
 }
 
@@ -170,7 +153,6 @@ export function drawWorldUnderlay(
   const hasUnderlay =
     hasUnifiedGroups ||
     Boolean(scene.sheetHeaders?.length) ||
-    Boolean(scene.axisGeometry) ||
     Boolean(scene.gravityGeometry) ||
     Boolean(scene.compareGeometry) ||
     Boolean(scene.pivotGeometry) ||
@@ -189,17 +171,19 @@ export function drawWorldUnderlay(
     if (scene.sheetHeaders && scene.sheetHeaders.length > 0) {
       drawSheetHeaders(ctx, scene, tokens, hits)
     }
-    if (scene.axisGeometry) {
-      drawAxisChrome(ctx, scene.axisGeometry, scene, tokens)
-    }
-    if (scene.pivotGeometry) {
-      drawPivotChrome(
+    // Lanes and card grids are drawn by their Group containers.
+    if (scene.pivotGeometry?.mode === 'card-grid') {
+      // An empty grid has no Groups, but still shows the grand total.
+      const { gridRect, grandTotalText } = scene.pivotGeometry
+      drawGridTotal(
         ctx,
-        scene.pivotGeometry,
-        scene.hoveredWorldPoint,
         tokens,
-        hits,
+        { x: gridRect.x - 148, y: gridRect.y - 38, width: 148, height: 38 },
+        grandTotalText ?? 'TOTAL',
+        8,
       )
+    } else if (scene.pivotGeometry) {
+      drawPivotChrome(ctx, scene.pivotGeometry, scene.hoveredWorldPoint, tokens, hits)
     }
   }
   if (scene.gravityGeometry) {
@@ -231,133 +215,75 @@ export function drawWorldOverlay(
   scene: WorldChromeScene,
   getPosition: GetPosition,
 ) {
-  const {
-    document,
-    heightOf,
-    widthOf,
-    provenanceBadges,
-    nodeBadges,
-    missingNotchIds,
-    workingSetIds,
-  } = scene
+  const { document, heightOf, widthOf, provenanceBadges, nodeBadges, missingNotchIds, workingSetIds } = scene
 
   if (!document) return
 
-  const hasProv = Boolean(provenanceBadges && provenanceBadges.size > 0)
-  const hasBadges = Boolean(nodeBadges && nodeBadges.size > 0)
-  const hasMissing = Boolean(missingNotchIds && missingNotchIds.size > 0)
-  const hasPinned = Boolean(workingSetIds && workingSetIds.size > 0)
-
-  if (!hasProv && !hasBadges && !hasMissing && !hasPinned) return
-
+  if (!provenanceBadges?.size && !nodeBadges?.size && !missingNotchIds?.size && !workingSetIds?.size) return
   const tokens = readChromeTokens(ctx.canvas)
-  const decoratedIds = new Set<string>()
-  if (provenanceBadges) {
-    for (const id of provenanceBadges.keys()) decoratedIds.add(id)
-  }
-  if (nodeBadges) {
-    for (const id of nodeBadges.keys()) decoratedIds.add(id)
-  }
-  if (missingNotchIds) {
-    for (const id of missingNotchIds) decoratedIds.add(id)
-  }
-  if (workingSetIds) {
-    for (const id of workingSetIds) decoratedIds.add(id)
+  ctx.save()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const chip = (text: string, right: number, top: number, height: number, pad: number, stroke: string) => {
+    const width = Math.ceil(ctx.measureText(text).width) + pad * 2
+    const x = right - width
+    const y = top - height - 2
+    drawCrispRect(ctx, { x, y, width, height }, { fill: tokens.surface, stroke })
+    ctx.fillStyle = tokens.foreground
+    ctx.fillText(text, x + width / 2, y + height / 2 + 0.5)
+    return x - 4
   }
 
   for (const node of document.nodes) {
-    if (!decoratedIds.has(node.id)) continue
-    const rect = getLiveNodeRect(node, getPosition, heightOf, widthOf)
-
-    // 1. Working Set Pin Notch: 4x4px foreground square at top-left.
-    if (workingSetIds?.has(node.id)) {
-      ctx.save()
+    const pinned = workingSetIds?.has(node.id)
+    const missing = missingNotchIds?.has(node.id)
+    const contribution = provenanceBadges?.get(node.id)
+    const badge = nodeBadges?.get(node.id)
+    if (!pinned && !missing && !contribution && !badge) continue
+    const { x, y, width } = getLiveNodeRect(node, getPosition, heightOf, widthOf)
+    let right = x + width
+    if (pinned) {
       ctx.fillStyle = tokens.foreground
-      ctx.fillRect(rect.x, rect.y, 4, 4)
-      ctx.restore()
+      ctx.fillRect(x, y, 4, 4)
     }
-
-    // 2. Missing-Property Hygiene Notch: 5x5px danger square at top-right.
-    if (missingNotchIds?.has(node.id)) {
-      ctx.save()
+    if (missing) {
       ctx.fillStyle = tokens.danger
-      ctx.fillRect(rect.x + rect.width - 5, rect.y, 5, 5)
-      ctx.restore()
+      ctx.fillRect(right - 5, y, 5, 5)
     }
-
-    // 3. Provenance Contribution Chip anchored at top-right corner.
-    let topRightCursorX = rect.x + rect.width
-    const provText = provenanceBadges?.get(node.id)
-    if (provText) {
-      ctx.save()
+    if (contribution) {
       ctx.font = `500 11px ${tokens.fontFamily}`
-      const padX = 5
-      const chipH = 18
-      const chipW = Math.ceil(ctx.measureText(provText).width) + padX * 2
-      const chipRect: Rect = {
-        x: topRightCursorX - chipW,
-        y: rect.y - chipH - 2,
-        width: chipW,
-        height: chipH,
-      }
-      drawCrispRect(ctx, chipRect, {
-        fill: tokens.surface,
-        stroke: tokens.foreground,
-        lineWidth: 1,
-      })
-      ctx.fillStyle = tokens.foreground
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(
-        provText,
-        chipRect.x + chipRect.width / 2,
-        chipRect.y + chipRect.height / 2 + 0.5,
-      )
-      ctx.restore()
-      topRightCursorX = chipRect.x - 4
+      right = chip(contribution, right, y, 18, 5, tokens.foreground)
     }
-
-    // 4. Topology & Hygiene Micro-Badge (`IN 4`, `2× WRITES`, `IN 0`, `OUT 0`, `IN 1`).
-    const badgeText = nodeBadges?.get(node.id)
-    if (badgeText) {
-      ctx.save()
+    if (badge) {
       ctx.font = `500 10px ${tokens.fontFamily}`
-      const padX = 4
-      const badgeH = 16
-      const badgeW = Math.ceil(ctx.measureText(badgeText).width) + padX * 2
-      const badgeRect: Rect = {
-        x: topRightCursorX - badgeW,
-        y: rect.y - badgeH - 2,
-        width: badgeW,
-        height: badgeH,
-      }
-      drawCrispRect(ctx, badgeRect, {
-        fill: tokens.surface,
-        stroke: tokens.borderStrong,
-        lineWidth: 1,
-      })
-      ctx.fillStyle = tokens.foreground
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(
-        badgeText,
-        badgeRect.x + badgeRect.width / 2,
-        badgeRect.y + badgeRect.height / 2 + 0.5,
-      )
-      ctx.restore()
+      chip(badge, right, y, 16, 4, tokens.borderStrong)
     }
   }
+  ctx.restore()
+}
+
+function drawGridTotal(
+  ctx: CanvasRenderingContext2D,
+  tokens: ChromeTokens,
+  rect: Rect,
+  label: string,
+  inset: number,
+) {
+  drawCrispRect(ctx, rect, { fill: tokens.surface, stroke: tokens.borderStrong })
+  ctx.save()
+  ctx.font = `600 11px ${tokens.fontFamily}`
+  ctx.fillStyle = tokens.foreground
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(truncateText(ctx, label, rect.width - 16), rect.x + inset, rect.y + rect.height / 2 + 0.5)
+  ctx.restore()
 }
 
 // ---------------------------------------------------------------------------
 // 1. Sheet / Column Headers
 // ---------------------------------------------------------------------------
 
-function drawGroupBands(
-  ctx: CanvasRenderingContext2D,
-  header: SheetColumnHeader,
-  tokens: ChromeTokens,
-) {
+function drawGroupBands(ctx: CanvasRenderingContext2D, header: SheetColumnHeader, tokens: ChromeTokens) {
   if (header.bands && header.bands.length > 0) {
     ctx.save()
     ctx.font = `600 10px ${tokens.fontFamily}`
@@ -368,7 +294,6 @@ function drawGroupBands(
         drawCrispRect(ctx, band.rect, {
           fill: tokens.background,
           stroke: tokens.border,
-          lineWidth: 1,
         })
       }
       const bandHeaderRect: Rect = {
@@ -380,7 +305,6 @@ function drawGroupBands(
       drawCrispRect(ctx, bandHeaderRect, {
         fill: tokens.hover,
         stroke: tokens.border,
-        lineWidth: 1,
       })
       const bandText = `${band.label.toUpperCase()} · ${band.count}${
         band.aggregateText ? ` · ${band.aggregateText}` : ''
@@ -413,14 +337,8 @@ function drawSheetHeaders(
   } = scene
 
   for (const header of sheetHeaders) {
-    const typeConfig = getEntityTypeConfig(
-      document?.entityTypes,
-      header.entityType,
-    )
-    const accent =
-      typeConfig && typeConfig.colorMode !== 'none'
-        ? tokens.nodeColor(typeConfig.color)
-        : undefined
+    const typeConfig = getEntityTypeConfig(document?.entityTypes, header.entityType)
+    const accent = typeConfig && typeConfig.colorMode !== 'none' ? tokens.nodeColor(typeConfig.color) : undefined
 
     if (!header.isUnfolded) {
       // Open-canvas column header: unboxed label + quiet icon action.
@@ -445,13 +363,11 @@ function drawSheetHeaders(
       }
       // Register the sheet button last so it wins inside the header.
       const hovered = isHovered(btnRect, hoveredWorldPoint)
-      const titleHovered =
-        editable && !hovered && isHovered(header.rect, hoveredWorldPoint)
+      const titleHovered = editable && !hovered && isHovered(header.rect, hoveredWorldPoint)
       if (hovered) {
         drawCrispRect(ctx, btnRect, {
           fill: tokens.hover,
           stroke: tokens.borderStrong,
-          lineWidth: 1,
         })
       }
 
@@ -486,16 +402,11 @@ function drawSheetHeaders(
         drawCrispRect(ctx, tipRect, {
           fill: tokens.surface,
           stroke: tokens.borderStrong,
-          lineWidth: 1,
         })
         ctx.fillStyle = tokens.foreground
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
-        ctx.fillText(
-          tipText,
-          tipRect.x + tipRect.width / 2,
-          tipRect.y + tipRect.height / 2 + 0.5,
-        )
+        ctx.fillText(tipText, tipRect.x + tipRect.width / 2, tipRect.y + tipRect.height / 2 + 0.5)
       }
 
       hits?.addWorld({
@@ -516,11 +427,7 @@ function drawSheetHeaders(
       const countW = Math.ceil(ctx.measureText(countText).width)
       const maxLabelW = Math.max(0, btnRect.x - cursorX - countW - 14)
       ctx.font = `600 11px ${tokens.fontFamily}`
-      const labelText = truncateText(
-        ctx,
-        header.label.toUpperCase(),
-        maxLabelW,
-      )
+      const labelText = truncateText(ctx, header.label.toUpperCase(), maxLabelW)
       ctx.fillStyle = titleHovered ? tokens.foreground : tokens.muted
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
@@ -544,52 +451,15 @@ function drawSheetHeaders(
       height: topBarH,
     }
 
-    // Draw outer backdrop rails extending from column header down to footer.
-    if (header.footerRect) {
-      const bodyTop = header.rect.y + header.rect.height
-      const bodyHeight = Math.max(0, header.footerRect.y - bodyTop)
-      if (bodyHeight > 0) {
-        drawCrispRect(
-          ctx,
-          {
-            x: header.rect.x,
-            y: bodyTop,
-            width: header.rect.width,
-            height: bodyHeight,
-          },
-          { fill: tokens.background, stroke: tokens.border, lineWidth: 1 },
-        )
-        if (header.columns) {
-          ctx.save()
-          ctx.strokeStyle = tokens.border
-          ctx.lineWidth = 1
-          ctx.beginPath()
-          for (let i = 1; i < header.columns.length; i += 1) {
-            const colX = header.columns[i].x
-            ctx.moveTo(colX, bodyTop)
-            ctx.lineTo(colX, header.footerRect.y)
-          }
-          ctx.stroke()
-          ctx.restore()
-        }
-      }
-    }
-
     // Top Action Bar: TYPE · COUNT + [+ Rollup] [Group] [Align] [Filter] [Collapse]
     drawCrispRect(ctx, topBarRect, {
       fill: tokens.background,
       stroke: tokens.border,
-      lineWidth: 1,
     })
     if (accent) {
       ctx.save()
       ctx.fillStyle = accent
-      ctx.fillRect(
-        topBarRect.x + 10,
-        Math.round(topBarRect.y + topBarRect.height / 2 - 3),
-        6,
-        6,
-      )
+      ctx.fillRect(topBarRect.x + 10, Math.round(topBarRect.y + topBarRect.height / 2 - 3), 6, 6)
       ctx.restore()
     }
 
@@ -600,9 +470,7 @@ function drawSheetHeaders(
     const actions: {
       label: string
       active?: boolean
-      hit:
-        | { kind: 'sheet-toggle' }
-        | { kind: 'sheet-action'; action: 'rollup' | 'group' | 'align' | 'filter' }
+      hit: { kind: 'sheet-toggle' } | { kind: 'sheet-action'; action: 'rollup' | 'group' | 'align' | 'filter' }
     }[] = [
       { label: '+ Rollup', hit: { kind: 'sheet-action', action: 'rollup' } },
       {
@@ -647,45 +515,14 @@ function drawSheetHeaders(
 
       const hovered = isHovered(btnRect, hoveredWorldPoint)
       drawCrispRect(ctx, btnRect, {
-        fill: item.active
-          ? tokens.foreground
-          : hovered
-            ? tokens.hover
-            : tokens.surface,
-        stroke: item.active
-          ? tokens.foreground
-          : hovered
-            ? tokens.foreground
-            : tokens.border,
-        lineWidth: 1,
+        fill: item.active ? tokens.foreground : hovered ? tokens.hover : tokens.surface,
+        stroke: item.active ? tokens.foreground : hovered ? tokens.foreground : tokens.border,
       })
-      ctx.fillStyle = item.active
-        ? tokens.background
-        : hovered
-          ? tokens.foreground
-          : tokens.muted
+      ctx.fillStyle = item.active ? tokens.background : hovered ? tokens.foreground : tokens.muted
       ctx.textAlign = 'center'
-      ctx.fillText(
-        item.label,
-        btnRect.x + btnRect.width / 2,
-        btnRect.y + btnRect.height / 2 + 0.5,
-      )
+      ctx.fillText(item.label, btnRect.x + btnRect.width / 2, btnRect.y + btnRect.height / 2 + 0.5)
 
-      if (item.hit.kind === 'sheet-toggle') {
-        hits?.addWorld({
-          kind: 'sheet-toggle',
-          entityType: header.entityType,
-          rect: btnRect,
-        })
-      } else {
-        hits?.addWorld({
-          kind: 'sheet-action',
-          entityType: header.entityType,
-          action: item.hit.action,
-          rect: btnRect,
-        })
-      }
-
+      hits?.addWorld({ ...item.hit, entityType: header.entityType, rect: btnRect })
       rightCursor = btnRect.x - 4
     }
 
@@ -694,308 +531,91 @@ function drawSheetHeaders(
     ctx.fillStyle = tokens.foreground
     ctx.textAlign = 'left'
     ctx.fillText(
-      truncateText(
-        ctx,
-        `${header.label.toUpperCase()} · ${header.count}`,
-        maxTitleW,
-      ),
+      truncateText(ctx, `${header.label.toUpperCase()} · ${header.count}`, maxTitleW),
       titleX,
       topBarRect.y + topBarRect.height / 2 + 0.5,
     )
     ctx.restore()
 
-    // Clickable Sort Column Header Strip (`header.rect`)
-    drawCrispRect(ctx, header.rect, {
-      fill: tokens.surface,
-      stroke: tokens.border,
-      lineWidth: 1,
-    })
-
-    const activeSort = sheetSortBy?.get(header.entityType)
-    if (header.columns) {
-      ctx.save()
-      ctx.font = `500 11px ${tokens.fontFamily}`
-      ctx.textBaseline = 'middle'
-
-      for (let i = 0; i < header.columns.length; i += 1) {
-        const col = header.columns[i]
-        const colRect: Rect = {
-          x: col.x,
-          y: header.rect.y,
-          width: col.width,
-          height: header.rect.height,
-        }
-        const hovered = isHovered(colRect, hoveredWorldPoint)
-        const isSorted = activeSort?.key === col.key
-
-        if (hovered) {
-          drawCrispRect(ctx, colRect, { fill: tokens.hover })
-        }
-
-        if (i > 0) {
-          ctx.strokeStyle = tokens.border
-          ctx.lineWidth = 1
-          ctx.beginPath()
-          ctx.moveTo(col.x, header.rect.y)
-          ctx.lineTo(col.x, header.rect.y + header.rect.height)
-          ctx.stroke()
-        }
-
-        const prefix = col.isRollup ? 'Σ ' : ''
-        const arrow = isSorted
-          ? activeSort.dir === 'asc'
-            ? ' ↑'
-            : ' ↓'
-          : ''
-        const label = truncateText(
-          ctx,
-          `${prefix}${col.label.toUpperCase()}${arrow}`,
-          col.width - 16,
-        )
-        ctx.fillStyle =
-          isSorted || hovered ? tokens.foreground : tokens.muted
-        ctx.textAlign = 'left'
-        ctx.fillText(
-          label,
-          col.x + 8,
-          header.rect.y + header.rect.height / 2 + 0.5,
-        )
-
-        hits?.addWorld({
-          kind: 'sheet-sort',
-          entityType: header.entityType,
-          key: col.key,
-          ...(col.isRollup !== undefined ? { isRollup: col.isRollup } : {}),
-          ...(col.rollupId !== undefined ? { rollupId: col.rollupId } : {}),
-          rect: colRect,
-        })
-      }
-      ctx.restore()
-    }
-
+    drawTable(ctx, header.rect, header, tokens, hoveredWorldPoint, sheetSortBy?.get(header.entityType), hits)
     drawGroupBands(ctx, header, tokens)
-
-    // Sticky Bottom Footer Aggregation Rail
-    if (header.footerRect) {
-      drawCrispRect(ctx, header.footerRect, {
-        fill: tokens.surface,
-        stroke: tokens.borderStrong,
-        lineWidth: 1,
-      })
-
-      if (header.footerCells) {
-        ctx.save()
-        ctx.font = `500 11px ${tokens.fontFamily}`
-        ctx.textBaseline = 'middle'
-        for (let i = 0; i < header.footerCells.length; i += 1) {
-          const cell = header.footerCells[i]
-          if (i > 0) {
-            ctx.strokeStyle = tokens.border
-            ctx.lineWidth = 1
-            ctx.beginPath()
-            ctx.moveTo(cell.x, header.footerRect.y)
-            ctx.lineTo(cell.x, header.footerRect.y + header.footerRect.height)
-            ctx.stroke()
-          }
-          const isLabelCol = cell.key === '__label'
-          ctx.fillStyle = isLabelCol ? tokens.muted : tokens.foreground
-          ctx.textAlign = isLabelCol ? 'left' : 'right'
-          const textX = isLabelCol ? cell.x + 8 : cell.x + cell.width - 8
-          ctx.fillText(
-            truncateText(ctx, cell.text, cell.width - 16),
-            textX,
-            header.footerRect.y + header.footerRect.height / 2 + 0.5,
-          )
-        }
-        ctx.restore()
-      }
-    }
   }
 }
 
-// ---------------------------------------------------------------------------
-// 2. Elastic Axis-Morph
-// ---------------------------------------------------------------------------
-
-function drawAxisChrome(
-  ctx: CanvasRenderingContext2D,
-  geometry: AxisGeometry,
-  scene: WorldChromeScene,
-  tokens: ChromeTokens,
-) {
-  const { dragPreview } = scene
-  const lanes = geometry.lanes
-
-  // Chronological timeline ruler ticks above the lanes.
-  if (geometry.isTimeline && lanes.length > 0) {
-    const minX = lanes[0].rect.x
-    const maxX = lanes[lanes.length - 1].rect.x + lanes[lanes.length - 1].rect.width
-    const rulerY = lanes[0].rect.y - 24
-
-    ctx.save()
-    ctx.strokeStyle = tokens.borderStrong
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(minX, rulerY)
-    ctx.lineTo(maxX, rulerY)
-
-    for (let i = 0; i < lanes.length; i += 1) {
-      const lane = lanes[i]
-      const cx = lane.rect.x + lane.rect.width / 2
-      // Major tick over each lane center
-      ctx.moveTo(cx, rulerY - 6)
-      ctx.lineTo(cx, rulerY + 6)
-      // Minor ticks between lanes
-      if (i < lanes.length - 1) {
-        const nextCx = lanes[i + 1].rect.x + lanes[i + 1].rect.width / 2
-        for (let step = 1; step <= 3; step += 1) {
-          const mx = cx + ((nextCx - cx) * step) / 4
-          ctx.moveTo(mx, rulerY - 3)
-          ctx.lineTo(mx, rulerY + 3)
-        }
-      }
-    }
-    ctx.stroke()
-
-    ctx.font = `500 10px ${tokens.fontFamily}`
-    ctx.fillStyle = tokens.muted
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'bottom'
-    ctx.fillText(
-      `TIMELINE · ${geometry.propertyKey.toUpperCase()}`,
-      minX,
-      rulerY - 10,
-    )
-    ctx.restore()
-  }
-
-  // Lane tracks, headers, rollups, and live counterfactual drag deltas.
-  const hasDelta =
-    dragPreview?.deltaValue !== undefined &&
-    Number.isFinite(dragPreview.deltaValue) &&
-    dragPreview.deltaValue !== 0
-
-  for (const lane of lanes) {
-    const isTarget = Boolean(
-      dragPreview?.targetLaneKey && dragPreview.targetLaneKey === lane.key,
-    )
-    const isSource = Boolean(
-      dragPreview &&
-        dragPreview.targetLaneKey &&
-        dragPreview.targetLaneKey !== lane.key &&
-        lane.nodeIds.includes(dragPreview.nodeId),
-    )
-
-    drawCrispRect(ctx, lane.rect, {
-      fill: isTarget ? tokens.hover : tokens.surface,
-      stroke: isTarget ? tokens.borderStrong : tokens.border,
-      lineWidth: 1,
-    })
-
-    // 0px square lane header bar
-    const headerH = LANE_HEADER_H
-    const headerRect: Rect = {
-      x: lane.rect.x,
-      y: lane.rect.y,
-      width: lane.rect.width,
-      height: headerH,
-    }
-    drawCrispRect(ctx, headerRect, {
-      fill: isTarget ? tokens.hover : tokens.surface,
-      stroke: isTarget ? tokens.borderStrong : tokens.border,
-      lineWidth: 1,
-    })
-
-    ctx.save()
-    ctx.textBaseline = 'middle'
-
-    // Right side: count + rollup + counterfactual delta
-    let rightX = headerRect.x + headerRect.width - LANE_PAD
-    ctx.font = `500 11px ${tokens.fontFamily}`
-    ctx.textAlign = 'right'
-
-    if (hasDelta && (isSource || isTarget)) {
-      const signedDelta = isTarget
-        ? Math.abs(dragPreview!.deltaValue!)
-        : -Math.abs(dragPreview!.deltaValue!)
-      const deltaText = formatCompactDelta(
-        signedDelta,
-        dragPreview?.sampleRaw,
-        true,
-      )
-      ctx.fillStyle = isTarget ? tokens.foreground : tokens.danger
-      ctx.fillText(deltaText, rightX, headerRect.y + headerH / 2 + 0.5)
-      rightX -= Math.ceil(ctx.measureText(deltaText).width) + 8
-    }
-
-    if (lane.rollupText) {
-      ctx.fillStyle = tokens.foreground
-      ctx.fillText(lane.rollupText, rightX, headerRect.y + headerH / 2 + 0.5)
-      rightX -= Math.ceil(ctx.measureText(lane.rollupText).width) + 8
-    }
-
-    const countText = String(lane.count)
-    ctx.fillStyle = tokens.muted
-    ctx.fillText(countText, rightX, headerRect.y + headerH / 2 + 0.5)
-    rightX -= Math.ceil(ctx.measureText(countText).width) + 10
-
-    // Left side: lane label
-    ctx.font = `600 12px ${tokens.fontFamily}`
-    ctx.fillStyle = tokens.foreground
-    ctx.textAlign = 'left'
-    const maxLabelW = Math.max(0, rightX - (headerRect.x + LANE_PAD))
-    ctx.fillText(
-      truncateText(ctx, lane.label, maxLabelW),
-      headerRect.x + LANE_PAD,
-      headerRect.y + headerH / 2 + 0.5,
-    )
-    ctx.restore()
-
-    // Dashed drop slot when dragging a node into this target lane.
-    if (isTarget) {
-      const dropRect: Rect = {
-        x: lane.rect.x + LANE_PAD,
-        y: lane.rect.y + lane.rect.height - LANE_PAD - 40,
-        width: Math.max(40, lane.rect.width - LANE_PAD * 2),
-        height: 40,
-      }
-      drawCrispRect(ctx, dropRect, {
-        fill: tokens.background,
-        stroke: tokens.borderStrong,
-        lineWidth: 1,
-        dash: [4, 4],
-      })
-      ctx.save()
-      ctx.font = `500 10px ${tokens.fontFamily}`
-      ctx.fillStyle = tokens.muted
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      const hint =
-        hasDelta && dragPreview?.deltaValue
-          ? `Set ${geometry.propertyKey} = ${lane.label} (${formatAggValue(
-              dragPreview.deltaValue,
-              dragPreview.sampleRaw,
-            )})`
-          : `Set ${geometry.propertyKey} = ${lane.label}`
-      ctx.fillText(
-        truncateText(ctx, hint, dropRect.width - 12),
-        dropRect.x + dropRect.width / 2,
-        dropRect.y + dropRect.height / 2 + 0.5,
-      )
-      ctx.restore()
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 0. Unified Group Container Renderer
-// ---------------------------------------------------------------------------
-
-function drawMoreDotsGlyph(
+function drawTable(
   ctx: CanvasRenderingContext2D,
   rect: Rect,
-  color: string,
+  table: SheetColumnHeader | GroupContainer,
+  tokens: ChromeTokens,
+  pointer?: Point | null,
+  sort?: GroupSort | null,
+  hits?: HitRegistry,
 ) {
+  const { columns = [], footerRect, footerCells = [] } = table
+  const grouped = 'id' in table
+  const font = `500 ${grouped ? 10 : 11}px ${tokens.fontFamily}`
+  const padding = grouped ? 14 : 16
+  const divider = (x: number, row: Rect) => {
+    ctx.strokeStyle = tokens.border
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x, row.y)
+    ctx.lineTo(x, row.y + row.height)
+    ctx.stroke()
+  }
+
+  ctx.save()
+  if (footerRect) {
+    const y = rect.y + rect.height
+    if (footerRect.y > y) {
+      const body = { ...rect, y, height: footerRect.y - y }
+      drawCrispRect(ctx, body, { fill: tokens.background, stroke: tokens.border })
+      for (let i = 1; i < columns.length; i++) divider(columns[i].x, body)
+    }
+  }
+
+  drawCrispRect(ctx, rect, { fill: tokens.surface, stroke: tokens.border })
+  ctx.font = font
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  for (const [i, col] of columns.entries()) {
+    const { x, width, key, isRollup, rollupId } = col
+    const cell = { ...rect, x, width }
+    const hovered = isHovered(cell, pointer)
+    const sorted = sort?.key === key
+    if (hovered) drawCrispRect(ctx, cell, { fill: tokens.hover })
+    if (i) divider(x, rect)
+    const arrow = sorted ? (sort.dir === 'asc' ? ' ↑' : ' ↓') : ''
+    const label = (isRollup ? 'Σ ' : '') + col.label.toUpperCase() + arrow
+    ctx.fillStyle = sorted || hovered ? tokens.foreground : tokens.muted
+    ctx.fillText(truncateText(ctx, label, width - padding), x + 8, rect.y + rect.height / 2 + 0.5)
+    const target = { key, isRollup, rollupId, rect: cell }
+    hits?.addWorld(
+      grouped
+        ? { ...target, kind: 'group-sort', groupId: table.id, entityType: table.entityType }
+        : { ...target, kind: 'sheet-sort', entityType: table.entityType },
+    )
+  }
+
+  if (footerRect) {
+    drawCrispRect(ctx, footerRect, { fill: tokens.surface, stroke: tokens.borderStrong })
+    for (const [i, cell] of footerCells.entries()) {
+      if (i) divider(cell.x, footerRect)
+      const left = cell.key === '__label'
+      ctx.fillStyle = left ? tokens.muted : tokens.foreground
+      ctx.textAlign = left ? 'left' : 'right'
+      const x = left ? cell.x + 8 : cell.x + cell.width - 8
+      ctx.fillText(
+        truncateText(ctx, cell.text, cell.width - padding),
+        x,
+        footerRect.y + footerRect.height / 2 + 0.5,
+      )
+    }
+  }
+  ctx.restore()
+}
+
+function drawMoreDotsGlyph(ctx: CanvasRenderingContext2D, rect: Rect, color: string) {
   ctx.save()
   ctx.fillStyle = color
   const cx = Math.round(rect.x + rect.width / 2)
@@ -1006,12 +626,7 @@ function drawMoreDotsGlyph(
   ctx.restore()
 }
 
-function drawDragGrip(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  centerY: number,
-  color: string,
-) {
+function drawDragGrip(ctx: CanvasRenderingContext2D, x: number, centerY: number, color: string) {
   ctx.save()
   ctx.fillStyle = color
   for (let row = -1; row <= 1; row += 1) {
@@ -1070,11 +685,7 @@ function drawUnifiedGroupsChrome(
     ctx.fillStyle = tokens.muted
     ctx.textAlign = 'left'
     ctx.textBaseline = 'bottom'
-    ctx.fillText(
-      `TIMELINE · ${scene.timelineMeta.propertyKey.toUpperCase()}`,
-      minX,
-      rulerY - 8,
-    )
+    ctx.fillText(`TIMELINE · ${scene.timelineMeta.propertyKey.toUpperCase()}`, minX, rulerY - 8)
     ctx.restore()
   }
 
@@ -1087,26 +698,7 @@ function drawUnifiedGroupsChrome(
       width: meta.rowHeaderWidth,
       height: GROUP_HEADER_H,
     }
-    drawCrispRect(ctx, cornerRect, {
-      fill: tokens.surface,
-      stroke: tokens.borderStrong,
-      lineWidth: 1,
-    })
-    ctx.save()
-    ctx.font = `600 11px ${tokens.fontFamily}`
-    ctx.fillStyle = tokens.foreground
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(
-      truncateText(
-        ctx,
-        meta.grandTotalText ?? meta.rowKey.toUpperCase(),
-        cornerRect.width - 16,
-      ),
-      cornerRect.x + 10,
-      cornerRect.y + cornerRect.height / 2 + 0.5,
-    )
-    ctx.restore()
+    drawGridTotal(ctx, tokens, cornerRect, meta.grandTotalText ?? meta.rowKey.toUpperCase(), 10)
 
     for (const row of meta.rows) {
       const rowRect: Rect = {
@@ -1118,7 +710,6 @@ function drawUnifiedGroupsChrome(
       drawCrispRect(ctx, rowRect, {
         fill: tokens.surface,
         stroke: tokens.border,
-        lineWidth: 1,
       })
       ctx.save()
       ctx.textAlign = 'left'
@@ -1127,24 +718,12 @@ function drawUnifiedGroupsChrome(
       ctx.fillStyle = tokens.foreground
       const centerY = rowRect.y + rowRect.height / 2
       if (row.totalText) {
-        ctx.fillText(
-          truncateText(ctx, row.label.toUpperCase(), rowRect.width - 16),
-          rowRect.x + 10,
-          centerY - 7,
-        )
+        ctx.fillText(truncateText(ctx, row.label.toUpperCase(), rowRect.width - 16), rowRect.x + 10, centerY - 7)
         ctx.font = `400 11px ${tokens.fontFamily}`
         ctx.fillStyle = tokens.muted
-        ctx.fillText(
-          truncateText(ctx, row.totalText, rowRect.width - 16),
-          rowRect.x + 10,
-          centerY + 8,
-        )
+        ctx.fillText(truncateText(ctx, row.totalText, rowRect.width - 16), rowRect.x + 10, centerY + 8)
       } else {
-        ctx.fillText(
-          truncateText(ctx, row.label.toUpperCase(), rowRect.width - 16),
-          rowRect.x + 10,
-          centerY + 0.5,
-        )
+        ctx.fillText(truncateText(ctx, row.label.toUpperCase(), rowRect.width - 16), rowRect.x + 10, centerY + 0.5)
       }
       ctx.restore()
     }
@@ -1175,34 +754,16 @@ function drawUnifiedGroupContainer(
 
   // 1. Outer 0px monochrome container frame
   drawCrispRect(ctx, group.rect, {
-    fill: isDropTarget
-      ? tokens.hover
-      : isNested
-        ? tokens.background
-        : tokens.surface,
-    stroke:
-      isDropTarget || isDragged || isSoloed
-        ? tokens.foreground
-        : tokens.border,
-    lineWidth: 1,
+    fill: isDropTarget ? tokens.hover : isNested ? tokens.background : tokens.surface,
+    stroke: isDropTarget || isDragged || isSoloed ? tokens.foreground : tokens.border,
   })
 
   // 2. Crisp header bar
   const { headerRect } = group
   const headerHovered = isHovered(headerRect, hoveredWorldPoint)
   drawCrispRect(ctx, headerRect, {
-    fill: isDropTarget
-      ? tokens.hover
-      : isNested
-        ? tokens.hover
-        : isDragged
-          ? tokens.hover
-          : tokens.surface,
-    stroke:
-      isDropTarget || isDragged || isSoloed
-        ? tokens.foreground
-        : tokens.border,
-    lineWidth: 1,
+    fill: isDropTarget ? tokens.hover : isNested ? tokens.hover : isDragged ? tokens.hover : tokens.surface,
+    stroke: isDropTarget || isDragged || isSoloed ? tokens.foreground : tokens.border,
   })
 
   // Register draggable header handle FIRST so buttons registered later win clicks.
@@ -1235,14 +796,9 @@ function drawUnifiedGroupContainer(
         drawCrispRect(ctx, btnRect, {
           fill: tokens.hover,
           stroke: tokens.borderStrong,
-          lineWidth: 1,
         })
       }
-      drawMoreDotsGlyph(
-        ctx,
-        btnRect,
-        hovered ? tokens.foreground : tokens.muted,
-      )
+      drawMoreDotsGlyph(ctx, btnRect, hovered ? tokens.foreground : tokens.muted)
       hits?.addWorld({
         kind: 'group-menu',
         groupId: group.id,
@@ -1270,16 +826,11 @@ function drawUnifiedGroupContainer(
       drawCrispRect(ctx, btnRect, {
         fill: hovered ? tokens.hover : tokens.background,
         stroke: hovered ? tokens.foreground : tokens.borderStrong,
-        lineWidth: 1,
       })
       ctx.fillStyle = hovered ? tokens.foreground : tokens.muted
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText(
-        tidyLabel,
-        btnRect.x + btnRect.width / 2,
-        btnRect.y + btnRect.height / 2 + 0.5,
-      )
+      ctx.fillText(tidyLabel, btnRect.x + btnRect.width / 2, btnRect.y + btnRect.height / 2 + 0.5)
       hits?.addWorld({
         kind: 'group-tidy',
         groupId: group.id,
@@ -1292,12 +843,7 @@ function drawUnifiedGroupContainer(
 
   // Left side: drag grip (`⋮⋮`, 6px wide + 10px gap) + optional entity accent + `LABEL · COUNT · OPTIONAL SUMMARY`
   if (group.draggable) {
-    drawDragGrip(
-      ctx,
-      leftX,
-      centerY,
-      headerHovered || isDragged ? tokens.foreground : tokens.muted,
-    )
+    drawDragGrip(ctx, leftX, centerY, headerHovered || isDragged ? tokens.foreground : tokens.muted)
     leftX += 16
   }
 
@@ -1305,10 +851,7 @@ function drawUnifiedGroupContainer(
     ? getEntityTypeConfig(scene.document?.entityTypes, group.entityType)
     : undefined
   const accent =
-    !isNested &&
-    group.kind === 'entity-type' &&
-    typeConfig &&
-    typeConfig.colorMode !== 'none'
+    !isNested && group.kind === 'entity-type' && typeConfig && typeConfig.colorMode !== 'none'
       ? tokens.nodeColor(typeConfig.color)
       : undefined
 
@@ -1325,20 +868,16 @@ function drawUnifiedGroupContainer(
     groupDropPreview.deltaValue !== 0
   const isSourceOfDrop = Boolean(
     groupDropPreview &&
-      groupDropPreview.targetGroupId &&
-      groupDropPreview.targetGroupId !== group.id &&
-      group.nodeIds.includes(groupDropPreview.nodeId),
+    groupDropPreview.targetGroupId &&
+    groupDropPreview.targetGroupId !== group.id &&
+    group.nodeIds.includes(groupDropPreview.nodeId),
   )
 
   if (hasDelta && (isDropTarget || isSourceOfDrop)) {
     const signedDelta = isDropTarget
       ? Math.abs(groupDropPreview!.deltaValue!)
       : -Math.abs(groupDropPreview!.deltaValue!)
-    const deltaText = formatCompactDelta(
-      signedDelta,
-      groupDropPreview?.sampleRaw,
-      true,
-    )
+    const deltaText = formatCompactDelta(signedDelta, groupDropPreview?.sampleRaw, true)
     ctx.save()
     ctx.font = `500 10px ${tokens.fontFamily}`
     ctx.fillStyle = isDropTarget ? tokens.foreground : tokens.danger
@@ -1364,13 +903,7 @@ function drawUnifiedGroupContainer(
   ctx.restore()
 
   // Entity-type groups in Graph view preserve clicking the label to edit the entity type.
-  if (
-    scene.editableHeaders &&
-    group.kind === 'entity-type' &&
-    group.entityType &&
-    typeConfig &&
-    maxTitleW > 16
-  ) {
+  if (scene.editableHeaders && group.kind === 'entity-type' && group.entityType && typeConfig && maxTitleW > 16) {
     hits?.addWorld({
       kind: 'edit-entity-type',
       entityType: group.entityType,
@@ -1384,134 +917,11 @@ function drawUnifiedGroupContainer(
   }
 
   // 3. Table column header strip & footer rail when itemStyle === 'table'
-  if (
-    group.itemStyle === 'table' &&
-    group.tableHeaderRect &&
-    group.columns &&
-    group.columns.length > 0
-  ) {
+  if (group.itemStyle === 'table' && group.tableHeaderRect && group.columns && group.columns.length > 0) {
     const activeSort =
-      (group.entityType ? scene.sheetSortBy?.get(group.entityType) : undefined) ??
-      scene.activeGroupSort ??
-      null
+      (group.entityType ? scene.sheetSortBy?.get(group.entityType) : undefined) ?? scene.activeGroupSort ?? null
 
-    // Vertical body hairlines
-    if (group.footerRect) {
-      const bodyTop = group.tableHeaderRect.y + group.tableHeaderRect.height
-      const bodyHeight = Math.max(0, group.footerRect.y - bodyTop)
-      if (bodyHeight > 0) {
-        drawCrispRect(
-          ctx,
-          {
-            x: group.tableHeaderRect.x,
-            y: bodyTop,
-            width: group.tableHeaderRect.width,
-            height: bodyHeight,
-          },
-          { fill: tokens.background, stroke: tokens.border, lineWidth: 1 },
-        )
-        ctx.save()
-        ctx.strokeStyle = tokens.border
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        for (let i = 1; i < group.columns.length; i += 1) {
-          const colX = group.columns[i].x
-          ctx.moveTo(colX, bodyTop)
-          ctx.lineTo(colX, group.footerRect.y)
-        }
-        ctx.stroke()
-        ctx.restore()
-      }
-    }
-
-    drawCrispRect(ctx, group.tableHeaderRect, {
-      fill: tokens.surface,
-      stroke: tokens.border,
-      lineWidth: 1,
-    })
-
-    ctx.save()
-    ctx.font = `500 10px ${tokens.fontFamily}`
-    ctx.textBaseline = 'middle'
-    for (let i = 0; i < group.columns.length; i += 1) {
-      const col = group.columns[i]
-      const colRect: Rect = {
-        x: col.x,
-        y: group.tableHeaderRect.y,
-        width: col.width,
-        height: group.tableHeaderRect.height,
-      }
-      const hovered = isHovered(colRect, hoveredWorldPoint)
-      const isSorted = activeSort?.key === col.key
-      if (hovered) {
-        drawCrispRect(ctx, colRect, { fill: tokens.hover })
-      }
-      if (i > 0) {
-        ctx.strokeStyle = tokens.border
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.moveTo(col.x, group.tableHeaderRect.y)
-        ctx.lineTo(col.x, group.tableHeaderRect.y + group.tableHeaderRect.height)
-        ctx.stroke()
-      }
-      const prefix = col.isRollup ? 'Σ ' : ''
-      const arrow = isSorted ? (activeSort.dir === 'asc' ? ' ↑' : ' ↓') : ''
-      ctx.fillStyle = isSorted || hovered ? tokens.foreground : tokens.muted
-      ctx.textAlign = 'left'
-      ctx.fillText(
-        truncateText(
-          ctx,
-          `${prefix}${col.label.toUpperCase()}${arrow}`,
-          col.width - 14,
-        ),
-        col.x + 8,
-        group.tableHeaderRect.y + group.tableHeaderRect.height / 2 + 0.5,
-      )
-      hits?.addWorld({
-        kind: 'group-sort',
-        groupId: group.id,
-        ...(group.entityType ? { entityType: group.entityType } : {}),
-        key: col.key,
-        ...(col.isRollup !== undefined ? { isRollup: col.isRollup } : {}),
-        ...(col.rollupId !== undefined ? { rollupId: col.rollupId } : {}),
-        rect: colRect,
-      })
-    }
-    ctx.restore()
-
-    if (group.footerRect) {
-      drawCrispRect(ctx, group.footerRect, {
-        fill: tokens.surface,
-        stroke: tokens.borderStrong,
-        lineWidth: 1,
-      })
-      if (group.footerCells) {
-        ctx.save()
-        ctx.font = `500 10px ${tokens.fontFamily}`
-        ctx.textBaseline = 'middle'
-        for (let i = 0; i < group.footerCells.length; i += 1) {
-          const cell = group.footerCells[i]
-          if (i > 0) {
-            ctx.strokeStyle = tokens.border
-            ctx.lineWidth = 1
-            ctx.beginPath()
-            ctx.moveTo(cell.x, group.footerRect.y)
-            ctx.lineTo(cell.x, group.footerRect.y + group.footerRect.height)
-            ctx.stroke()
-          }
-          const isLabelCol = cell.key === '__label'
-          ctx.fillStyle = isLabelCol ? tokens.muted : tokens.foreground
-          ctx.textAlign = isLabelCol ? 'left' : 'right'
-          const textX = isLabelCol ? cell.x + 8 : cell.x + cell.width - 8
-          ctx.fillText(
-            truncateText(ctx, cell.text, cell.width - 14),
-            textX,
-            group.footerRect.y + group.footerRect.height / 2 + 0.5,
-          )
-        }
-        ctx.restore()
-      }
-    }
+    drawTable(ctx, group.tableHeaderRect, group, tokens, hoveredWorldPoint, activeSort, hits)
   }
 
   // 4. Recursively render nested Sub-Groups with the exact same grammar
@@ -1563,16 +973,11 @@ function drawUnifiedGroupContainer(
 // 3. Spatial Gravity Lens
 // ---------------------------------------------------------------------------
 
-function drawGravityChrome(
-  ctx: CanvasRenderingContext2D,
-  geometry: GravityGeometry,
-  tokens: ChromeTokens,
-) {
+function drawGravityChrome(ctx: CanvasRenderingContext2D, geometry: GravityGeometry, tokens: ChromeTokens) {
   // 1px #454545 outer Focal Frame
   drawCrispRect(ctx, geometry.frameRect, {
     fill: tokens.surface,
     stroke: tokens.borderStrong,
-    lineWidth: 1,
   })
 
   // Concentric 1px dashed #242424 hop-ring borders
@@ -1583,10 +988,7 @@ function drawGravityChrome(
       dash: [4, 4],
     })
 
-    const ringLabel =
-      ring.hop === 0
-        ? 'MATCH'
-        : `${ring.hop} HOP${ring.hop > 1 ? 'S' : ''}`
+    const ringLabel = ring.hop === 0 ? 'MATCH' : `${ring.hop} HOP${ring.hop > 1 ? 'S' : ''}`
     ctx.save()
     ctx.font = `500 10px ${tokens.fontFamily}`
     const tagW = Math.ceil(ctx.measureText(ringLabel).width) + 10
@@ -1600,11 +1002,7 @@ function drawGravityChrome(
     ctx.fillStyle = tokens.muted
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(
-      ringLabel,
-      tagRect.x + tagRect.width / 2,
-      tagRect.y + tagRect.height / 2 + 0.5,
-    )
+    ctx.fillText(ringLabel, tagRect.x + tagRect.width / 2, tagRect.y + tagRect.height / 2 + 0.5)
     ctx.restore()
   }
 
@@ -1614,10 +1012,7 @@ function drawGravityChrome(
   }`
   ctx.save()
   ctx.font = `500 11px ${tokens.fontFamily}`
-  const headerW = Math.min(
-    geometry.frameRect.width,
-    Math.ceil(ctx.measureText(headerText).width) + 20,
-  )
+  const headerW = Math.min(geometry.frameRect.width, Math.ceil(ctx.measureText(headerText).width) + 20)
   const headerRect: Rect = {
     x: geometry.frameRect.x,
     y: geometry.frameRect.y,
@@ -1627,7 +1022,6 @@ function drawGravityChrome(
   drawCrispRect(ctx, headerRect, {
     fill: tokens.surface,
     stroke: tokens.borderStrong,
-    lineWidth: 1,
   })
   ctx.fillStyle = tokens.foreground
   ctx.textAlign = 'left'
@@ -1644,21 +1038,14 @@ function drawGravityChrome(
 // 4. Compare Dock
 // ---------------------------------------------------------------------------
 
-function drawCompareChrome(
-  ctx: CanvasRenderingContext2D,
-  geometry: CompareGeometry,
-  tokens: ChromeTokens,
-) {
+function drawCompareChrome(ctx: CanvasRenderingContext2D, geometry: CompareGeometry, tokens: ChromeTokens) {
   // Top compared cards dock frame
   drawCrispRect(ctx, geometry.topRowRect, {
     fill: tokens.surface,
     stroke: tokens.borderStrong,
-    lineWidth: 1,
   })
   const diffCount = geometry.compareKeys.filter((k) => !k.allSame).length
-  const topTitle = `COMPARE · ${geometry.compareIds.length}${
-    diffCount > 0 ? ` · ${diffCount} DIFF` : ''
-  }`
+  const topTitle = `COMPARE · ${geometry.compareIds.length}${diffCount > 0 ? ` · ${diffCount} DIFF` : ''}`
   drawSectionHeaderTag(ctx, geometry.topRowRect, topTitle, tokens, true)
 
   // Shared neighbors frame
@@ -1666,15 +1053,8 @@ function drawCompareChrome(
     drawCrispRect(ctx, geometry.sharedRect, {
       fill: tokens.surface,
       stroke: tokens.borderStrong,
-      lineWidth: 1,
     })
-    drawSectionHeaderTag(
-      ctx,
-      geometry.sharedRect,
-      'SHARED NEIGHBORS',
-      tokens,
-      true,
-    )
+    drawSectionHeaderTag(ctx, geometry.sharedRect, 'SHARED NEIGHBORS', tokens, true)
   }
 
   // Unique neighbor stacks under compared cards
@@ -1682,16 +1062,9 @@ function drawCompareChrome(
     drawCrispRect(ctx, unique.rect, {
       fill: tokens.surface,
       stroke: tokens.border,
-      lineWidth: 1,
     })
     const cleanName = unique.label.replace(/^Only\s+/i, '')
-    drawSectionHeaderTag(
-      ctx,
-      unique.rect,
-      `UNIQUE · ${cleanName.toUpperCase()}`,
-      tokens,
-      false,
-    )
+    drawSectionHeaderTag(ctx, unique.rect, `UNIQUE · ${cleanName.toUpperCase()}`, tokens, false)
   }
 }
 
@@ -1711,18 +1084,13 @@ function drawSectionHeaderTag(
   drawCrispRect(ctx, barRect, {
     fill: tokens.surface,
     stroke: emphasized ? tokens.borderStrong : tokens.border,
-    lineWidth: 1,
   })
   ctx.save()
   ctx.font = `600 10px ${tokens.fontFamily}`
   ctx.fillStyle = emphasized ? tokens.foreground : tokens.muted
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(
-    truncateText(ctx, text, barRect.width - 16),
-    barRect.x + 8,
-    barRect.y + barRect.height / 2 + 0.5,
-  )
+  ctx.fillText(truncateText(ctx, text, barRect.width - 16), barRect.x + 8, barRect.y + barRect.height / 2 + 0.5)
   ctx.restore()
 }
 
@@ -1737,155 +1105,15 @@ function drawPivotChrome(
   tokens: ChromeTokens,
   hits?: HitRegistry,
 ) {
-  if (geometry.mode === 'card-grid') {
-    const colHeaderH = 38
-    const rowHeaderW = 148
-
-    // Corner cell (grand total)
-    const cornerRect: Rect = {
-      x: geometry.gridRect.x - rowHeaderW,
-      y: geometry.gridRect.y - colHeaderH,
-      width: rowHeaderW,
-      height: colHeaderH,
-    }
-    drawCrispRect(ctx, cornerRect, {
-      fill: tokens.surface,
-      stroke: tokens.borderStrong,
-      lineWidth: 1,
-    })
-    ctx.save()
-    ctx.font = `600 11px ${tokens.fontFamily}`
-    ctx.fillStyle = tokens.foreground
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(
-      truncateText(
-        ctx,
-        geometry.grandTotalText ?? 'TOTAL',
-        cornerRect.width - 16,
-      ),
-      cornerRect.x + 8,
-      cornerRect.y + cornerRect.height / 2 + 0.5,
-    )
-    ctx.restore()
-
-    // Column headers with marginal totals
-    for (const col of geometry.cols) {
-      const colRect: Rect = {
-        x: col.x,
-        y: geometry.gridRect.y - colHeaderH,
-        width: col.width,
-        height: colHeaderH,
-      }
-      drawCrispRect(ctx, colRect, {
-        fill: tokens.surface,
-        stroke: tokens.border,
-        lineWidth: 1,
-      })
-      ctx.save()
-      ctx.textBaseline = 'middle'
-      ctx.font = `500 11px ${tokens.fontFamily}`
-      let maxLabelW = col.width - 16
-      if (col.totalText) {
-        ctx.fillStyle = tokens.muted
-        ctx.textAlign = 'right'
-        ctx.fillText(
-          col.totalText,
-          colRect.x + colRect.width - 8,
-          colRect.y + colRect.height / 2 + 0.5,
-        )
-        maxLabelW -= Math.ceil(ctx.measureText(col.totalText).width) + 10
-      }
-      ctx.fillStyle = tokens.foreground
-      ctx.textAlign = 'left'
-      ctx.fillText(
-        truncateText(ctx, col.label, maxLabelW),
-        colRect.x + 8,
-        colRect.y + colRect.height / 2 + 0.5,
-      )
-      ctx.restore()
-    }
-
-    // Row headers with marginal totals
-    for (const row of geometry.rows) {
-      const rowRect: Rect = {
-        x: geometry.gridRect.x - rowHeaderW,
-        y: row.y,
-        width: rowHeaderW,
-        height: row.height,
-      }
-      drawCrispRect(ctx, rowRect, {
-        fill: tokens.surface,
-        stroke: tokens.border,
-        lineWidth: 1,
-      })
-      ctx.save()
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'middle'
-      ctx.font = `500 11px ${tokens.fontFamily}`
-      ctx.fillStyle = tokens.foreground
-      const centerY = rowRect.y + rowRect.height / 2
-      if (row.totalText) {
-        ctx.fillText(
-          truncateText(ctx, row.label, rowRect.width - 16),
-          rowRect.x + 8,
-          centerY - 7,
-        )
-        ctx.font = `400 11px ${tokens.fontFamily}`
-        ctx.fillStyle = tokens.muted
-        ctx.fillText(
-          truncateText(ctx, row.totalText, rowRect.width - 16),
-          rowRect.x + 8,
-          centerY + 8,
-        )
-      } else {
-        ctx.fillText(
-          truncateText(ctx, row.label, rowRect.width - 16),
-          rowRect.x + 8,
-          centerY + 0.5,
-        )
-      }
-      ctx.restore()
-    }
-
-    // 1px Grid cells
-    for (const row of geometry.rows) {
-      for (const col of geometry.cols) {
-        const cellRect: Rect = {
-          x: col.x,
-          y: row.y,
-          width: col.width,
-          height: row.height,
-        }
-        const hovered = isHovered(cellRect, hoveredWorldPoint)
-        drawCrispRect(ctx, cellRect, {
-          fill: hovered ? tokens.hover : tokens.background,
-          stroke: tokens.border,
-          lineWidth: 1,
-        })
-        hits?.addWorld({
-          kind: 'pivot-cell',
-          rowKey: row.key,
-          colKey: col.key,
-          isEmpty: !geometry.cells.has(`${row.key}::${col.key}`),
-          rect: cellRect,
-        })
-      }
-    }
-    return
-  }
-
   // Zero-DOM Relation Matrix
   let hoveredRowIdx = -1
   let hoveredColIdx = -1
   if (hoveredWorldPoint) {
     hoveredRowIdx = geometry.rows.findIndex(
-      (r) =>
-        hoveredWorldPoint.y >= r.y && hoveredWorldPoint.y <= r.y + r.height,
+      (r) => hoveredWorldPoint.y >= r.y && hoveredWorldPoint.y <= r.y + r.height,
     )
     hoveredColIdx = geometry.cols.findIndex(
-      (c) =>
-        hoveredWorldPoint.x >= c.x && hoveredWorldPoint.x <= c.x + c.width,
+      (c) => hoveredWorldPoint.x >= c.x && hoveredWorldPoint.x <= c.x + c.width,
     )
     if (hoveredRowIdx === -1 || hoveredColIdx === -1) {
       hoveredRowIdx = -1
@@ -1952,16 +1180,11 @@ function drawPivotChrome(
         drawCrispRect(ctx, cellRect, {
           fill: isCellHovered ? tokens.hover : undefined,
           stroke: isCellHovered ? tokens.borderStrong : tokens.border,
-          lineWidth: 1,
         })
         if (isCellHovered) {
           ctx.font = `500 12px ${tokens.fontFamily}`
           ctx.fillStyle = tokens.muted
-          ctx.fillText(
-            '+',
-            cellRect.x + cellRect.width / 2,
-            cellRect.y + cellRect.height / 2 + 0.5,
-          )
+          ctx.fillText('+', cellRect.x + cellRect.width / 2, cellRect.y + cellRect.height / 2 + 0.5)
         }
         continue
       }
@@ -1971,7 +1194,6 @@ function drawPivotChrome(
         drawCrispRect(ctx, cellRect, {
           fill: tokens.foreground,
           stroke: tokens.foreground,
-          lineWidth: 1,
         })
         ctx.font = `600 11px ${tokens.fontFamily}`
         ctx.fillStyle = tokens.background
@@ -1990,7 +1212,6 @@ function drawPivotChrome(
         drawCrispRect(ctx, cellRect, {
           fill: isCellHovered ? tokens.hover : tokens.surface,
           stroke: isCellHovered ? tokens.foreground : tokens.borderStrong,
-          lineWidth: 1,
         })
         ctx.font = `500 11px ${tokens.fontFamily}`
         ctx.fillStyle = tokens.foreground
@@ -2018,11 +1239,8 @@ function drawRibbonChrome(
   tokens: ChromeTokens,
   hits?: HitRegistry,
 ) {
-  const { document, originPositions, heightOf, widthOf, hoveredWorldPoint } =
-    scene
-  const nodeById = document
-    ? new Map(document.nodes.map((node) => [node.id, node]))
-    : null
+  const { document, originPositions, heightOf, widthOf, hoveredWorldPoint } = scene
+  const nodeById = document ? new Map(document.nodes.map((node) => [node.id, node])) : null
 
   // Origin silhouette rectangles where each node sat before the ribbon unrolled
   if (originPositions && originPositions.size > 0) {
@@ -2030,9 +1248,7 @@ function drawRibbonChrome(
       const origin = originPositions.get(nodeId)
       if (!origin) continue
       const node = nodeById?.get(nodeId)
-      const specSize = node
-        ? getNodeSpec(node.type).size
-        : { width: 220, height: 36 }
+      const specSize = node ? getNodeSpec(node.type).size : { width: 220, height: 36 }
       const rect: Rect = {
         x: origin.x,
         y: origin.y,
@@ -2063,13 +1279,10 @@ function drawRibbonChrome(
     drawCrispRect(ctx, headerRect, {
       fill: tokens.surface,
       stroke: tokens.border,
-      lineWidth: 1,
     })
 
     const title = `HOP ${col.hop}${
-      col.label && !col.label.toUpperCase().startsWith('HOP ')
-        ? ` · ${col.label.toUpperCase()}`
-        : ''
+      col.label && !col.label.toUpperCase().startsWith('HOP ') ? ` · ${col.label.toUpperCase()}` : ''
     }`
     ctx.save()
     ctx.font = `500 10px ${tokens.fontFamily}`
@@ -2143,14 +1356,9 @@ function drawRibbonChrome(
       drawCrispRect(ctx, btnRect, {
         fill: hovered ? tokens.hover : tokens.surface,
         stroke: hovered ? tokens.foreground : tokens.borderStrong,
-        lineWidth: 1,
       })
       ctx.fillStyle = tokens.foreground
-      ctx.fillText(
-        label,
-        btnRect.x + btnRect.width / 2,
-        btnRect.y + btnRect.height / 2 + 0.5,
-      )
+      ctx.fillText(label, btnRect.x + btnRect.width / 2, btnRect.y + btnRect.height / 2 + 0.5)
       hits?.addWorld({
         kind: 'ribbon-expand',
         nodeId,
@@ -2193,7 +1401,6 @@ function drawCorralChrome(
     drawCrispRect(ctx, headerRect, {
       fill: tokens.surface,
       stroke: tokens.border,
-      lineWidth: 1,
     })
 
     ctx.save()
@@ -2286,11 +1493,7 @@ function drawCorralChrome(
     ctx.fillStyle = tokens.foreground
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(
-      label,
-      chipRect.x + chipRect.width / 2,
-      chipRect.y + chipRect.height / 2 + 0.5,
-    )
+    ctx.fillText(label, chipRect.x + chipRect.width / 2, chipRect.y + chipRect.height / 2 + 0.5)
     ctx.restore()
 
     hits?.addWorld({
@@ -2345,11 +1548,7 @@ function drawSummonFootprints(
   }
 }
 
-function drawGhostSlot(
-  ctx: CanvasRenderingContext2D,
-  ghostSlot: GhostSlotPreview,
-  tokens: ChromeTokens,
-) {
+function drawGhostSlot(ctx: CanvasRenderingContext2D, ghostSlot: GhostSlotPreview, tokens: ChromeTokens) {
   const rect: Rect = {
     x: ghostSlot.point.x,
     y: ghostSlot.point.y,
@@ -2382,9 +1581,7 @@ function drawGhostSlot(
   // Top line: VERB · Label
   ctx.font = `500 12px ${tokens.fontFamily}`
   ctx.fillStyle = tokens.foreground
-  const topText = ghostSlot.verb
-    ? `${ghostSlot.verb} · ${ghostSlot.label}`
-    : ghostSlot.label
+  const topText = ghostSlot.verb ? `${ghostSlot.verb} · ${ghostSlot.label}` : ghostSlot.label
   ctx.fillText(truncateText(ctx, topText, maxW), textX, rect.y + 18)
 
   // Bottom line: cycle hint

@@ -1,17 +1,10 @@
-import { memo, useMemo, useState, type FormEvent } from 'react'
+import { findPairEdge } from './explore-helpers'
+import { memo, useMemo, useState } from 'react'
+import { RelationshipForm } from '../controls/RelationshipForm'
 import { Button } from '../../components/ui/button'
-import { Input } from '../../components/ui/input'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../components/ui/popover'
+import { StripButton } from './StripButton'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import * as ops from '../../graph/operations'
-import {
-  getEdgeVerbCounts,
-  getNodeDisplayLabel,
-  predictNextPatterns,
-} from '../../graph/queries'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import { useGraph, useRun } from '../state/store'
 
@@ -21,10 +14,7 @@ export type ConnectPairPopoverProps = {
 }
 
 /** Contextual popover in the Selection Dock for connecting two selected nodes with a verb. */
-export const ConnectPairPopover = memo(function ConnectPairPopover({
-  fromId,
-  toId,
-}: ConnectPairPopoverProps) {
+export const ConnectPairPopover = memo(function ConnectPairPopover({ fromId, toId }: ConnectPairPopoverProps) {
   const document = useGraph((graph) => graph.document)
   const run = useRun()
   const [open, setOpen] = useState(false)
@@ -35,49 +25,10 @@ export const ConnectPairPopover = memo(function ConnectPairPopover({
   const actualFromId = swapped ? toId : fromId
   const actualToId = swapped ? fromId : toId
 
-  const fromNode = useMemo(
-    () => document.nodes.find((n) => n.id === actualFromId),
-    [document.nodes, actualFromId],
-  )
-  const toNode = useMemo(
-    () => document.nodes.find((n) => n.id === actualToId),
-    [document.nodes, actualToId],
-  )
+  const fromNode = useMemo(() => document.nodes.find((n) => n.id === actualFromId), [document.nodes, actualFromId])
+  const toNode = useMemo(() => document.nodes.find((n) => n.id === actualToId), [document.nodes, actualToId])
 
-  const existingEdge = useMemo(
-    () =>
-      document.edges.find(
-        (edge) =>
-          (edge.from.nodeId === fromId && edge.to.nodeId === toId) ||
-          (edge.from.nodeId === toId && edge.to.nodeId === fromId),
-      ),
-    [document.edges, fromId, toId],
-  )
-
-  const suggestedVerbs = useMemo(() => {
-    if (!fromNode || !toNode) return []
-    const ranked: string[] = []
-    const seen = new Set<string>()
-    for (const p of predictNextPatterns(document, fromNode.type, 'out')) {
-      if (p.targetType === toNode.type && p.verb && !seen.has(p.verb)) {
-        seen.add(p.verb)
-        ranked.push(p.verb)
-      }
-    }
-    for (const p of predictNextPatterns(document, fromNode.type, 'out')) {
-      if (p.verb && !seen.has(p.verb)) {
-        seen.add(p.verb)
-        ranked.push(p.verb)
-      }
-    }
-    for (const { label } of getEdgeVerbCounts(document)) {
-      if (!seen.has(label)) {
-        seen.add(label)
-        ranked.push(label)
-      }
-    }
-    return ranked.slice(0, 6)
-  }, [document, fromNode, toNode])
+  const existingEdge = useMemo(() => findPairEdge(document, fromId, toId), [document, fromId, toId])
 
   const commit = (chosenVerb: string) => {
     const ok = run(ops.connectNodes(actualFromId, actualToId, chosenVerb.trim()))
@@ -87,25 +38,9 @@ export const ConnectPairPopover = memo(function ConnectPairPopover({
     }
   }
 
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    commit(verb)
-  }
-
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="small"
-            onMouseDown={(event) => event.preventDefault()}
-            className="h-8 border-0 px-2.5 text-xs"
-          />
-        }
-      >
-        Connect
-      </PopoverTrigger>
+      <PopoverTrigger render={<StripButton className="px-2.5" />}>Connect</PopoverTrigger>
       <PopoverContent
         side="top"
         align="center"
@@ -133,59 +68,15 @@ export const ConnectPairPopover = memo(function ConnectPairPopover({
             </Button>
           </div>
         ) : (
-          <>
-            {fromNode && toNode && (
-              <div className="flex items-center justify-between gap-2 border border-border bg-background px-2 py-1 text-xs">
-                <div className="flex min-w-0 items-center gap-1">
-                  <span className="truncate text-foreground">
-                    {getNodeDisplayLabel(fromNode)}
-                  </span>
-                  <span className="shrink-0 text-muted">→</span>
-                  <span className="truncate text-foreground">
-                    {getNodeDisplayLabel(toNode)}
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="small"
-                  onClick={() => setSwapped((prev) => !prev)}
-                  className="h-5 shrink-0 px-1.5 text-xs"
-                >
-                  Swap
-                </Button>
-              </div>
-            )}
-
-            {suggestedVerbs.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {suggestedVerbs.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => commit(item)}
-                    className="h-6 border border-border bg-background px-1.5 text-xs text-foreground transition-colors hover:border-border-strong hover:bg-hover"
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
-              <Input
-                aria-label="Relationship Verb"
-                value={verb}
-                onChange={(event) => setVerb(event.target.value)}
-                placeholder="Verb (optional)"
-                className="h-7 flex-1 text-xs"
-                autoFocus
-              />
-              <Button type="submit" variant="primary" size="small">
-                Connect
-              </Button>
-            </form>
-          </>
+          <RelationshipForm
+            mode="pair"
+            from={fromNode}
+            to={toNode}
+            value={verb}
+            onChange={setVerb}
+            onCommit={commit}
+            onSwap={() => setSwapped((prev) => !prev)}
+          />
         )}
       </PopoverContent>
     </Popover>

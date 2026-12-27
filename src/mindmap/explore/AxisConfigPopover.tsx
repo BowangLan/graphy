@@ -5,14 +5,10 @@ import { Dialog, DialogContent } from '../../components/ui/dialog'
 import { Field } from '../../components/ui/field'
 import { Select, type SelectOption } from '../../components/ui/select'
 import { isEntityNode, type EntityNodeType } from '../../graph/model'
-import {
-  getEntityProperty,
-  getTypePropertyStats,
-  sortAxisLabels,
-} from '../../graph/queries'
+import { getEntityProperty, getTypePropertyStats, sortAxisLabels } from '../../graph/queries'
 import { useExploreStore } from '../state/explore'
 import { useEntityTypes, useGraph } from '../state/store'
-import { getDefaultAxisSelection, getEntityTypeLabel } from './explore-helpers'
+import { entityOptions, axisProperties, getDefaultAxisSelection, getEntityTypeLabel } from './explore-helpers'
 
 type AxisModeChoice = 'kanban' | 'timeline'
 
@@ -25,11 +21,6 @@ export type AxisConfigPopoverProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialTimeline?: boolean
-  onApply?: (config: {
-    entityType: EntityNodeType
-    propertyKey: string
-    isTimeline: boolean
-  }) => void
 }
 
 /** Controlled dialog for configuring Elastic Axis-Morph (Kanban lanes or Timeline). */
@@ -37,15 +28,12 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
   open,
   onOpenChange,
   initialTimeline = false,
-  onApply,
 }: AxisConfigPopoverProps) {
   const document = useGraph((graph) => graph.document)
   const entityTypes = useEntityTypes()
   const createView = useExploreStore((state) => state.createView)
 
-  const [modeChoice, setModeChoice] = useState<AxisModeChoice>(
-    initialTimeline ? 'timeline' : 'kanban',
-  )
+  const [modeChoice, setModeChoice] = useState<AxisModeChoice>(initialTimeline ? 'timeline' : 'kanban')
   const [chosenType, setChosenType] = useState<EntityNodeType | null>(null)
   const [chosenKey, setChosenKey] = useState<string | null>(null)
   const [prevOpenKey, setPrevOpenKey] = useState<string>('')
@@ -64,36 +52,15 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
 
   const isTimeline = modeChoice === 'timeline'
 
-  const typeOptions = useMemo<SelectOption<EntityNodeType>[]>(() => {
-    const counts = new Map<EntityNodeType, number>()
-    for (const node of document.nodes) {
-      if (isEntityNode(node)) {
-        counts.set(node.type, (counts.get(node.type) ?? 0) + 1)
-      }
-    }
-    return entityTypes.map((entity) => ({
-      value: entity.type,
-      label: `${entity.label} (${counts.get(entity.type) ?? 0})`,
-    }))
-  }, [document.nodes, entityTypes])
+  const typeOptions = useMemo(() => entityOptions(document), [document])
 
   const effectiveType: EntityNodeType | null =
-    chosenType && entityTypes.some((e) => e.type === chosenType)
-      ? chosenType
-      : (entityTypes[0]?.type ?? null)
+    chosenType && entityTypes.some((e) => e.type === chosenType) ? chosenType : (entityTypes[0]?.type ?? null)
 
-  const propertyStats = useMemo(() => {
-    if (!effectiveType) return []
-    const stats = getTypePropertyStats(document, effectiveType)
-    if (!isTimeline) return stats
-    return [...stats].sort((a, b) => {
-      const aYear = /year|date|quarter|month|released/i.test(a.key) ? 0 : 1
-      const bYear = /year|date|quarter|month|released/i.test(b.key) ? 0 : 1
-      if (aYear !== bYear) return aYear - bYear
-      if (a.isNumeric !== b.isNumeric) return a.isNumeric ? -1 : 1
-      return b.coverage - a.coverage
-    })
-  }, [document, effectiveType, isTimeline])
+  const propertyStats = useMemo(
+    () => (effectiveType ? axisProperties(document, effectiveType, isTimeline) : []),
+    [document, effectiveType, isTimeline],
+  )
 
   const propertyOptions = useMemo<SelectOption<string>[]>(
     () =>
@@ -105,9 +72,7 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
   )
 
   const effectiveKey =
-    chosenKey && propertyStats.some((stat) => stat.key === chosenKey)
-      ? chosenKey
-      : (propertyStats[0]?.key ?? '')
+    chosenKey && propertyStats.some((stat) => stat.key === chosenKey) ? chosenKey : (propertyStats[0]?.key ?? '')
 
   const previewLanes = useMemo(() => {
     if (!effectiveType || !effectiveKey) return []
@@ -134,14 +99,10 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
     const stats = getTypePropertyStats(document, nextType)
     if (isTimeline) {
       const preferred =
-        stats.find((s) => /year|date|quarter|month/i.test(s.key)) ??
-        stats.find((s) => s.isNumeric) ??
-        stats[0]
+        stats.find((s) => /year|date|quarter|month/i.test(s.key)) ?? stats.find((s) => s.isNumeric) ?? stats[0]
       setChosenKey(preferred?.key ?? null)
     } else {
-      const preferred =
-        stats.find((s) => /^(stage|tier|status|segment|category)$/i.test(s.key)) ??
-        stats[0]
+      const preferred = stats.find((s) => /^(stage|tier|status|segment|category)$/i.test(s.key)) ?? stats[0]
       setChosenKey(preferred?.key ?? null)
     }
   }
@@ -150,30 +111,10 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
 
   const handleApply = () => {
     if (!effectiveType || !effectiveKey) return
-    const typeLabel =
-      entityTypes.find((entry) => entry.type === effectiveType)?.label ??
-      getEntityTypeLabel(document, effectiveType)
+    const typeLabel = getEntityTypeLabel(document, effectiveType)
     createView({
-      name: isTimeline
-        ? `${typeLabel} Timeline`
-        : `${typeLabel} · ${effectiveKey}`,
-      pinned: true,
-      spec: isTimeline
-        ? {
-            kind: 'timeline',
-            entityType: effectiveType,
-            propertyKey: effectiveKey,
-          }
-        : {
-            kind: 'board',
-            entityType: effectiveType,
-            propertyKey: effectiveKey,
-          },
-    })
-    onApply?.({
-      entityType: effectiveType,
-      propertyKey: effectiveKey,
-      isTimeline,
+      name: isTimeline ? `${typeLabel} Timeline` : `${typeLabel} · ${effectiveKey}`,
+      spec: { kind: isTimeline ? 'timeline' : 'board', entityType: effectiveType, propertyKey: effectiveKey },
     })
     onOpenChange(false)
   }
@@ -190,11 +131,7 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              disabled={!canApply}
-              onClick={handleApply}
-            >
+            <Button variant="primary" disabled={!canApply} onClick={handleApply}>
               {isTimeline ? 'Create Timeline View' : 'Create Board View'}
             </Button>
           </>
@@ -220,11 +157,7 @@ export const AxisConfigPopover = memo(function AxisConfigPopover({
 
           <Field
             label="Property Key"
-            description={
-              propertyOptions.length === 0
-                ? 'No properties recorded for this entity type.'
-                : undefined
-            }
+            description={propertyOptions.length === 0 ? 'No properties recorded for this entity type.' : undefined}
           >
             <Select
               options={propertyOptions}

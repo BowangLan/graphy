@@ -1,10 +1,6 @@
-import {
-  MenuContent,
-  MenuItem,
-  MenuSeparator,
-  MenuSub,
-  MenuSubTrigger,
-} from '../../components/ui/menu'
+import { ExpandNeighbors } from './ExpandNeighbors'
+import { Submenu } from './Submenu'
+import { MenuItem, MenuSeparator } from '../../components/ui/menu'
 import { isEntityNode } from '../../graph/model'
 import { getEntityTypeConfig } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
@@ -26,11 +22,7 @@ type Props = {
   onAddParent: (nodeId: string) => void
   onFitNodes: (nodeIds: readonly string[]) => void
   onTrace: (nodeId: string, direction: 'upstream' | 'downstream') => void
-  onExpandHops: (
-    seedIds: readonly string[],
-    hops: 1 | 2 | 3,
-    direction: 'in' | 'out' | 'both',
-  ) => void
+  onExpandHops: (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both') => void
   onOpenTypes: () => void
 }
 
@@ -54,45 +46,32 @@ export function NodeContextMenuItems({
   const activeMode = useExploreStore((state) => state.activeMode)
   const unfoldedNodeId = useExploreStore((state) => state.unfoldedNodeId)
   const isPinned = useExploreStore((state) => state.workingSetIds.has(nodeId))
-  const toggleUnfoldedNode = useExploreStore(
-    (state) => state.toggleUnfoldedNode,
-  )
-  const setFullNotesNode = useExploreStore((state) => state.setFullNotesNode)
-  const openSummon = useExploreStore((state) => state.openSummon)
-  const togglePinNodes = useExploreStore((state) => state.togglePinNodes)
-  const openOrSelectSheetView = useExploreStore(
-    (state) => state.openOrSelectSheetView,
-  )
-  const toggleHiddenType = useExploreStore((state) => state.toggleHiddenType)
-  const clearInspection = useExploreStore((state) => state.clearInspection)
+  const {
+    toggleUnfoldedNode,
+    setFullNotesNode,
+    openSummon,
+    togglePinNodes,
+    openOrSelectSheetView,
+    toggleHiddenType,
+    clearInspection,
+  } = useExploreStore.getState()
 
   const node = document.nodes.find((candidate) => candidate.id === nodeId)
   if (!node) return null
 
   const isEntity = isEntityNode(node)
-  const entityConfig = isEntity
-    ? getEntityTypeConfig(entityTypes, node.type)
-    : undefined
+  const entityConfig = isEntity ? getEntityTypeConfig(entityTypes, node.type) : undefined
   const typeLabel = isEntity ? getEntityTypeLabel(document, node.type) : 'Text'
   const isUnfolded = unfoldedNodeId === nodeId
   const hasNotes = isEntity && Boolean(node.data.notes?.trim())
-  const isLayoutFocused =
-    getFocusedNodeId(selection, focusBehavior === 'relayout') === nodeId
-  const canToggleFocus =
-    focusBehavior === 'highlight' &&
-    activeMode === null &&
-    unfoldedNodeId === null
-  const canGrowSpatially =
-    activeMode === null ||
-    activeMode.kind === 'gravity' ||
-    activeMode.kind === 'ribbon'
+  const isLayoutFocused = getFocusedNodeId(selection, focusBehavior === 'relayout') === nodeId
+  const canToggleFocus = focusBehavior === 'highlight' && activeMode === null && unfoldedNodeId === null
+  const canGrowSpatially = activeMode === null || activeMode.kind === 'gravity' || activeMode.kind === 'ribbon'
   const incidentEdgeCount = document.edges.filter(
     (edge) => edge.from.nodeId === nodeId || edge.to.nodeId === nodeId,
   ).length
   const canRemoveFromCompare =
-    activeMode?.kind === 'compare' &&
-    activeMode.nodeIds.includes(nodeId) &&
-    activeMode.nodeIds.length > 2
+    activeMode?.kind === 'compare' && activeMode.nodeIds.includes(nodeId) && activeMode.nodeIds.length > 2
 
   const handleToggleFocus = () => {
     run(ops.selectNodes([nodeId]))
@@ -108,9 +87,7 @@ export function NodeContextMenuItems({
   }
 
   const handleSelectSameType = () => {
-    const ids = document.nodes
-      .filter((candidate) => candidate.type === node.type)
-      .map((candidate) => candidate.id)
+    const ids = document.nodes.filter((candidate) => candidate.type === node.type).map((candidate) => candidate.id)
     if (ids.length === 0) return
     run(ops.selectNodes(ids))
   }
@@ -130,10 +107,7 @@ export function NodeContextMenuItems({
 
   return (
     <>
-      <MenuItem
-        shortcut={!isEntity ? 'Space' : undefined}
-        onClick={() => run(ops.edit(nodeId))}
-      >
+      <MenuItem shortcut={!isEntity ? 'Space' : undefined} onClick={() => run(ops.edit(nodeId))}>
         Edit
       </MenuItem>
       {isEntity && (
@@ -142,15 +116,9 @@ export function NodeContextMenuItems({
         </MenuItem>
       )}
       {isEntity && (
-        <MenuItem onClick={() => setFullNotesNode(nodeId)}>
-          {hasNotes ? 'Edit Notes' : 'Add Notes'}
-        </MenuItem>
+        <MenuItem onClick={() => setFullNotesNode(nodeId)}>{hasNotes ? 'Edit Notes' : 'Add Notes'}</MenuItem>
       )}
-      {canRemoveFromCompare && (
-        <MenuItem onClick={handleRemoveFromCompare}>
-          Remove From Compare
-        </MenuItem>
-      )}
+      {canRemoveFromCompare && <MenuItem onClick={handleRemoveFromCompare}>Remove From Compare</MenuItem>}
       {canGrowSpatially && (
         <>
           <MenuItem shortcut="Tab" onClick={() => onAddChild(nodeId)}>
@@ -162,59 +130,16 @@ export function NodeContextMenuItems({
           <MenuItem onClick={() => onAddParent(nodeId)}>Add Parent</MenuItem>
         </>
       )}
-      <MenuItem
-        shortcut="C"
-        onClick={() =>
-          openSummon({ sourceId: nodeId, portId: 'right', direction: 'out' })
-        }
-      >
+      <MenuItem shortcut="C" onClick={() => openSummon({ sourceId: nodeId, portId: 'right', direction: 'out' })}>
         Connect…
       </MenuItem>
 
       <MenuSeparator />
 
-      <MenuSub>
-        <MenuSubTrigger>Expand Neighbors</MenuSubTrigger>
-        <MenuContent
-          side="right"
-          align="start"
-          sideOffset={2}
-          className="min-w-48"
-        >
-          <MenuItem
-            shortcut="["
-            onClick={() => onExpandHops([nodeId], 1, 'in')}
-          >
-            Incoming (+1 Hop)
-          </MenuItem>
-          <MenuItem
-            shortcut="]"
-            onClick={() => onExpandHops([nodeId], 1, 'out')}
-          >
-            Outgoing (+1 Hop)
-          </MenuItem>
-          <MenuItem onClick={() => onExpandHops([nodeId], 1, 'both')}>
-            Both Directions (+1 Hop)
-          </MenuItem>
-          <MenuItem onClick={() => onExpandHops([nodeId], 2, 'both')}>
-            Within 2 Hops
-          </MenuItem>
-          <MenuItem onClick={() => onExpandHops([nodeId], 3, 'both')}>
-            Within 3 Hops
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem onClick={handleSelectComponent}>
-            Select Connected Component
-          </MenuItem>
-        </MenuContent>
-      </MenuSub>
+      <ExpandNeighbors ids={[nodeId]} expand={onExpandHops} selectComponent={handleSelectComponent} />
 
-      <MenuItem onClick={() => onTrace(nodeId, 'upstream')}>
-        Trace Upstream
-      </MenuItem>
-      <MenuItem onClick={() => onTrace(nodeId, 'downstream')}>
-        Trace Downstream
-      </MenuItem>
+      <MenuItem onClick={() => onTrace(nodeId, 'upstream')}>Trace Upstream</MenuItem>
+      <MenuItem onClick={() => onTrace(nodeId, 'downstream')}>Trace Downstream</MenuItem>
       {canToggleFocus && (
         <MenuItem shortcut={`${MOD_KEY}↵`} onClick={handleToggleFocus}>
           {isLayoutFocused ? 'Exit Focus Layout' : 'Focus Layout'}
@@ -223,13 +148,7 @@ export function NodeContextMenuItems({
       {isEntity && (
         <MenuItem
           shortcut="T"
-          onClick={() =>
-            openOrSelectSheetView(
-              node.type,
-              typeLabel,
-              entityConfig?.defaultGroupBy,
-            )
-          }
+          onClick={() => openOrSelectSheetView(node.type, typeLabel, entityConfig?.defaultGroupBy)}
         >
           Open {typeLabel} Table
         </MenuItem>
@@ -240,10 +159,7 @@ export function NodeContextMenuItems({
 
       <MenuSeparator />
 
-      <MenuItem
-        shortcut={`${MOD_KEY}D`}
-        onClick={() => run(ops.duplicateNodes([nodeId]))}
-      >
+      <MenuItem shortcut={`${MOD_KEY}D`} onClick={() => run(ops.duplicateNodes([nodeId]))}>
         Duplicate
       </MenuItem>
 
@@ -260,33 +176,13 @@ export function NodeContextMenuItems({
       />
 
       {isEntity ? (
-        <MenuSub>
-          <MenuSubTrigger>Copy</MenuSubTrigger>
-          <MenuContent
-            side="right"
-            align="start"
-            sideOffset={2}
-            className="min-w-44"
-          >
-            <MenuItem onClick={() => void copyToClipboard(getNodeTitle(node))}>
-              Copy Label
-            </MenuItem>
-            <MenuItem
-              onClick={() => void copyToClipboard(`[[${getNodeTitle(node)}]]`)}
-            >
-              Copy Wiki Link
-            </MenuItem>
-            <MenuItem
-              onClick={() => void copyToClipboard(formatNodeAsMarkdown(node))}
-            >
-              Copy as Markdown
-            </MenuItem>
-          </MenuContent>
-        </MenuSub>
+        <Submenu label="Copy">
+          <MenuItem onClick={() => void copyToClipboard(getNodeTitle(node))}>Copy Label</MenuItem>
+          <MenuItem onClick={() => void copyToClipboard(`[[${getNodeTitle(node)}]]`)}>Copy Wiki Link</MenuItem>
+          <MenuItem onClick={() => void copyToClipboard(formatNodeAsMarkdown(node))}>Copy as Markdown</MenuItem>
+        </Submenu>
       ) : (
-        <MenuItem onClick={() => void copyToClipboard(node.data.text)}>
-          Copy Text
-        </MenuItem>
+        <MenuItem onClick={() => void copyToClipboard(node.data.text)}>Copy Text</MenuItem>
       )}
 
       <MenuItem onClick={() => onFitNodes([nodeId])}>Zoom to Node</MenuItem>
@@ -294,9 +190,7 @@ export function NodeContextMenuItems({
       {isEntity && (
         <>
           <MenuSeparator />
-          <MenuItem onClick={handleSelectSameType}>
-            Select All {typeLabel} Nodes
-          </MenuItem>
+          <MenuItem onClick={handleSelectSameType}>Select All {typeLabel} Nodes</MenuItem>
           <MenuItem
             onClick={() => {
               toggleHiddenType(node.type)
@@ -310,24 +204,13 @@ export function NodeContextMenuItems({
 
       <MenuSeparator />
 
-      <MenuItem
-        disabled={incidentEdgeCount === 0}
-        onClick={() => run(ops.disconnectNodes([nodeId]))}
-      >
+      <MenuItem disabled={incidentEdgeCount === 0} onClick={() => run(ops.disconnectNodes([nodeId]))}>
         <span className="flex items-center justify-between gap-3">
           <span>Disconnect Edges</span>
-          {incidentEdgeCount > 0 && (
-            <span className="text-xs text-muted tabular-nums">
-              {incidentEdgeCount}
-            </span>
-          )}
+          {incidentEdgeCount > 0 && <span className="text-xs text-muted tabular-nums">{incidentEdgeCount}</span>}
         </span>
       </MenuItem>
-      <MenuItem
-        variant="danger"
-        shortcut={DEL_KEY}
-        onClick={() => run(ops.deleteNodes([nodeId]))}
-      >
+      <MenuItem variant="danger" shortcut={DEL_KEY} onClick={() => run(ops.deleteNodes([nodeId]))}>
         Delete Node
       </MenuItem>
     </>

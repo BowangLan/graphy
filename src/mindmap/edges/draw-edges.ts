@@ -1,14 +1,7 @@
 import type { Point } from '../../geometry'
 import type { Anchor } from '../../graph/geometry'
 import type { HeightOf } from '../../graph/layout'
-import type {
-  EdgeEnd,
-  EdgeType,
-  MindMapDocument,
-  MindMapEdge,
-  MindMapNode,
-  Selection,
-} from '../../graph/model'
+import type { EdgeEnd, EdgeType, MindMapDocument, MindMapEdge, MindMapNode, Selection } from '../../graph/model'
 import {
   buildTimelineArc,
   resolveEdgeAnchors,
@@ -144,12 +137,10 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
     reducedMotion = false,
   } = scene
 
-  const resolvedLabelMode =
-    edgeLabelMode ?? (curtainMode === 'all' ? 'always' : 'auto')
+  const resolvedLabelMode = edgeLabelMode ?? (curtainMode === 'all' ? 'always' : 'auto')
 
   const style = getComputedStyle(ctx.canvas)
-  const color: GetColor = (name, fallback = '') =>
-    style.getPropertyValue(`--color-${name}`).trim() || fallback
+  const color: GetColor = (name, fallback = '') => style.getPropertyValue(`--color-${name}`).trim() || fallback
 
   // The aperture follows the pointer, so what it shows can't also depend on
   // which node the pointer happens to be over.
@@ -179,11 +170,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
   const visibleEdges: MindMapEdge[] = []
 
   for (const edge of map.edges) {
-    if (
-      hiddenEdgeLabels &&
-      hiddenEdgeLabels.size > 0 &&
-      hiddenEdgeLabels.has(edge.label ?? '')
-    ) {
+    if (hiddenEdgeLabels && hiddenEdgeLabels.size > 0 && hiddenEdgeLabels.has(edge.label ?? '')) {
       continue
     }
 
@@ -197,8 +184,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
     visibleEdges.push(edge)
 
     const isTimelineArc =
-      Boolean(timelineArcNodeIds?.has(edge.from.nodeId)) &&
-      Boolean(timelineArcNodeIds?.has(edge.to.nodeId))
+      Boolean(timelineArcNodeIds?.has(edge.from.nodeId)) && Boolean(timelineArcNodeIds?.has(edge.to.nodeId))
 
     const baseMidpoint = isTimelineArc
       ? buildTimelineArc(anchors.from, anchors.to).midpoint
@@ -213,15 +199,8 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
       !isSelected &&
       (apertureNodeIds.has(edge.from.nodeId) ||
         apertureNodeIds.has(edge.to.nodeId) ||
-        edgeIntersectsAperture(
-          anchors.from.point,
-          baseMidpoint,
-          anchors.to.point,
-          aperture,
-        ))
-    const isDimmed =
-      Boolean(dimmedNodeIds?.has(edge.from.nodeId)) ||
-      Boolean(dimmedNodeIds?.has(edge.to.nodeId))
+        edgeIntersectsAperture(anchors.from.point, baseMidpoint, anchors.to.point, aperture))
+    const isDimmed = Boolean(dimmedNodeIds?.has(edge.from.nodeId)) || Boolean(dimmedNodeIds?.has(edge.to.nodeId))
 
     const prepared: PreparedEdge = {
       edge,
@@ -275,9 +254,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
    */
   const drawSolidEdge = (item: PreparedEdge, geom: EdgeGeometry) => {
     const colors = resolveColors(item)
-    const sem = semanticEdgeStyles
-      ? getSemanticEdgeStyle(item.edge.label)
-      : null
+    const sem = semanticEdgeStyles ? getSemanticEdgeStyle(item.edge.label) : null
     ctx.save()
     ctx.lineWidth = sem ? Math.max(sem.width, 1.5) : HIGHLIGHT_EDGE_WIDTH
     ctx.strokeStyle = createEdgeStroke(
@@ -356,21 +333,14 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
       ctx.stroke(geom.path)
       ctx.restore()
 
-      if (
-        item.edge.label &&
-        resolvedLabelMode === 'always' &&
-        !item.isDimmed &&
-        zoom >= 0.5
-      ) {
+      if (item.edge.label && resolvedLabelMode === 'always' && !item.isDimmed && zoom >= 0.5) {
         queueLabel(item.edge.label, geom.midpoint, false, item.edge.id)
       }
     }
   } else {
     for (const item of backgroundEdges) {
       const geom = resolveGeometry(item)
-      const sem = semanticEdgeStyles
-        ? getSemanticEdgeStyle(item.edge.label)
-        : null
+      const sem = semanticEdgeStyles ? getSemanticEdgeStyle(item.edge.label) : null
       ctx.save()
       ctx.lineWidth = sem ? sem.width : EDGE_WIDTH
       ctx.strokeStyle = defaultStroke
@@ -382,12 +352,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
       }
       ctx.restore()
 
-      if (
-        item.edge.label &&
-        resolvedLabelMode === 'always' &&
-        !item.isDimmed &&
-        zoom >= 0.45
-      ) {
+      if (item.edge.label && resolvedLabelMode === 'always' && !item.isDimmed && zoom >= 0.45) {
         queueLabel(item.edge.label, geom.midpoint, false, item.edge.id)
       }
     }
@@ -424,10 +389,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
 
   if (apertureLabelCandidates.length > 0) {
     apertureLabelCandidates.sort((a, b) => a.distSq - b.distSq)
-    for (const candidate of apertureLabelCandidates.slice(
-      0,
-      MAX_APERTURE_LABELS,
-    )) {
+    for (const candidate of apertureLabelCandidates.slice(0, MAX_APERTURE_LABELS)) {
       queueLabel(candidate.text, candidate.point, true, candidate.id)
     }
   }
@@ -438,9 +400,7 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
     if (aperture) {
       drawSolidEdge(item, geom)
     } else {
-      const sem = semanticEdgeStyles
-        ? getSemanticEdgeStyle(item.edge.label)
-        : null
+      const sem = semanticEdgeStyles ? getSemanticEdgeStyle(item.edge.label) : null
       ctx.save()
       ctx.lineWidth = sem ? sem.width : EDGE_WIDTH
       ctx.strokeStyle = foreground
@@ -463,17 +423,9 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
     } else {
       const colors = resolveColors(item)
       const strokeWith = (fallback: string) =>
-        createEdgeStroke(
-          ctx,
-          geom.from.point,
-          geom.to.point,
-          colors.from ?? fallback,
-          colors.to ?? fallback,
-        )
+        createEdgeStroke(ctx, geom.from.point, geom.to.point, colors.from ?? fallback, colors.to ?? fallback)
       const isColored = Boolean(colors.from ?? colors.to)
-      const sem = semanticEdgeStyles
-        ? getSemanticEdgeStyle(item.edge.label)
-        : null
+      const sem = semanticEdgeStyles ? getSemanticEdgeStyle(item.edge.label) : null
       drawFlowingEdge(ctx, geom.path, {
         base: strokeWith(defaultStroke),
         baseAlpha: isColored ? 0.35 : 1,
@@ -497,21 +449,24 @@ export function drawEdges(ctx: CanvasRenderingContext2D, scene: Scene) {
   if (pendingLabels.length > 0) {
     const resolvedLabels = resolveLabelCollisions(pendingLabels)
     for (const label of resolvedLabels) {
-      drawLabel(ctx, label.text, { x: label.x, y: label.y }, {
-        fontFamily: style.fontFamily,
-        isHighlighted: label.isHighlighted,
-        surface,
-        borderColor,
-        foreground,
-        muted,
-      })
+      drawLabel(
+        ctx,
+        label.text,
+        { x: label.x, y: label.y },
+        {
+          fontFamily: style.fontFamily,
+          isHighlighted: label.isHighlighted,
+          surface,
+          borderColor,
+          foreground,
+          muted,
+        },
+      )
     }
   }
 
   // Pass 4: Loose edge currently being dragged out of a port.
-  const from =
-    connection &&
-    resolveEndAnchor(nodeById, connection.from, heightOf, widthOf)
+  const from = connection && resolveEndAnchor(nodeById, connection.from, heightOf, widthOf)
   if (from && connection) {
     const to: Anchor = {
       point: connection.pointer,
@@ -587,12 +542,7 @@ function drawFlowingEdge(
 }
 
 /** Draws a crisp 5px directional arrowhead at `to.point` pointing opposite `to.direction`. */
-function drawArrowhead(
-  ctx: CanvasRenderingContext2D,
-  to: Anchor,
-  strokeColor: string,
-  style: ArrowheadStyle,
-) {
+function drawArrowhead(ctx: CanvasRenderingContext2D, to: Anchor, strokeColor: string, style: ArrowheadStyle) {
   const len = Math.hypot(to.direction.x, to.direction.y)
   if (len === 0) return
   const dx = to.direction.x / len
@@ -649,46 +599,30 @@ function drawStubsAndDegreeCaps(
   ctx.font = `500 10px ${fontFamily}`
   ctx.textBaseline = 'middle'
 
+  const stub = (anchor: Anchor | null, count: number, incoming: boolean) => {
+    if (!anchor || count <= 0) return
+    const { point, direction } = anchor
+    const endX = point.x + direction.x * STUB_LENGTH
+    const endY = point.y + direction.y * STUB_LENGTH
+    ctx.strokeStyle = defaultStroke
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(point.x, point.y)
+    ctx.lineTo(endX, endY)
+    ctx.stroke()
+    drawDegreeCap(ctx, incoming ? '←' + count : count + '→', endX, endY, incoming ? 'right' : 'left', {
+      surface,
+      borderColor,
+      muted,
+    })
+  }
+
   for (const bucket of buckets) {
     ctx.globalAlpha = bucket.isDimmed ? DIMMED_EDGE_ALPHA : 0.85
 
-    if (bucket.inCount > 0 && bucket.inAnchor) {
-      const { point, direction } = bucket.inAnchor
-      const endX = point.x + direction.x * STUB_LENGTH
-      const endY = point.y + direction.y * STUB_LENGTH
-      ctx.strokeStyle = defaultStroke
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(point.x, point.y)
-      ctx.lineTo(endX, endY)
-      ctx.stroke()
-
-      drawDegreeCap(ctx, `←${bucket.inCount}`, endX, endY, 'right', {
-        surface,
-        borderColor,
-        muted,
-      })
-    }
-
-    if (bucket.outCount > 0 && bucket.outAnchor) {
-      const { point, direction } = bucket.outAnchor
-      const endX = point.x + direction.x * STUB_LENGTH
-      const endY = point.y + direction.y * STUB_LENGTH
-      ctx.strokeStyle = defaultStroke
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(point.x, point.y)
-      ctx.lineTo(endX, endY)
-      ctx.stroke()
-
-      drawDegreeCap(ctx, `${bucket.outCount}→`, endX, endY, 'left', {
-        surface,
-        borderColor,
-        muted,
-      })
-    }
+    stub(bucket.inAnchor, bucket.inCount, true)
+    stub(bucket.outAnchor, bucket.outCount, false)
   }
-
   ctx.restore()
 }
 
@@ -698,11 +632,7 @@ function drawDegreeCap(
   anchorX: number,
   anchorY: number,
   attachSide: 'left' | 'right',
-  {
-    surface,
-    borderColor,
-    muted,
-  }: { surface: string; borderColor: string; muted: string },
+  { surface, borderColor, muted }: { surface: string; borderColor: string; muted: string },
 ) {
   const padX = 3
   const height = 14
@@ -724,16 +654,10 @@ function drawDegreeCap(
  * The Hold-`X` X-Ray Aperture frame (0px radius monochrome + corner L-ticks).
  * Drawn apart from the edges, so that it can go above the nodes.
  */
-export function drawApertureFrame(
-  ctx: CanvasRenderingContext2D,
-  aperture: Aperture,
-  zoom: number,
-) {
+export function drawApertureFrame(ctx: CanvasRenderingContext2D, aperture: Aperture, zoom: number) {
   const style = getComputedStyle(ctx.canvas)
-  const borderStrong =
-    style.getPropertyValue('--color-border-strong').trim() || '#454545'
-  const foreground =
-    style.getPropertyValue('--color-foreground').trim() || '#ededed'
+  const borderStrong = style.getPropertyValue('--color-border-strong').trim() || '#454545'
+  const foreground = style.getPropertyValue('--color-foreground').trim() || '#ededed'
   const invZoom = 1 / Math.max(zoom, 0.1)
   const x = aperture.center.x - aperture.halfSize
   const y = aperture.center.y - aperture.halfSize

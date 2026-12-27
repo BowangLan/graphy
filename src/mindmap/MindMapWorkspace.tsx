@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { CanvasHandle } from '../canvas/types'
 import { boundsOf } from '../graph/geometry'
 import { getNodeRect, type HeightOf } from '../graph/layout'
@@ -33,12 +27,7 @@ import { SettingsSheet } from './settings/SettingsSheet'
 import { ShortcutsDialog } from './shortcuts/ShortcutsDialog'
 import { playSound } from './sounds/player'
 import { useMapSounds } from './sounds/use-map-sounds'
-import {
-  GRAPH_VIEW_ID,
-  getActiveView,
-  useExploreStore,
-  type GroupSummary,
-} from './state/explore'
+import { GRAPH_VIEW_ID, getActiveView, useExploreStore, type GroupSummary } from './state/explore'
 import { useSettings } from './state/settings'
 import { useEntityTypes, useMindMapStore } from './state/store'
 import { ArrangeMenu } from './toolbar/ArrangeMenu'
@@ -62,24 +51,14 @@ type Props = {
  * The canvas and the UI around it. Doesn't read nodes or the selection, so it
  * stays out of the way while they change.
  */
-export function MindMapWorkspace({
-  canvasRef,
-  heightOf,
-  initialPresetId,
-}: Props) {
+export function MindMapWorkspace({ canvasRef, heightOf, initialPresetId }: Props) {
   const store = useMindMapStore()
   useMapSounds()
   const entityTypes = useEntityTypes()
   const placementRef = useRef<Placement | null>(null)
   const radarRepaintRef = useRef<(() => void) | null>(null)
   const railSyncRef = useRef<(() => void) | null>(null)
-  const {
-    loadDocument,
-    showAll,
-    previewArrange,
-    applyArrangePreview,
-    cancelArrangePreview,
-  } = useLayoutShift({
+  const { loadDocument, showAll, previewArrange, applyArrangePreview, cancelArrangePreview } = useLayoutShift({
     canvasRef,
     heightOf,
     placementRef,
@@ -87,12 +66,8 @@ export function MindMapWorkspace({
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isTypesOpen, setIsTypesOpen] = useState(false)
-  const [presetId, setPresetId] = useState(
-    initialPresetId ?? GRAPH_PRESETS[0].id,
-  )
-  const [chosenType, setChosenType] = useState<NodeType>(
-    () => entityTypes[0]?.type ?? DEFAULT_NODE_TYPE,
-  )
+  const [presetId, setPresetId] = useState(initialPresetId ?? GRAPH_PRESETS[0].id)
+  const [chosenType, setChosenType] = useState<NodeType>(() => entityTypes[0]?.type ?? DEFAULT_NODE_TYPE)
 
   // The chosen type can go away when presets or entity types change.
   const activeType: NodeType =
@@ -145,78 +120,30 @@ export function MindMapWorkspace({
         const placement = placementRef.current
         const node = placement?.byId.get(nodeId)
         if (node) {
-          canvasRef.current?.reveal(
-            getNodeRect(node, heightOf, placement?.widthOf),
-          )
+          canvasRef.current?.reveal(getNodeRect(node, heightOf, placement?.widthOf))
         }
       })
     },
     [canvasRef, heightOf],
   )
 
-  const handleTrace = useCallback(
-    (nodeId: string, direction: 'upstream' | 'downstream') => {
-      const explore = useExploreStore.getState()
-      explore.setUnfoldedNode(null)
-      explore.setInspection({
-        kind: 'ribbon',
-        seedIds: [nodeId],
-        mode: 'trace',
-        direction,
-        maxHops: Number.POSITIVE_INFINITY,
-        directed: true,
-        activePathIndex: 0,
-        showAllPaths: true,
-        extraNodeIds: new Set(),
-        isUnrolled: false,
-      })
-    },
-    [],
-  )
+  const handleTrace = useCallback((nodeId: string, direction: 'upstream' | 'downstream') => {
+    useExploreStore.getState().openRibbon([nodeId], direction)
+  }, [])
 
   const handleFindPaths = useCallback((fromId: string, toId: string) => {
-    const explore = useExploreStore.getState()
-    explore.setUnfoldedNode(null)
-    explore.setInspection({
-      kind: 'ribbon',
-      seedIds: [fromId, toId],
-      mode: 'paths',
-      direction: 'both',
-      maxHops: 6,
-      directed: false,
-      activePathIndex: 0,
-      showAllPaths: false,
-      extraNodeIds: new Set(),
-      isUnrolled: false,
-    })
+    useExploreStore.getState().openRibbon([fromId, toId], 'both')
   }, [])
 
   const handleUnrollRibbon = useCallback(() => {
     const explore = useExploreStore.getState()
-    if (explore.activeInspection?.kind === 'ribbon') {
-      explore.setInspection((prev) =>
-        prev?.kind === 'ribbon'
-          ? { ...prev, isUnrolled: !prev.isUnrolled }
-          : prev,
-      )
+    const current = explore.activeInspection
+    if (current?.kind === 'ribbon') {
+      explore.setInspection({ ...current, isUnrolled: !current.isUnrolled })
       return
     }
-    const sel = getSelectedNodeIds(store.getState().graph.selection)
-    if (sel.length === 2) {
-      explore.setUnfoldedNode(null)
-      explore.setInspection({
-        kind: 'ribbon',
-        seedIds: [sel[0], sel[1]],
-        mode: 'paths',
-        direction: 'both',
-        maxHops: 6,
-        directed: false,
-        activePathIndex: 0,
-        showAllPaths: false,
-        extraNodeIds: new Set(),
-        isUnrolled: true,
-      })
-    }
+    const ids = getSelectedNodeIds(store.getState().graph.selection)
+    if (ids.length === 2) explore.openRibbon([...ids], 'both', true)
   }, [store])
 
   const handleCompare = useCallback((nodeIds: readonly string[]) => {
@@ -231,20 +158,9 @@ export function MindMapWorkspace({
   }, [])
 
   const handleExpandHops = useCallback(
-    (
-      seedIds: readonly string[],
-      hops: 1 | 2 | 3,
-      direction: 'in' | 'out' | 'both',
-      verbs?: readonly string[],
-    ) => {
+    (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both', verbs?: readonly string[]) => {
       const { graph, run } = store.getState()
-      const result = getMultiHopNeighborhood(
-        graph.document,
-        seedIds,
-        hops,
-        direction,
-        verbs,
-      )
+      const result = getMultiHopNeighborhood(graph.document, seedIds, hops, direction, verbs)
       const ids = [...result.nodeIds]
       if (ids.length === 0) return
       run(ops.selectNodes(ids))
@@ -289,12 +205,7 @@ export function MindMapWorkspace({
 
   // Runs after the canvas has set up its camera.
   useLayoutEffect(() => {
-    useExploreStore
-      .getState()
-      .initViewsForPreset(
-        initialPresetRef.current,
-        store.getState().graph.document,
-      )
+    useExploreStore.getState().initViewsForPreset(initialPresetRef.current, store.getState().graph.document)
     showAll({ instant: true })
   }, [store, showAll])
 
@@ -341,11 +252,7 @@ export function MindMapWorkspace({
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <PresetSelect value={presetId} onValueChange={loadPreset} />
           <ViewsBar onSelectView={handleSelectView} />
-          <NodeTypeBar
-            activeType={activeType}
-            onActiveTypeChange={setChosenType}
-            onOpenTypes={openTypes}
-          />
+          <NodeTypeBar activeType={activeType} onActiveTypeChange={setChosenType} onOpenTypes={openTypes} />
           <ArrangeMenu onPreviewArrange={previewArrange} />
         </div>
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">

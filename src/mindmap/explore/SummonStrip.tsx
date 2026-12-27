@@ -7,20 +7,11 @@ import { Select, type SelectOption } from '../../components/ui/select'
 import { isEntityNodeType, type EntityNodeType } from '../../graph/model'
 import { getEntityTypeConfig } from '../../graph/node-types'
 import * as ops from '../../graph/operations'
-import {
-  getNodeDisplayLabel,
-  getEditablePropertyStats,
-  predictNextPatterns,
-} from '../../graph/queries'
+import { getNodeDisplayLabel, getEditablePropertyStats, predictNextPatterns } from '../../graph/queries'
 import { Icon } from '../../icons/Icon'
 import { getNodeColor } from '../appearance/colors'
 import { useExploreStore } from '../state/explore'
-import {
-  useEntityTypes,
-  useGraph,
-  useMindMapStore,
-  useRun,
-} from '../state/store'
+import { useEntityTypes, useGraph, useMindMapStore, useRun } from '../state/store'
 import { getEntityTypeLabel, getSummonCandidates } from './explore-helpers'
 
 export type SummonStripProps = {
@@ -28,27 +19,20 @@ export type SummonStripProps = {
 }
 
 /** Floating bottom monochrome bar for Magnetic Summon Strip (connect existing or create ghost entity). */
-export const SummonStrip = memo(function SummonStrip({
-  onCommitted,
-}: SummonStripProps) {
+export const SummonStrip = memo(function SummonStrip({ onCommitted }: SummonStripProps) {
   const document = useGraph((graph) => graph.document)
   const entityTypes = useEntityTypes()
   const store = useMindMapStore()
   const run = useRun()
 
   const summon = useExploreStore((state) => state.summon)
-  const updateSummon = useExploreStore((state) => state.updateSummon)
-  const closeSummon = useExploreStore((state) => state.closeSummon)
+  const { updateSummon, closeSummon } = useExploreStore.getState()
 
   const targetInputRef = useRef<HTMLInputElement>(null)
-  const [ghostTypeOverride, setGhostTypeOverride] =
-    useState<EntityNodeType | null>(null)
+  const [ghostTypeOverride, setGhostTypeOverride] = useState<EntityNodeType | null>(null)
 
   const sourceNode = useMemo(
-    () =>
-      summon
-        ? document.nodes.find((node) => node.id === summon.sourceId)
-        : undefined,
+    () => (summon ? document.nodes.find((node) => node.id === summon.sourceId) : undefined),
     [document.nodes, summon],
   )
 
@@ -76,18 +60,14 @@ export const SummonStrip = memo(function SummonStrip({
     return verbs.slice(0, 5)
   }, [predictedPatterns])
 
-  const candidates = useMemo(
-    () => (summon ? getSummonCandidates(document, summon) : []),
-    [document, summon],
-  )
+  const candidates = useMemo(() => (summon ? getSummonCandidates(document, summon) : []), [document, summon])
 
   const defaultGhostType: EntityNodeType | null = useMemo(() => {
     if (!summon || !sourceNode) return entityTypes[0]?.type ?? null
     const matchingPattern = predictedPatterns.find(
       (pattern) =>
         isEntityNodeType(pattern.targetType) &&
-        (!summon.verb.trim() ||
-          pattern.verb.toLowerCase() === summon.verb.trim().toLowerCase()),
+        (!summon.verb.trim() || pattern.verb.toLowerCase() === summon.verb.trim().toLowerCase()),
     )
     if (matchingPattern && isEntityNodeType(matchingPattern.targetType)) {
       return matchingPattern.targetType
@@ -112,10 +92,7 @@ export const SummonStrip = memo(function SummonStrip({
 
   if (!summon || !sourceNode) return null
 
-  const clampedIndex =
-    candidates.length === 0
-      ? 0
-      : Math.min(summon.selectedIndex, candidates.length - 1)
+  const clampedIndex = candidates.length === 0 ? 0 : Math.min(summon.selectedIndex, candidates.length - 1)
 
   const commitCandidate = (targetId: string) => {
     const fromId = summon.direction === 'out' ? summon.sourceId : targetId
@@ -147,8 +124,7 @@ export const SummonStrip = memo(function SummonStrip({
     )
     if (ok) {
       const nextSel = store.getState().graph.selection
-      const createdId =
-        nextSel?.kind === 'nodes' ? nextSel.ids[0] : summon.sourceId
+      const createdId = nextSel?.kind === 'nodes' ? nextSel.ids[0] : summon.sourceId
       onCommitted?.(createdId ?? summon.sourceId)
       closeSummon()
     }
@@ -173,8 +149,7 @@ export const SummonStrip = memo(function SummonStrip({
       event.preventDefault()
       if (candidates.length > 0) {
         updateSummon({
-          selectedIndex:
-            (clampedIndex - 1 + candidates.length) % candidates.length,
+          selectedIndex: (clampedIndex - 1 + candidates.length) % candidates.length,
         })
       }
       return
@@ -190,8 +165,7 @@ export const SummonStrip = memo(function SummonStrip({
     }
   }
 
-  const showGhostCreate =
-    candidates.length === 0 && summon.query.trim().length > 0 && ghostType
+  const showGhostCreate = candidates.length === 0 && summon.query.trim().length > 0 && ghostType
 
   return (
     <div
@@ -214,22 +188,16 @@ export const SummonStrip = memo(function SummonStrip({
                 onClick={() => commitCandidate(node.id)}
                 className={cn(
                   'flex h-7 items-center justify-between gap-2 px-2.5 text-left text-xs transition-colors',
-                  isSelected
-                    ? 'bg-hover text-foreground'
-                    : 'text-muted hover:bg-hover hover:text-foreground',
+                  isSelected ? 'bg-hover text-foreground' : 'text-muted hover:bg-hover hover:text-foreground',
                 )}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="flex items-center" style={{ color }}>
                     <Icon name={config?.icon ?? 'text'} size={12} />
                   </span>
-                  <span className="truncate font-medium">
-                    {getNodeDisplayLabel(node) || 'Untitled'}
-                  </span>
+                  <span className="truncate font-medium">{getNodeDisplayLabel(node) || 'Untitled'}</span>
                 </span>
-                <span className="shrink-0 text-muted">
-                  {getEntityTypeLabel(document, node.type)}
-                </span>
+                <span className="shrink-0 text-muted">{getEntityTypeLabel(document, node.type)}</span>
               </button>
             )
           })}
@@ -239,9 +207,7 @@ export const SummonStrip = memo(function SummonStrip({
       {showGhostCreate && (
         <div className="flex items-center justify-between gap-2 border-b border-border bg-background px-2.5 py-1.5 text-xs">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-foreground">
-              Create &ldquo;{summon.query.trim()}&rdquo;
-            </span>
+            <span className="truncate text-foreground">Create &ldquo;{summon.query.trim()}&rdquo;</span>
             <Select
               aria-label="New Entity Type"
               options={ghostTypeOptions}
@@ -290,9 +256,7 @@ export const SummonStrip = memo(function SummonStrip({
           ref={targetInputRef}
           aria-label="Search Or Create Target Entity"
           value={summon.query}
-          onChange={(event) =>
-            updateSummon({ query: event.target.value, selectedIndex: 0 })
-          }
+          onChange={(event) => updateSummon({ query: event.target.value, selectedIndex: 0 })}
           onKeyDown={handleKeyDown}
           placeholder={`Summon target from ${getNodeDisplayLabel(sourceNode) || 'node'}…`}
           className="h-7 flex-1 px-2 text-xs"

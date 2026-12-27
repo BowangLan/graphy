@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo } from 'react'
+import { ITEM_STYLE_OPTIONS } from '../controls/options'
+import { memo } from 'react'
 import {
   Menu,
   MenuContent,
@@ -11,15 +12,8 @@ import {
 } from '../../components/ui/menu'
 import type { Point } from '../../geometry'
 import type { GroupContainer, GroupItemStyle } from '../../graph/layouts/groups'
-import { useReturnFocus } from '../hooks/use-return-focus'
+import { useMenuAnchor } from '../hooks/use-menu-anchor'
 import { useExploreStore } from '../state/explore'
-
-const VIEW_MODE_OPTIONS: readonly { value: GroupItemStyle; label: string }[] = [
-  { value: 'list', label: 'List' },
-  { value: 'grid', label: 'Grid' },
-  { value: 'table', label: 'Table' },
-  { value: 'free', label: 'Free' },
-]
 
 export type GroupMenuAnchor = {
   groupId: string
@@ -34,39 +28,11 @@ export type GroupMenuProps = {
 }
 
 /** Contextual dropdown menu for a Group header's More (`⋯`) button. */
-export const GroupMenu = memo(function GroupMenu({
-  anchor,
-  group,
-  onClose,
-  onEditEntityType,
-}: GroupMenuProps) {
-  const isOpen = anchor !== null && group !== null
-  const finalFocus = useReturnFocus(isOpen)
+export const GroupMenu = memo(function GroupMenu({ anchor, group, onClose, onEditEntityType }: GroupMenuProps) {
+  const { finalFocus, virtualAnchor } = useMenuAnchor(group ? anchor?.anchorPoint : undefined, onClose)
   const soloGroupId = useExploreStore((s) => s.soloGroupId)
   const stageGroupsCount = useExploreStore((s) => s.stageGroups.length)
-  const setGroupItemStyle = useExploreStore((s) => s.setGroupItemStyle)
-  const setSoloGroupId = useExploreStore((s) => s.setSoloGroupId)
-  const tidyGroup = useExploreStore((s) => s.tidyGroup)
-  const removeManualFrame = useExploreStore((s) => s.removeManualFrame)
-
-  useEffect(() => {
-    if (!isOpen) return
-    const handleDismiss = () => onClose()
-    window.addEventListener('wheel', handleDismiss, { passive: true })
-    window.addEventListener('resize', handleDismiss)
-    return () => {
-      window.removeEventListener('wheel', handleDismiss)
-      window.removeEventListener('resize', handleDismiss)
-    }
-  }, [isOpen, onClose])
-
-  const virtualAnchor = useMemo(() => {
-    if (!anchor) return null
-    const { x, y } = anchor.anchorPoint
-    return {
-      getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }),
-    }
-  }, [anchor])
+  const { setGroupItemStyle, setSoloGroupId, tidyGroup, removeManualFrame } = useExploreStore.getState()
 
   if (!anchor || !group || !virtualAnchor) return null
 
@@ -100,7 +66,7 @@ export const GroupMenu = memo(function GroupMenu({
                 onClose()
               }}
             >
-              {VIEW_MODE_OPTIONS.map((option) => (
+              {ITEM_STYLE_OPTIONS.map((option) => (
                 <MenuRadioItem key={option.value} value={option.value}>
                   {option.label}
                 </MenuRadioItem>

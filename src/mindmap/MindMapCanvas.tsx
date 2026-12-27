@@ -1,12 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Camera } from '../canvas/camera'
 import { InfiniteCanvas } from '../canvas/InfiniteCanvas'
 import type { GetPosition } from '../canvas/motion'
@@ -15,12 +7,7 @@ import type { Point, Size } from '../geometry'
 import { boundsOf, centerOn } from '../graph/geometry'
 import { getNodeRect, type HeightOf } from '../graph/layout'
 import type { LayoutType } from '../graph/layouts'
-import type {
-  EntityNode,
-  MindMapDocument,
-  MindMapNode,
-  NodeType,
-} from '../graph/model'
+import type { EntityNode, MindMapDocument, MindMapNode, NodeType } from '../graph/model'
 import { createNode, getNodeSpec } from '../graph/node-types'
 import * as ops from '../graph/operations'
 import { getFocusedNodeId, getSelectedNodeIds } from '../graph/state'
@@ -33,6 +20,7 @@ import type { Hovered } from './edges/highlight'
 import { findEdgeAt } from './edges/hit-test'
 import { EntityTypePopover } from './entity-types/EntityTypePopover'
 import { GroupMenu, MatrixConnectPopover, RollupPopover } from './explore'
+import { findPairEdge } from './explore/explore-helpers'
 import { useConnectionDrag } from './hooks/use-connection-drag'
 import { useEdgeFlow } from './hooks/use-edge-flow'
 import {
@@ -47,11 +35,7 @@ import { useMindMapPointer } from './hooks/use-mind-map-pointer'
 import { NODE_GUTTER } from './nodes/gutter'
 import { NodeView } from './nodes/NodeView'
 import { drawScreenChrome } from './overlays/draw-screen-chrome'
-import {
-  drawWorldOverlay,
-  drawWorldUnderlay,
-  type GhostSlotPreview,
-} from './overlays/draw-world-chrome'
+import { drawWorldOverlay, drawWorldUnderlay, type GhostSlotPreview } from './overlays/draw-world-chrome'
 import { useExploreStore, type GroupSummary } from './state/explore'
 import { ScopedDocumentContext } from './state/scope'
 import { useSettings } from './state/settings'
@@ -78,11 +62,7 @@ type Props = {
   onPreviewArrange: (layout: LayoutType) => void
   onApplyArrangePreview: () => void
   onCancelArrangePreview?: () => void
-  onExpandHops: (
-    seedIds: readonly string[],
-    hops: 1 | 2 | 3,
-    direction: 'in' | 'out' | 'both',
-  ) => void
+  onExpandHops: (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both') => void
   onCameraChange?: (camera: Camera) => void
   onFocusGroup?: (group: GroupSummary) => void
   onFitAllGroups?: () => void
@@ -130,9 +110,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const unfoldedNodeId = useExploreStore((s) => s.unfoldedNodeId)
 
   const [hovered, setHovered] = useState<Hovered>(null)
-  const [hoveredRealNodeId, setHoveredRealNodeId] = useState<string | null>(
-    null,
-  )
+  const [hoveredRealNodeId, setHoveredRealNodeId] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [edgeLabelPopover, setEdgeLabelPopover] = useState<{
     edgeId: string
@@ -177,9 +155,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       const placement = placementRef.current
       const node = id && placement?.byId.get(id)
       if (node) {
-        canvasRef.current?.reveal(
-          getNodeRect(node, heightOf, placement?.widthOf),
-        )
+        canvasRef.current?.reveal(getNodeRect(node, heightOf, placement?.widthOf))
       }
     })
   }, [store, canvasRef, placementRef, heightOf])
@@ -223,27 +199,17 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     canvasRef.current?.resetZoom()
   }, [canvasRef])
 
-  const {
-    connectionRef,
-    dropTargetId,
-    isConnecting,
-    startConnection,
-    cancelConnection,
-  } = useConnectionDrag({
-      canvasRef,
-      heightOf,
-      placementRef,
-      activeType,
-      revealSelection,
-      getAxisLaneAt: explore.getAxisLaneAt,
-      ghostSlotRef,
-    })
-
-  const flowOffsetRef = useEdgeFlow(
+  const { connectionRef, dropTargetId, isConnecting, startConnection, cancelConnection } = useConnectionDrag({
     canvasRef,
-    hovered,
-    explore.forcedHighlightedEdgeIds,
-  )
+    heightOf,
+    placementRef,
+    activeType,
+    revealSelection,
+    getAxisLaneAt: explore.getAxisLaneAt,
+    ghostSlotRef,
+  })
+
+  const flowOffsetRef = useEdgeFlow(canvasRef, hovered, explore.forcedHighlightedEdgeIds)
 
   const handleJumpToNode = useCallback(
     (nodeId: string) => {
@@ -263,21 +229,12 @@ export const MindMapCanvas = memo(function MindMapCanvas({
       const doc = store.getState().graph.document
       const spec = getNodeSpec(lane.entityType, doc.entityTypes)
       const position = centerOn(spec.size, point)
-      const base = createNode(
-        crypto.randomUUID(),
-        lane.entityType,
-        position,
-        null,
-        doc.entityTypes,
-      ) as EntityNode
+      const base = createNode(crypto.randomUUID(), lane.entityType, position, null, doc.entityTypes) as EntityNode
       const node: EntityNode = {
         ...base,
         data: {
           label: '',
-          properties:
-            lane.value !== null
-              ? [{ key: lane.propertyKey, value: lane.value }]
-              : [],
+          properties: lane.value !== null ? [{ key: lane.propertyKey, value: lane.value }] : [],
         },
       }
       return run(ops.addNode(node))
@@ -308,10 +265,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   const closeContextMenu = useCallback(() => setContextMenu(null), [])
 
   const handleOpenMoreMenu = useCallback(
-    (
-      nodeId: string,
-      anchorRect: { x: number; y: number; width: number; height: number },
-    ) => {
+    (nodeId: string, anchorRect: { x: number; y: number; width: number; height: number }) => {
       setContextMenu({
         target: { kind: 'node', nodeId },
         anchorRect,
@@ -321,19 +275,12 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     [],
   )
 
-  const handleEditEdgeLabel = useCallback(
-    (edgeId: string, anchorPoint: { x: number; y: number }) => {
-      setEdgeLabelPopover({ edgeId, anchorPoint })
-    },
-    [],
-  )
+  const handleEditEdgeLabel = useCallback((edgeId: string, anchorPoint: { x: number; y: number }) => {
+    setEdgeLabelPopover({ edgeId, anchorPoint })
+  }, [])
 
   const handleConnectPair = useCallback(
-    (
-      fromNodeId: string,
-      toNodeId: string,
-      anchorPoint: { x: number; y: number },
-    ) => {
+    (fromNodeId: string, toNodeId: string, anchorPoint: { x: number; y: number }) => {
       explore.setMatrixConnect({ fromNodeId, toNodeId, anchorPoint })
     },
     [explore],
@@ -357,15 +304,15 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         return
       }
 
-      const anchorRect = {
-        x: clientPoint.x,
-        y: clientPoint.y,
-        width: 0,
-        height: 0,
+      const anchorRect = { x: clientPoint.x, y: clientPoint.y, width: 0, height: 0 }
+      const open = (target: ContextMenuState['target']) => setContextMenu({ target, anchorRect })
+      const openEdge = (edgeId: string) => {
+        run(ops.select({ kind: 'edge', id: edgeId }))
+        open({ kind: 'edge', edgeId })
       }
 
       if (useExploreStore.getState().arrangePreview !== null) {
-        setContextMenu({ target: { kind: 'arrange-preview' }, anchorRect })
+        open({ kind: 'arrange-preview' })
         return
       }
 
@@ -376,77 +323,30 @@ export const MindMapCanvas = memo(function MindMapCanvas({
 
       // Right-clicking a relation row inside an unfolded Patchbay Focus Card opens the Edge menu.
       if (target instanceof Element) {
-        const patchbayEdgeId = target.closest<HTMLElement>(
-          '[data-patchbay-edge-id]',
-        )?.dataset.patchbayEdgeId
-        if (patchbayEdgeId) {
-          run(ops.select({ kind: 'edge', id: patchbayEdgeId }))
-          setContextMenu({
-            target: { kind: 'edge', edgeId: patchbayEdgeId },
-            anchorRect,
-          })
-          return
-        }
+        const patchbayEdgeId = target.closest<HTMLElement>('[data-patchbay-edge-id]')?.dataset.patchbayEdgeId
+        if (patchbayEdgeId) return openEdge(patchbayEdgeId)
       }
 
       if (itemId) {
-        if (isProxyNodeId(itemId)) {
-          setContextMenu({
-            target: { kind: 'proxy', realNodeId: stripProxyNodeId(itemId) },
-            anchorRect,
-          })
-          return
-        }
-
-        const currentSelected = getSelectedNodeIds(
-          store.getState().graph.selection,
-        )
+        if (isProxyNodeId(itemId)) return open({ kind: 'proxy', realNodeId: stripProxyNodeId(itemId) })
+        const currentSelected = getSelectedNodeIds(store.getState().graph.selection)
         if (currentSelected.length >= 2 && currentSelected.includes(itemId)) {
-          setContextMenu({
-            target: {
-              kind: 'multi-node',
-              nodeIds: currentSelected,
-              clickedNodeId: itemId,
-            },
-            anchorRect,
-          })
-          return
+          return open({ kind: 'multi-node', nodeIds: currentSelected, clickedNodeId: itemId })
         }
 
         if (currentSelected.length !== 1 || currentSelected[0] !== itemId) {
           // `boxed: true` prevents focus-relayout from jumping the graph under the menu.
           run(ops.select({ kind: 'nodes', ids: [itemId], boxed: true }))
         }
-        setContextMenu({ target: { kind: 'node', nodeId: itemId }, anchorRect })
+        open({ kind: 'node', nodeId: itemId })
         return
       }
 
       // Check canvas-drawn relation matrix cells before falling back to edge/background.
-      const chromeHit =
-        explore.hitRegistryRef.current.findWorldAt(worldPoint)
-      if (
-        chromeHit?.kind === 'pivot-cell' &&
-        !chromeHit.isEmpty &&
-        chromeHit.rowNodeId &&
-        chromeHit.colNodeId
-      ) {
-        const pairEdge = store
-          .getState()
-          .graph.document.edges.find(
-            (candidate) =>
-              (candidate.from.nodeId === chromeHit.rowNodeId &&
-                candidate.to.nodeId === chromeHit.colNodeId) ||
-              (candidate.from.nodeId === chromeHit.colNodeId &&
-                candidate.to.nodeId === chromeHit.rowNodeId),
-          )
-        if (pairEdge) {
-          run(ops.select({ kind: 'edge', id: pairEdge.id }))
-          setContextMenu({
-            target: { kind: 'edge', edgeId: pairEdge.id },
-            anchorRect,
-          })
-          return
-        }
+      const chromeHit = explore.hitRegistryRef.current.findWorldAt(worldPoint)
+      if (chromeHit?.kind === 'pivot-cell' && !chromeHit.isEmpty && chromeHit.rowNodeId && chromeHit.colNodeId) {
+        const pairEdge = findPairEdge(store.getState().graph.document, chromeHit.rowNodeId, chromeHit.colNodeId)
+        if (pairEdge) return openEdge(pairEdge.id)
       }
 
       const edge = findEdgeAt(
@@ -465,30 +365,10 @@ export const MindMapCanvas = memo(function MindMapCanvas({
           timelineArcNodeIds: explore.timelineArcNodeIds,
         },
       )
-      if (edge) {
-        run(ops.select({ kind: 'edge', id: edge.id }))
-        setContextMenu({ target: { kind: 'edge', edgeId: edge.id }, anchorRect })
-        return
-      }
-
-      setContextMenu({
-        target: {
-          kind: 'canvas',
-          worldPoint,
-          axisLane: explore.getAxisLaneAt(worldPoint),
-        },
-        anchorRect,
-      })
+      if (edge) return openEdge(edge.id)
+      open({ kind: 'canvas', worldPoint, axisLane: explore.getAxisLaneAt(worldPoint) })
     },
-    [
-      connectionRef,
-      cancelConnection,
-      store,
-      run,
-      explore,
-      canvasRef,
-      heightOf,
-    ],
+    [connectionRef, cancelConnection, store, run, explore, canvasRef, heightOf],
   )
 
   const pointerEvents = useMindMapPointer({
@@ -545,12 +425,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         nodes: animateNodes(explore.visibleRealNodes, getPosition),
       }
       frameDocRef.current = placedDoc
-      drawWorldUnderlay(
-        ctx,
-        explore.buildWorldChromeScene(placedDoc),
-        getPosition,
-        explore.hitRegistryRef.current,
-      )
+      drawWorldUnderlay(ctx, explore.buildWorldChromeScene(placedDoc), getPosition, explore.hitRegistryRef.current)
 
       const nodeById = new Map(placedDoc.nodes.map((node) => [node.id, node]))
       const rowAnchorY = explore.createLiveRowAnchorY(nodeById, getPosition)
@@ -579,17 +454,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         reducedMotion: explore.reducedMotionRef.current,
       })
     },
-    [
-      explore,
-      map,
-      selection,
-      hovered,
-      connectionRef,
-      edgeType,
-      flowOffsetRef,
-      heightOf,
-      canvasRef,
-    ],
+    [explore, map, selection, hovered, connectionRef, edgeType, flowOffsetRef, heightOf, canvasRef],
   )
 
   const drawOverlay = useCallback(
@@ -606,12 +471,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
   )
 
   const drawScreenOverlay = useCallback(
-    (
-      ctx: CanvasRenderingContext2D,
-      camera: Camera,
-      viewport: Size,
-      getPosition: GetPosition,
-    ) => {
+    (ctx: CanvasRenderingContext2D, camera: Camera, viewport: Size, getPosition: GetPosition) => {
       const placedDoc = frameDocRef.current ?? map
       drawScreenChrome(
         ctx,
@@ -626,31 +486,17 @@ export const MindMapCanvas = memo(function MindMapCanvas({
     [explore, map],
   )
 
-  const {
-    plannedWidthOf,
-    getSheetColumnsForNode,
-    satelliteMetaById,
-    onOpenSatelliteInGraph,
-    onReturnFromWalk,
-  } = explore
+  const { plannedWidthOf, getSheetColumnsForNode, satelliteMetaById, onOpenSatelliteInGraph, onReturnFromWalk } =
+    explore
   const renderNode = useCallback(
     ({ id, type, data, appearance }: MindMapNode) => {
       const isProxy = isProxyNodeId(id)
       const satMeta = !isProxy ? satelliteMetaById.get(id) : undefined
       // Unfolded nodes and floating satellites are cards, even in a table.
-      const sheetCols =
-        isProxy || id === unfoldedNodeId
-          ? undefined
-          : getSheetColumnsForNode(id, type)
-      const cmpKeys =
-        !isProxy && explore.compareNodeIds?.includes(id)
-          ? explore.compareKeys
-          : undefined
+      const sheetCols = isProxy || id === unfoldedNodeId ? undefined : getSheetColumnsForNode(id, type)
+      const cmpKeys = !isProxy && explore.compareNodeIds?.includes(id) ? explore.compareKeys : undefined
       const customW =
-        isProxy ||
-        id === unfoldedNodeId ||
-        cmpKeys !== undefined ||
-        explore.pivotTileType === type
+        isProxy || id === unfoldedNodeId || cmpKeys !== undefined || explore.pivotTileType === type
           ? undefined
           : plannedWidthOf(id)
 
@@ -665,9 +511,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
           satelliteRole={satMeta?.role}
           satelliteVerb={satMeta?.verb}
           onOpenInGraph={satMeta ? onOpenSatelliteInGraph : undefined}
-          onReturnFromWalk={
-            satMeta?.role === 'walked' ? onReturnFromWalk : undefined
-          }
+          onReturnFromWalk={satMeta?.role === 'walked' ? onReturnFromWalk : undefined}
           onAddChild={addChild}
           onPortPointerDown={startConnection}
           onDismissProxy={handleDismissProxy}
@@ -742,12 +586,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
           drawUnderlay={drawUnderlay}
           drawOverlay={drawOverlay}
           drawScreenOverlay={drawScreenOverlay}
-          toolbar={
-            <CanvasActions
-              onOpenHelp={onOpenHelp}
-              onOpenSettings={onOpenSettings}
-            />
-          }
+          toolbar={<CanvasActions onOpenHelp={onOpenHelp} onOpenSettings={onOpenSettings} />}
         />
       </ScopedDocumentContext>
 
@@ -755,9 +594,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         anchor={explore.groupMenu}
         group={explore.groupMenuGroup}
         onClose={() => explore.setGroupMenu(null)}
-        onEditEntityType={(entityType, anchorPoint) =>
-          explore.setTypeEditor({ entityType, anchorPoint })
-        }
+        onEditEntityType={(entityType, anchorPoint) => explore.setTypeEditor({ entityType, anchorPoint })}
       />
 
       {explore.typeEditor && explore.editingType && (
@@ -809,9 +646,7 @@ export const MindMapCanvas = memo(function MindMapCanvas({
         layoutMode={explore.layoutMode}
         hoveredNodeId={hoveredRealNodeId}
         isConnecting={isConnecting}
-        isExternalMenuOpen={
-          contextMenu !== null && !contextMenu.fromActionBarNodeId
-        }
+        isExternalMenuOpen={contextMenu !== null && !contextMenu.fromActionBarNodeId}
         moreMenuNodeId={contextMenu?.fromActionBarNodeId ?? null}
         onAddChild={addChild}
         onOpenMoreMenu={handleOpenMoreMenu}

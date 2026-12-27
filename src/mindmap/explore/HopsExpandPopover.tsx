@@ -1,13 +1,10 @@
+import { StripButton } from './StripButton'
 import { memo, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Checkbox } from '../../components/ui/checkbox'
 import { ChoiceGroup } from '../../components/ui/choice-group'
 import { ChevronDownIcon } from '../../components/ui/icons'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { getEdgeVerbCounts } from '../../graph/queries'
 import { useReturnFocus } from '../hooks/use-return-focus'
 import { useGraph } from '../state/store'
@@ -48,9 +45,7 @@ export const HopsExpandPopover = memo(function HopsExpandPopover({
 
   const [depth, setDepth] = useState<'1' | '2' | '3'>('2')
   const [direction, setDirection] = useState<'in' | 'both' | 'out'>('both')
-  const [selectedVerbs, setSelectedVerbs] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  )
+  const [selectedVerbs, setSelectedVerbs] = useState<ReadonlySet<string>>(() => new Set())
 
   const verbs = useMemo(() => getEdgeVerbCounts(document), [document])
 
@@ -72,16 +67,7 @@ export const HopsExpandPopover = memo(function HopsExpandPopover({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="small"
-            onMouseDown={(event) => event.preventDefault()}
-            className="h-8 border-0 px-2 text-xs"
-          />
-        }
-      >
+      <PopoverTrigger render={<StripButton />}>
         <span>Hops</span>
         <ChevronDownIcon width={11} height={11} />
       </PopoverTrigger>
@@ -113,9 +99,7 @@ export const HopsExpandPopover = memo(function HopsExpandPopover({
         {verbs.length > 0 && (
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted">
-                Filter Verbs (Optional)
-              </span>
+              <span className="text-xs font-medium text-muted">Filter Verbs (Optional)</span>
               {selectedVerbs.size > 0 && (
                 <button
                   type="button"
@@ -128,32 +112,21 @@ export const HopsExpandPopover = memo(function HopsExpandPopover({
             </div>
             <div className="flex max-h-32 flex-col gap-1 overflow-y-auto border border-border bg-background p-1.5">
               {verbs.map(({ label, count }) => (
-                <div
-                  key={label}
-                  className="flex items-center justify-between gap-2 px-1"
-                >
+                <div key={label} className="flex items-center justify-between gap-2 px-1">
                   <Checkbox
                     checked={selectedVerbs.has(label)}
                     onCheckedChange={() => toggleVerb(label)}
                     label={<span className="truncate text-xs">{label}</span>}
                     className="min-w-0 flex-1"
                   />
-                  <span className="text-xs text-muted tabular-nums">
-                    {count}
-                  </span>
+                  <span className="text-xs text-muted tabular-nums">{count}</span>
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        <Button
-          type="button"
-          variant="primary"
-          size="small"
-          onClick={handleApply}
-          className="w-full"
-        >
+        <Button type="button" variant="primary" size="small" onClick={handleApply} className="w-full">
           Apply Expansion
         </Button>
       </PopoverContent>

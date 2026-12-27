@@ -3,20 +3,11 @@ import type { GetPosition } from '../../canvas/motion'
 import type { Point, Rect, Size } from '../../geometry'
 import { contains, intersects } from '../../graph/geometry'
 import type { HeightOf, WidthOf } from '../../graph/layout'
-import type {
-  MindMapDocument,
-  MindMapNode,
-  NodeColor,
-} from '../../graph/model'
+import type { MindMapDocument, MindMapNode, NodeColor } from '../../graph/model'
 import { getNodeSpec } from '../../graph/node-types'
 import { getNodeDisplayLabel } from '../../graph/queries/properties'
 import type { HitRegistry } from './hit-registry'
-import {
-  drawCrispRect,
-  readChromeTokens,
-  truncateText,
-  type ChromeTokens,
-} from './tokens'
+import { drawCrispRect, readChromeTokens, truncateText, type ChromeTokens } from './tokens'
 
 export type ScreenEdge = 'left' | 'right' | 'top' | 'bottom'
 
@@ -80,11 +71,7 @@ export type EdgeIntersection = {
  * Liang–Barsky intersection of the ray from `origin` (inside or clamped into
  * `bounds`) to an external `target` point against `bounds`.
  */
-export function intersectRayWithRect(
-  origin: Point,
-  target: Point,
-  bounds: Rect,
-): EdgeIntersection | null {
+export function intersectRayWithRect(origin: Point, target: Point, bounds: Rect): EdgeIntersection | null {
   const minX = bounds.x
   const maxX = bounds.x + bounds.width
   const minY = bounds.y
@@ -208,41 +195,23 @@ export function drawScreenChrome(
   if (!hasPortal && !hasBearings) return
 
   const tokens = readChromeTokens(ctx.canvas)
-  const viewportRect: Rect = {
-    x: 0,
-    y: 0,
-    width: viewport.width,
-    height: viewport.height,
-  }
+  const viewportRect = { x: 0, y: 0, ...viewport }
   const nodeById = new Map(scene.document.nodes.map((node) => [node.id, node]))
+  const frame = { ctx, camera, viewport, viewportRect, scene, nodeById, getPosition, tokens, hits }
+  if (hasPortal) drawPortalChips(frame)
+  if (hasBearings) drawBearingTicks(frame)
+}
 
-  if (hasPortal && scene.focalNodeId) {
-    drawPortalChips(
-      ctx,
-      camera,
-      viewport,
-      viewportRect,
-      scene,
-      nodeById,
-      getPosition,
-      tokens,
-      hits,
-    )
-  }
-
-  if (hasBearings) {
-    drawBearingTicks(
-      ctx,
-      camera,
-      viewport,
-      viewportRect,
-      scene,
-      nodeById,
-      getPosition,
-      tokens,
-      hits,
-    )
-  }
+type ScreenFrame = {
+  ctx: CanvasRenderingContext2D
+  camera: Camera
+  viewport: Size
+  viewportRect: Rect
+  scene: ScreenChromeScene
+  nodeById: ReadonlyMap<string, MindMapNode>
+  getPosition: GetPosition
+  tokens: ChromeTokens
+  hits?: HitRegistry
 }
 
 // ---------------------------------------------------------------------------
@@ -260,39 +229,28 @@ type PortalCandidate = {
   width: number
 }
 
-function drawPortalChips(
-  ctx: CanvasRenderingContext2D,
-  camera: Camera,
-  viewport: Size,
-  viewportRect: Rect,
-  scene: ScreenChromeScene,
-  nodeById: ReadonlyMap<string, MindMapNode>,
-  getPosition: GetPosition,
-  tokens: ChromeTokens,
-  hits?: HitRegistry,
-) {
-  const focalNode = scene.focalNodeId
-    ? nodeById.get(scene.focalNodeId)
-    : undefined
+function drawPortalChips({
+  ctx,
+  camera,
+  viewport,
+  viewportRect,
+  scene,
+  nodeById,
+  getPosition,
+  tokens,
+  hits,
+}: ScreenFrame) {
+  const focalNode = scene.focalNodeId ? nodeById.get(scene.focalNodeId) : undefined
   if (!focalNode) return
 
   const safeRect: Rect = {
     x: PORTAL_INSET.left,
     y: PORTAL_INSET.top,
     width: Math.max(80, viewport.width - PORTAL_INSET.left - PORTAL_INSET.right),
-    height: Math.max(
-      80,
-      viewport.height - PORTAL_INSET.top - PORTAL_INSET.bottom,
-    ),
+    height: Math.max(80, viewport.height - PORTAL_INSET.top - PORTAL_INSET.bottom),
   }
 
-  const focalScreen = getScreenNodeRect(
-    focalNode,
-    camera,
-    getPosition,
-    scene.heightOf,
-    scene.widthOf,
-  )
+  const focalScreen = getScreenNodeRect(focalNode, camera, getPosition, scene.heightOf, scene.widthOf)
   const anchorCenter: Point = {
     x: focalScreen.x + focalScreen.width / 2,
     y: focalScreen.y + focalScreen.height / 2,
@@ -302,10 +260,7 @@ function drawPortalChips(
   const neighborVerb = new Map<string, string>()
 
   for (const edge of scene.document.edges) {
-    if (
-      scene.hiddenEdgeLabels?.size &&
-      scene.hiddenEdgeLabels.has(edge.label ?? '')
-    ) {
+    if (scene.hiddenEdgeLabels?.size && scene.hiddenEdgeLabels.has(edge.label ?? '')) {
       continue
     }
     let neighborId: string | null = null
@@ -336,13 +291,7 @@ function drawPortalChips(
     const neighbor = nodeById.get(neighborId)
     if (!neighbor) continue
 
-    const screenRect = getScreenNodeRect(
-      neighbor,
-      camera,
-      getPosition,
-      scene.heightOf,
-      scene.widthOf,
-    )
+    const screenRect = getScreenNodeRect(neighbor, camera, getPosition, scene.heightOf, scene.widthOf)
     // Skip neighbors that are already visible inside the viewport.
     if (intersects(screenRect, viewportRect)) continue
 
@@ -365,15 +314,9 @@ function drawPortalChips(
       anchorId: focalNode.id,
       verb,
       label,
-      color:
-        neighbor.appearance.colorMode !== 'none'
-          ? neighbor.appearance.color
-          : undefined,
+      color: neighbor.appearance.colorMode !== 'none' ? neighbor.appearance.color : undefined,
       edge: hit.edge,
-      idealPos:
-        hit.edge === 'left' || hit.edge === 'right'
-          ? hit.point.y
-          : hit.point.x,
+      idealPos: hit.edge === 'left' || hit.edge === 'right' ? hit.point.y : hit.point.x,
       width,
     })
   }
@@ -387,9 +330,7 @@ function drawPortalChips(
     const overflow = Math.max(0, list.length - MAX_CHIPS_PER_EDGE)
     const visible = list.slice(0, MAX_CHIPS_PER_EDGE)
     const overflowText = overflow > 0 ? `+${overflow} More` : null
-    const overflowW = overflowText
-      ? Math.ceil(ctx.measureText(overflowText).width) + 16
-      : 0
+    const overflowW = overflowText ? Math.ceil(ctx.measureText(overflowText).width) + 16 : 0
 
     const isVertical = edge === 'left' || edge === 'right'
     const packSpecs = visible.map((item) => ({
@@ -399,16 +340,13 @@ function drawPortalChips(
     if (overflowText) {
       const last = visible[visible.length - 1]
       packSpecs.push({
-        idealCenter:
-          last.idealPos + (isVertical ? PORTAL_CHIP_H : overflowW / 2 + 24),
+        idealCenter: last.idealPos + (isVertical ? PORTAL_CHIP_H : overflowW / 2 + 24),
         length: isVertical ? PORTAL_CHIP_H : overflowW,
       })
     }
 
     const minBound = isVertical ? safeRect.y : safeRect.x
-    const maxBound = isVertical
-      ? safeRect.y + safeRect.height
-      : safeRect.x + safeRect.width
+    const maxBound = isVertical ? safeRect.y + safeRect.height : safeRect.x + safeRect.width
     const starts = packIntervals1D(packSpecs, minBound, maxBound, PORTAL_CHIP_GAP)
 
     for (let i = 0; i < visible.length; i += 1) {
@@ -438,9 +376,7 @@ function drawPortalChips(
                   height: PORTAL_CHIP_H,
                 }
 
-      const hovered = scene.hoveredScreenPoint
-        ? contains(rect, scene.hoveredScreenPoint)
-        : false
+      const hovered = scene.hoveredScreenPoint ? contains(rect, scene.hoveredScreenPoint) : false
 
       drawCrispRect(ctx, rect, {
         fill: hovered ? tokens.hover : tokens.surface,
@@ -466,18 +402,10 @@ function drawPortalChips(
         ctx.fillStyle = tokens.muted
         ctx.fillText(prefix, textX, centerY)
         ctx.fillStyle = tokens.foreground
-        ctx.fillText(
-          truncateText(ctx, item.label, maxTextW - prefixW),
-          textX + prefixW,
-          centerY,
-        )
+        ctx.fillText(truncateText(ctx, item.label, maxTextW - prefixW), textX + prefixW, centerY)
       } else {
         ctx.fillStyle = tokens.foreground
-        ctx.fillText(
-          truncateText(ctx, `${prefix}${item.label}`, maxTextW),
-          textX,
-          centerY,
-        )
+        ctx.fillText(truncateText(ctx, `${prefix}${item.label}`, maxTextW), textX, centerY)
       }
 
       hits?.addScreen({
@@ -524,11 +452,7 @@ function drawPortalChips(
       ctx.fillStyle = tokens.muted
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText(
-        overflowText,
-        rect.x + rect.width / 2,
-        rect.y + rect.height / 2 + 0.5,
-      )
+      ctx.fillText(overflowText, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5)
     }
   }
 
@@ -539,36 +463,20 @@ function drawPortalChips(
 // Peripheral Bearing Ticks
 // ---------------------------------------------------------------------------
 
-type RawTick = {
-  nodeId: string
-  label: string
-  category: BearingCategory
-  color?: NodeColor
-  edge: ScreenEdge
-  pos: number
-}
+type RawTick = BearingTarget & { edge: ScreenEdge; pos: number }
+type TickCluster = RawTick & { count: number }
 
-type TickCluster = {
-  nodeId: string
-  label: string
-  count: number
-  category: BearingCategory
-  color?: NodeColor
-  edge: ScreenEdge
-  pos: number
-}
-
-function drawBearingTicks(
-  ctx: CanvasRenderingContext2D,
-  camera: Camera,
-  viewport: Size,
-  viewportRect: Rect,
-  scene: ScreenChromeScene,
-  nodeById: ReadonlyMap<string, MindMapNode>,
-  getPosition: GetPosition,
-  tokens: ChromeTokens,
-  hits?: HitRegistry,
-) {
+function drawBearingTicks({
+  ctx,
+  camera,
+  viewport,
+  viewportRect,
+  scene,
+  nodeById,
+  getPosition,
+  tokens,
+  hits,
+}: ScreenFrame) {
   const candidates = new Map<string, BearingTarget>()
 
   const upsert = (
@@ -578,21 +486,13 @@ function drawBearingTicks(
     explicitColor?: NodeColor,
   ) => {
     const existing = candidates.get(nodeId)
-    if (
-      existing &&
-      CATEGORY_PRIORITY[existing.category] >= CATEGORY_PRIORITY[category]
-    ) {
+    if (existing && CATEGORY_PRIORITY[existing.category] >= CATEGORY_PRIORITY[category]) {
       return
     }
     const node = nodeById.get(nodeId)
     if (!node) return
-    const label =
-      explicitLabel ?? (getNodeDisplayLabel(node).trim() || 'Untitled')
-    const color =
-      explicitColor ??
-      (node.appearance.colorMode !== 'none'
-        ? node.appearance.color
-        : undefined)
+    const label = explicitLabel ?? (getNodeDisplayLabel(node).trim() || 'Untitled')
+    const color = explicitColor ?? (node.appearance.colorMode !== 'none' ? node.appearance.color : undefined)
     candidates.set(nodeId, { nodeId, label, category, color })
   }
 
@@ -634,13 +534,7 @@ function drawBearingTicks(
   for (const target of candidates.values()) {
     const node = nodeById.get(target.nodeId)
     if (!node) continue
-    const screenRect = getScreenNodeRect(
-      node,
-      camera,
-      getPosition,
-      scene.heightOf,
-      scene.widthOf,
-    )
+    const screenRect = getScreenNodeRect(node, camera, getPosition, scene.heightOf, scene.widthOf)
     if (intersects(screenRect, viewportRect)) continue
 
     const targetCenter: Point = {
@@ -651,15 +545,9 @@ function drawBearingTicks(
     if (!hit) continue
 
     ticksByEdge[hit.edge].push({
-      nodeId: target.nodeId,
-      label: target.label,
-      category: target.category,
-      color: target.color,
+      ...target,
       edge: hit.edge,
-      pos:
-        hit.edge === 'left' || hit.edge === 'right'
-          ? hit.point.y
-          : hit.point.x,
+      pos: hit.edge === 'left' || hit.edge === 'right' ? hit.point.y : hit.point.x,
     })
   }
 
@@ -678,51 +566,25 @@ function drawBearingTicks(
       const prev = clusters[clusters.length - 1]
       if (prev && tick.pos - prev.pos <= TICK_CLUSTER_PX) {
         prev.count += 1
-        if (
-          CATEGORY_PRIORITY[tick.category] > CATEGORY_PRIORITY[prev.category]
-        ) {
+        if (CATEGORY_PRIORITY[tick.category] > CATEGORY_PRIORITY[prev.category]) {
           prev.category = tick.category
           prev.nodeId = tick.nodeId
           prev.label = tick.label
           prev.color = tick.color
         }
       } else {
-        clusters.push({
-          nodeId: tick.nodeId,
-          label: tick.label,
-          count: 1,
-          category: tick.category,
-          color: tick.color,
-          edge,
-          pos: tick.pos,
-        })
+        clusters.push({ ...tick, count: 1 })
       }
     }
 
     for (const cluster of clusters) {
-      const displayLabel =
-        cluster.count > 1
-          ? `${cluster.label} +${cluster.count - 1}`
-          : cluster.label
+      const displayLabel = cluster.count > 1 ? `${cluster.label} +${cluster.count - 1}` : cluster.label
 
+      const start = Math.round(cluster.pos - 4)
       const tickRect: Rect =
-        edge === 'left'
-          ? { x: 2, y: Math.round(cluster.pos - 4), width: 2, height: 8 }
-          : edge === 'right'
-            ? {
-                x: viewport.width - 4,
-                y: Math.round(cluster.pos - 4),
-                width: 2,
-                height: 8,
-              }
-            : edge === 'top'
-              ? { x: Math.round(cluster.pos - 4), y: 2, width: 8, height: 2 }
-              : {
-                  x: Math.round(cluster.pos - 4),
-                  y: viewport.height - 4,
-                  width: 8,
-                  height: 2,
-                }
+        edge === 'left' || edge === 'right'
+          ? { x: edge === 'left' ? 2 : viewport.width - 4, y: start, width: 2, height: 8 }
+          : { x: start, y: edge === 'top' ? 2 : viewport.height - 4, width: 8, height: 2 }
 
       // Comfortable 14x14px hit rect centered over the 2x8px tick.
       const hitRect: Rect = {
@@ -752,10 +614,7 @@ function drawBearingTicks(
         rect: hitRect,
       })
 
-      if (
-        scene.hoveredScreenPoint &&
-        contains(hitRect, scene.hoveredScreenPoint)
-      ) {
+      if (scene.hoveredScreenPoint && contains(hitRect, scene.hoveredScreenPoint)) {
         hoveredCluster = {
           cluster: { ...cluster, label: displayLabel },
           tickRect,
@@ -796,18 +655,13 @@ function drawBearingTicks(
     const labelRect: Rect = { x: lx, y: ly, width: labelW, height: labelH }
     drawCrispRect(ctx, labelRect, {
       fill: tokens.surface,
-      stroke:
-        cluster.category === 'hygiene' ? tokens.danger : tokens.borderStrong,
+      stroke: cluster.category === 'hygiene' ? tokens.danger : tokens.borderStrong,
       lineWidth: 1,
     })
     ctx.fillStyle = tokens.foreground
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(
-      text,
-      labelRect.x + labelRect.width / 2,
-      labelRect.y + labelRect.height / 2 + 0.5,
-    )
+    ctx.fillText(text, labelRect.x + labelRect.width / 2, labelRect.y + labelRect.height / 2 + 0.5)
     ctx.restore()
   }
 }

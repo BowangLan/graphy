@@ -1,3 +1,4 @@
+import type { PivotMatrixConfig } from '../../graph/layouts'
 import {
   isEntityNode,
   isEntityNodeType,
@@ -8,13 +9,80 @@ import {
 } from '../../graph/model'
 import { getEntityTypeConfig } from '../../graph/node-types'
 import {
+  findAllSimplePaths,
   getEntityProperty,
   getNodeDisplayLabel,
   getTypePropertyStats,
   type QueryToken,
   type TopologyLensId,
 } from '../../graph/queries'
-import type { CurtainMode, SummonState } from '../state/explore'
+import type { ExploreState, ExploreMode, CurtainMode, SummonState } from '../state/explore'
+
+export function countRibbonPaths(
+  doc: MindMapDocument,
+  mode: ExploreMode,
+  {
+    applyViewFilterInInspection,
+    hiddenTypes,
+    revealOverrideNodeIds,
+    hiddenEdgeLabels,
+  }: Pick<
+    ExploreState,
+    'applyViewFilterInInspection' | 'hiddenTypes' | 'revealOverrideNodeIds' | 'hiddenEdgeLabels'
+  >,
+) {
+  if (mode?.kind !== 'ribbon' || mode.mode !== 'paths' || mode.seedIds.length < 2) return 0
+  const filtered =
+    applyViewFilterInInspection && (hiddenTypes.size || hiddenEdgeLabels.size)
+      ? {
+          ...doc,
+          nodes: doc.nodes.filter((node) => !hiddenTypes.has(node.type) || revealOverrideNodeIds.has(node.id)),
+          edges: doc.edges.filter((edge) => !hiddenEdgeLabels.has(edge.label ?? '')),
+        }
+      : doc
+  return findAllSimplePaths(filtered, mode.seedIds[0], mode.seedIds[1], {
+    maxHops: mode.maxHops,
+    directed: mode.directed,
+  }).length
+}
+
+export function findPairEdge(doc: MindMapDocument, a: string, b: string) {
+  return doc.edges.find(
+    ({ from, to }) => (from.nodeId === a && to.nodeId === b) || (from.nodeId === b && to.nodeId === a),
+  )
+}
+
+export function entityOptions(doc: MindMapDocument, includeUnknown = false) {
+  const counts = new Map<EntityNodeType, number>()
+  const types = doc.entityTypes ?? []
+  for (const node of doc.nodes) {
+    if (isEntityNode(node)) counts.set(node.type, (counts.get(node.type) ?? 0) + 1)
+  }
+  const options = types.map(({ type, label }) => ({
+    value: type,
+    label: `${label} (${counts.get(type) ?? 0})`,
+  }))
+  if (includeUnknown) {
+    for (const [value, count] of counts) {
+      if (!types.some((t) => t.type === value)) {
+        options.push({ value, label: `${getEntityTypeLabel(doc, value)} (${count})` })
+      }
+    }
+  }
+  return options
+}
+
+export function axisProperties(doc: MindMapDocument, type: EntityNodeType, timeline: boolean) {
+  const stats = getTypePropertyStats(doc, type)
+  if (!timeline) return stats
+  const date = /year|date|quarter|month|released/i
+  return [...stats].sort(
+    (a, b) =>
+      Number(date.test(b.key)) - Number(date.test(a.key)) ||
+      Number(b.isNumeric) - Number(a.isNumeric) ||
+      b.coverage - a.coverage,
+  )
+}
 
 export type LensMeta = {
   id: TopologyLensId
@@ -75,15 +143,9 @@ export const CURTAIN_OPTIONS: readonly {
   { value: 'all', label: 'All', hint: 'Show every edge' },
 ]
 
-export function getEntityTypeLabel(
-  doc: MindMapDocument,
-  type: NodeType,
-): string {
+export function getEntityTypeLabel(doc: MindMapDocument, type: NodeType): string {
   if (!isEntityNodeType(type)) return 'Text'
-  return (
-    getEntityTypeConfig(doc.entityTypes, type)?.label ??
-    type.slice('entity:'.length)
-  )
+  return getEntityTypeConfig(doc.entityTypes, type)?.label ?? type.slice('entity:'.length)
 }
 
 export function formatQueryToken(token: QueryToken): string {
@@ -101,20 +163,14 @@ export function formatQueryToken(token: QueryToken): string {
   }
 }
 
-export function removeQueryTokenAt(
-  tokens: readonly QueryToken[],
-  index: number,
-): string {
+export function removeQueryTokenAt(tokens: readonly QueryToken[], index: number): string {
   return tokens
     .filter((_, i) => i !== index)
     .map(formatQueryToken)
     .join(' ')
 }
 
-export function getMatchedPropertyHint(
-  node: MindMapNode,
-  tokens: readonly QueryToken[],
-): string | null {
+export function getMatchedPropertyHint(node: MindMapNode, tokens: readonly QueryToken[]): string | null {
   if (!isEntityNode(node)) return null
 
   for (const token of tokens) {
@@ -129,9 +185,7 @@ export function getMatchedPropertyHint(
       const needle = token.value.trim().toLowerCase()
       if (!needle) continue
       const matched = node.data.properties.find(
-        (prop) =>
-          prop.key.toLowerCase().includes(needle) ||
-          prop.value.toLowerCase().includes(needle),
+        (prop) => prop.key.toLowerCase().includes(needle) || prop.value.toLowerCase().includes(needle),
       )
       if (matched) return `${matched.key}: ${matched.value}`
     }
@@ -159,9 +213,7 @@ export function getDefaultAxisSelection(
     // Prefer a type with a `year` or date-like numeric property (e.g. Paper · year).
     for (const type of allTypes) {
       const stats = getTypePropertyStats(doc, type)
-      const yearStat = stats.find((s) =>
-        /year|date|quarter|month|released/i.test(s.key),
-      )
+      const yearStat = stats.find((s) => /year|date|quarter|month|released/i.test(s.key))
       if (yearStat) return { entityType: type, propertyKey: yearStat.key }
     }
     for (const type of allTypes) {
@@ -173,9 +225,7 @@ export function getDefaultAxisSelection(
     // Prefer categorical grouping keys (stage, tier, status, segment, category).
     for (const type of allTypes) {
       const stats = getTypePropertyStats(doc, type)
-      const stageStat = stats.find((s) =>
-        /^(stage|tier|status|segment|category|role|phase)$/i.test(s.key),
-      )
+      const stageStat = stats.find((s) => /^(stage|tier|status|segment|category|role|phase)$/i.test(s.key))
       if (stageStat) return { entityType: type, propertyKey: stageStat.key }
     }
     for (const type of allTypes) {
@@ -204,10 +254,7 @@ export type AxisKeyOption = {
  * Returns direct property keys and 1–2 hop neighbor dot-notation keys
  * (e.g. `Company.segment`) for Card Grid pivot axes.
  */
-export function getDotPropertyOptions(
-  doc: MindMapDocument,
-  entityType: EntityNodeType,
-): AxisKeyOption[] {
+export function getDotPropertyOptions(doc: MindMapDocument, entityType: EntityNodeType): AxisKeyOption[] {
   const options: AxisKeyOption[] = []
   const seen = new Set<string>()
 
@@ -236,9 +283,7 @@ export function getDotPropertyOptions(
   }
 
   const neighborTypes = new Set<EntityNodeType>()
-  const seeds = doc.nodes.filter(
-    (node) => isEntityNode(node) && node.type === entityType,
-  )
+  const seeds = doc.nodes.filter((node) => isEntityNode(node) && node.type === entityType)
   for (const seed of seeds) {
     const visited = new Set<string>([seed.id])
     let frontier = [seed.id]
@@ -275,34 +320,12 @@ export function getDotPropertyOptions(
   return options
 }
 
-export type PivotPreset =
-  | {
-      id: string
-      label: string
-      mode: 'card-grid'
-      entityType: EntityNodeType
-      colKey: string
-      rowKey: string
-    }
-  | {
-      id: string
-      label: string
-      mode: 'relation-matrix'
-      rowType: EntityNodeType
-      colType: EntityNodeType
-      maxHops: 1 | 2
-    }
+export type PivotPreset = PivotMatrixConfig & { id: string; label: string }
 
-function findTypeBySlugOrLabel(
-  doc: MindMapDocument,
-  needle: string,
-): EntityNodeType | null {
+function findTypeBySlugOrLabel(doc: MindMapDocument, needle: string): EntityNodeType | null {
   const lower = needle.toLowerCase()
   for (const config of doc.entityTypes ?? []) {
-    if (
-      config.label.toLowerCase() === lower ||
-      config.type.slice('entity:'.length).toLowerCase() === lower
-    ) {
+    if (config.label.toLowerCase() === lower || config.type.slice('entity:'.length).toLowerCase() === lower) {
       return config.type
     }
   }
@@ -377,10 +400,7 @@ export function getPivotPresets(doc: MindMapDocument): PivotPreset[] {
 }
 
 /** Filters and ranks candidate target nodes for Magnetic Summon Strip. */
-export function getSummonCandidates(
-  doc: MindMapDocument,
-  summon: SummonState,
-): MindMapNode[] {
+export function getSummonCandidates(doc: MindMapDocument, summon: SummonState): MindMapNode[] {
   const connected = new Set<string>([summon.sourceId])
   for (const edge of doc.edges) {
     if (edge.from.nodeId === summon.sourceId) connected.add(edge.to.nodeId)
@@ -397,9 +417,7 @@ export function getSummonCandidates(
     if (typeLabel.includes(needle)) return true
     if (isEntityNode(node)) {
       return node.data.properties.some(
-        (prop) =>
-          prop.key.toLowerCase().includes(needle) ||
-          prop.value.toLowerCase().includes(needle),
+        (prop) => prop.key.toLowerCase().includes(needle) || prop.value.toLowerCase().includes(needle),
       )
     }
     return false

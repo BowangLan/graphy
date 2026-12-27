@@ -1,10 +1,10 @@
-import { memo, useEffect, useMemo } from 'react'
+import { memo } from 'react'
 import { Menu, MenuContent } from '../../components/ui/menu'
 import type { Point } from '../../geometry'
 import type { LayoutType } from '../../graph/layouts'
 import type { NodeType } from '../../graph/model'
 import type { AxisLaneDropTarget } from '../hooks/use-explore-controller'
-import { useReturnFocus } from '../hooks/use-return-focus'
+import { useMenuAnchor } from '../hooks/use-menu-anchor'
 import { ArrangePreviewContextMenuItems } from './ArrangePreviewContextMenuItems'
 import { BackgroundContextMenuItems } from './BackgroundContextMenuItems'
 import { EdgeContextMenuItems } from './EdgeContextMenuItems'
@@ -20,11 +20,7 @@ export type CanvasContextMenuProps = {
   visibleNodeIds: ReadonlySet<string> | null
   /** Whether nodes stay where the user puts them. */
   isFreeform: boolean
-  onAddNodeAt: (
-    point: Point,
-    type: NodeType,
-    lane?: AxisLaneDropTarget | null,
-  ) => void
+  onAddNodeAt: (point: Point, type: NodeType, lane?: AxisLaneDropTarget | null) => void
   onAddChild: (nodeId: string) => void
   onAddSibling: (nodeId: string) => void
   onAddParent: (nodeId: string) => void
@@ -36,16 +32,8 @@ export type CanvasContextMenuProps = {
   onFindPaths: (fromId: string, toId: string) => void
   onUnrollRibbon: () => void
   onCompare: (nodeIds: readonly string[]) => void
-  onExpandHops: (
-    seedIds: readonly string[],
-    hops: 1 | 2 | 3,
-    direction: 'in' | 'out' | 'both',
-  ) => void
-  onConnectPair: (
-    fromNodeId: string,
-    toNodeId: string,
-    anchorPoint: { x: number; y: number },
-  ) => void
+  onExpandHops: (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both') => void
+  onConnectPair: (fromNodeId: string, toNodeId: string, anchorPoint: { x: number; y: number }) => void
   onEditEdgeLabel: (edgeId: string, anchorPoint: { x: number; y: number }) => void
   onJumpToNode: (nodeId: string) => void
   onDismissProxy: (nodeId: string) => void
@@ -64,56 +52,9 @@ export type CanvasContextMenuProps = {
 export const CanvasContextMenu = memo(function CanvasContextMenu({
   state,
   onClose,
-  activeType,
-  visibleNodeIds,
-  isFreeform,
-  onAddNodeAt,
-  onAddChild,
-  onAddSibling,
-  onAddParent,
-  onRevealNode,
-  onFitNodes,
-  onShowAll,
-  onResetZoom,
-  onTrace,
-  onFindPaths,
-  onUnrollRibbon,
-  onCompare,
-  onExpandHops,
-  onConnectPair,
-  onEditEdgeLabel,
-  onJumpToNode,
-  onDismissProxy,
-  onPreviewArrange,
-  onApplyArrangePreview,
-  onCancelArrangePreview,
-  onOpenTypes,
-  onOpenHelp,
-  onOpenSettings,
+  ...actions
 }: CanvasContextMenuProps) {
-  const isOpen = state !== null
-  const finalFocus = useReturnFocus(isOpen)
-
-  // Close if the user scrolls/zooms the canvas or resizes the window while open.
-  useEffect(() => {
-    if (!isOpen) return
-    const handleDismiss = () => onClose()
-    window.addEventListener('wheel', handleDismiss, { passive: true })
-    window.addEventListener('resize', handleDismiss)
-    return () => {
-      window.removeEventListener('wheel', handleDismiss)
-      window.removeEventListener('resize', handleDismiss)
-    }
-  }, [isOpen, onClose])
-
-  const virtualAnchor = useMemo(() => {
-    if (!state) return null
-    const { x, y, width, height } = state.anchorRect
-    return {
-      getBoundingClientRect: () => DOMRect.fromRect({ x, y, width, height }),
-    }
-  }, [state])
-
+  const { finalFocus, virtualAnchor } = useMenuAnchor(state?.anchorRect, onClose)
   if (!state || !virtualAnchor) return null
 
   const { target, anchorRect, fromActionBarNodeId } = state
@@ -136,78 +77,28 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
         finalFocus={finalFocus}
         className="min-w-52"
       >
-        {target.kind === 'node' && (
-          <NodeContextMenuItems
-            nodeId={target.nodeId}
-            onAddChild={onAddChild}
-            onAddSibling={onAddSibling}
-            onAddParent={onAddParent}
-            onFitNodes={onFitNodes}
-            onTrace={onTrace}
-            onExpandHops={onExpandHops}
-            onOpenTypes={onOpenTypes}
-          />
-        )}
-
+        {target.kind === 'node' && <NodeContextMenuItems {...actions} nodeId={target.nodeId} />}
         {target.kind === 'multi-node' && (
           <MultiNodeContextMenuItems
+            {...actions}
             nodeIds={target.nodeIds}
             clickedNodeId={target.clickedNodeId}
-            isFreeform={isFreeform}
             anchorPoint={anchorPoint}
-            onFitNodes={onFitNodes}
-            onFindPaths={onFindPaths}
-            onUnrollRibbon={onUnrollRibbon}
-            onCompare={onCompare}
-            onExpandHops={onExpandHops}
-            onConnectPair={onConnectPair}
-            onOpenTypes={onOpenTypes}
           />
         )}
-
-        {target.kind === 'proxy' && (
-          <ProxyContextMenuItems
-            realNodeId={target.realNodeId}
-            onJumpToNode={onJumpToNode}
-            onDismissProxy={onDismissProxy}
-            onTrace={onTrace}
-          />
-        )}
-
+        {target.kind === 'proxy' && <ProxyContextMenuItems {...actions} realNodeId={target.realNodeId} />}
         {target.kind === 'edge' && (
           <EdgeContextMenuItems
+            {...actions}
             edgeId={target.edgeId}
             anchorPoint={anchorPoint}
-            onEditLabel={onEditEdgeLabel}
-            onRevealNode={onRevealNode}
-            onFitNodes={onFitNodes}
+            onEditLabel={actions.onEditEdgeLabel}
           />
         )}
-
         {target.kind === 'canvas' && (
-          <BackgroundContextMenuItems
-            worldPoint={target.worldPoint}
-            axisLane={target.axisLane}
-            activeType={activeType}
-            visibleNodeIds={visibleNodeIds}
-            onAddNodeAt={onAddNodeAt}
-            onShowAll={onShowAll}
-            onFitNodes={onFitNodes}
-            onResetZoom={onResetZoom}
-            onPreviewArrange={onPreviewArrange}
-            onOpenTypes={onOpenTypes}
-            onOpenHelp={onOpenHelp}
-            onOpenSettings={onOpenSettings}
-          />
+          <BackgroundContextMenuItems {...actions} worldPoint={target.worldPoint} axisLane={target.axisLane} />
         )}
-
-        {target.kind === 'arrange-preview' && (
-          <ArrangePreviewContextMenuItems
-            onApplyArrangePreview={onApplyArrangePreview}
-            onCancelArrangePreview={onCancelArrangePreview}
-            onPreviewArrange={onPreviewArrange}
-          />
-        )}
+        {target.kind === 'arrange-preview' && <ArrangePreviewContextMenuItems {...actions} />}
       </MenuContent>
     </Menu>
   )

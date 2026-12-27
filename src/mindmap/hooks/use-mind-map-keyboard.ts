@@ -1,14 +1,9 @@
 import type { Point } from '../../geometry'
 import { isEntityNode } from '../../graph/model'
 import * as ops from '../../graph/operations'
-import { findAllSimplePaths } from '../../graph/queries'
 import { getSelectedNodeIds } from '../../graph/state'
-import { getEntityTypeLabel } from '../explore/explore-helpers'
-import {
-  GRAPH_VIEW_ID,
-  useExploreStore,
-  type GroupSummary,
-} from '../state/explore'
+import { countRibbonPaths, getEntityTypeLabel } from '../explore/explore-helpers'
+import { GRAPH_VIEW_ID, useExploreStore, type GroupSummary } from '../state/explore'
 import { useSettings } from '../state/settings'
 import { useMindMapStore } from '../state/store'
 
@@ -30,11 +25,7 @@ type Options = {
   onOpenSettings: () => void
   onCompare: (nodeIds: readonly string[]) => void
   onUnrollRibbon: () => void
-  onExpandHops: (
-    seedIds: readonly string[],
-    hops: 1 | 2 | 3,
-    direction: 'in' | 'out' | 'both',
-  ) => void
+  onExpandHops: (seedIds: readonly string[], hops: 1 | 2 | 3, direction: 'in' | 'out' | 'both') => void
   onCancelArrangePreview?: () => void
   onFocusGroup?: (group: GroupSummary) => void
   onFitAllGroups?: () => void
@@ -76,75 +67,28 @@ export function useMindMapKeyboard({
 
     // Stepwise Escape unwind (works regardless of selection state).
     if (event.key === 'Escape') {
-      if (cancelConnection()) {
-        event.preventDefault()
-        return
-      }
-      if (explore.arrangePreview !== null) {
-        if (onCancelArrangePreview) {
-          onCancelArrangePreview()
-        } else {
-          explore.setArrangePreview(null)
-        }
-        event.preventDefault()
-        return
-      }
-      if (explore.summon !== null) {
-        explore.closeSummon()
-        event.preventDefault()
-        return
-      }
-      if (explore.pulledProxyIds.length > 0) {
-        explore.clearProxies()
-        event.preventDefault()
-        return
-      }
-      if (explore.unfoldedNodeId !== null) {
-        explore.setUnfoldedNode(null)
-        event.preventDefault()
-        return
-      }
-      if (explore.activeInspection !== null) {
-        explore.clearInspection()
-        event.preventDefault()
-        return
-      }
-      // Leave a focus layout started with Ctrl/Cmd+Enter, but stay selected.
-      if (
+      if (cancelConnection()) return event.preventDefault()
+      if (explore.arrangePreview) {
+        if (onCancelArrangePreview) onCancelArrangePreview()
+        else explore.setArrangePreview(null)
+      } else if (explore.summon) explore.closeSummon()
+      else if (explore.pulledProxyIds.length) explore.clearProxies()
+      else if (explore.unfoldedNodeId !== null) explore.setUnfoldedNode(null)
+      else if (explore.activeInspection) explore.clearInspection()
+      else if (
         selection?.kind === 'nodes' &&
         selection.focused &&
         useSettings.getState().focusBehavior === 'highlight'
       ) {
+        // Leave a focus layout started with Ctrl/Cmd+Enter, but stay selected.
         run(ops.toggleFocus())
-        event.preventDefault()
-        return
-      }
-      if (explore.activeLens !== null) {
-        explore.setActiveLens(null)
-        event.preventDefault()
-        return
-      }
-      if (explore.workingSetIds.size > 0) {
-        explore.clearWorkingSet()
-        event.preventDefault()
-        return
-      }
-      if (explore.soloGroupId !== null) {
-        explore.setSoloGroupId(null)
-        event.preventDefault()
-        return
-      }
-      if (explore.walkAnchor !== null) {
-        explore.setWalkAnchor(null)
-        event.preventDefault()
-        return
-      }
-      if (selection) {
-        run(ops.select(null))
-        event.preventDefault()
-        return
-      }
-      return
+      } else if (explore.activeLens) explore.setActiveLens(null)
+      else if (explore.workingSetIds.size) explore.clearWorkingSet()
+      else if (explore.soloGroupId !== null) explore.setSoloGroupId(null)
+      else if (explore.walkAnchor) explore.setWalkAnchor(null)
+      else if (selection) run(ops.select(null))
+      else return
+      return event.preventDefault()
     }
 
     // Command / Ctrl chords
@@ -200,11 +144,7 @@ export function useMindMapKeyboard({
     const id = selectedIds.at(-1)
 
     // Alt+Left / Alt+Right traverses incoming/outgoing connected neighbors along edges.
-    if (
-      event.altKey &&
-      (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
-      id
-    ) {
+    if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && id) {
       const hiddenLabels = explore.hiddenEdgeLabels
       const neighbors: string[] = []
       for (const edge of document.edges) {
@@ -246,16 +186,10 @@ export function useMindMapKeyboard({
       onFocusGroup
     ) {
       const groups = explore.stageGroups
-      const curIdx = explore.activeGroupId
-        ? groups.findIndex((g) => g.id === explore.activeGroupId)
-        : -1
+      const curIdx = explore.activeGroupId ? groups.findIndex((g) => g.id === explore.activeGroupId) : -1
       const delta = event.key === ',' ? -1 : 1
       const nextIdx =
-        curIdx === -1
-          ? delta > 0
-            ? 0
-            : groups.length - 1
-          : (curIdx + delta + groups.length) % groups.length
+        curIdx === -1 ? (delta > 0 ? 0 : groups.length - 1) : (curIdx + delta + groups.length) % groups.length
       const target = groups[nextIdx]
       if (target) {
         explore.setActiveGroupId(target.id)
@@ -265,12 +199,7 @@ export function useMindMapKeyboard({
       return
     }
 
-    if (
-      /^[0-9]$/.test(event.key) &&
-      !event.repeat &&
-      !event.shiftKey &&
-      explore.stageGroups.length >= 2
-    ) {
+    if (/^[0-9]$/.test(event.key) && !event.repeat && !event.shiftKey && explore.stageGroups.length >= 2) {
       if (event.key === '0') {
         explore.setActiveGroupId(null)
         onFitAllGroups?.()
@@ -312,16 +241,10 @@ export function useMindMapKeyboard({
     }
 
     if (lower === 't' && !event.repeat) {
-      const selectedNode = id
-        ? document.nodes.find((node) => node.id === id)
-        : undefined
+      const selectedNode = id ? document.nodes.find((node) => node.id === id) : undefined
       if (explore.activeMode?.kind === 'sheet') {
         const currentType = explore.activeMode.entityType
-        if (
-          selectedNode &&
-          isEntityNode(selectedNode) &&
-          selectedNode.type !== currentType
-        ) {
+        if (selectedNode && isEntityNode(selectedNode) && selectedNode.type !== currentType) {
           explore.openOrSelectSheetView(
             selectedNode.type,
             getEntityTypeLabel(document, selectedNode.type),
@@ -349,10 +272,7 @@ export function useMindMapKeyboard({
       if (explore.activeMode?.kind === 'gravity') {
         explore.setActiveMode((prev) => {
           if (prev?.kind !== 'gravity') return prev
-          const nextDepth = Math.max(
-            0,
-            Math.min(3, prev.hopDepth + dir),
-          ) as 0 | 1 | 2 | 3
+          const nextDepth = Math.max(0, Math.min(3, prev.hopDepth + dir)) as 0 | 1 | 2 | 3
           return { ...prev, hopDepth: nextDepth }
         })
         event.preventDefault()
@@ -363,40 +283,7 @@ export function useMindMapKeyboard({
         explore.activeMode.mode === 'paths' &&
         explore.activeMode.seedIds.length >= 2
       ) {
-        const docForPaths =
-          explore.applyViewFilterInInspection &&
-          (explore.hiddenTypes.size > 0 || explore.hiddenEdgeLabels.size > 0)
-            ? {
-                ...document,
-                nodes: document.nodes.filter(
-                  (node) =>
-                    !explore.hiddenTypes.has(node.type) ||
-                    explore.revealOverrideNodeIds.has(node.id),
-                ),
-                edges: document.edges.filter(
-                  (edge) => !explore.hiddenEdgeLabels.has(edge.label ?? ''),
-                ),
-              }
-            : document
-        const count = findAllSimplePaths(
-          docForPaths,
-          explore.activeMode.seedIds[0],
-          explore.activeMode.seedIds[1],
-          {
-            maxHops: explore.activeMode.maxHops,
-            directed: explore.activeMode.directed,
-          },
-        ).length
-        if (count > 1) {
-          explore.setActiveMode((prev) =>
-            prev?.kind === 'ribbon'
-              ? {
-                  ...prev,
-                  activePathIndex: (prev.activePathIndex + dir + count) % count,
-                }
-              : prev,
-          )
-        }
+        explore.stepRibbon(dir, countRibbonPaths(document, explore.activeMode, explore))
         event.preventDefault()
         return
       }
@@ -447,15 +334,7 @@ export function useMindMapKeyboard({
     } else if (event.key === 'Enter' && !event.shiftKey) {
       if (canAdd && run(ops.addSibling(id))) revealSelection()
     } else if (ARROWS[event.key]) {
-      if (
-        run(
-          ops.selectInDirection(
-            ARROWS[event.key],
-            visibleNodeIds ?? undefined,
-            shown,
-          ),
-        )
-      ) {
+      if (run(ops.selectInDirection(ARROWS[event.key], visibleNodeIds ?? undefined, shown))) {
         revealSelection()
       }
     } else {

@@ -20,8 +20,7 @@ import {
   NotesIcon,
   UnfoldIcon,
 } from '../../components/ui/icons'
-import { Kbd } from '../../components/ui/kbd'
-import { Tooltip } from '../../components/ui/tooltip'
+import { NodeAction } from './NodeAction'
 import { isEntityNode } from '../../graph/model'
 import * as ops from '../../graph/operations'
 import { getSelectedNodeIds } from '../../graph/state'
@@ -32,9 +31,6 @@ import { computeActionBarPlacement, MOD_KEY } from './types'
 const HOVER_LEAVE_MS = 180
 const MIN_HOVER_ZOOM = 0.4
 const MIN_SELECT_ZOOM = 0.25
-
-const BAR_BUTTON_CLASS =
-  'relative flex size-8 shrink-0 items-center justify-center text-muted transition-colors hover:bg-hover hover:text-foreground focus-visible:text-foreground'
 
 type Props = {
   canvasRef: RefObject<CanvasHandle | null>
@@ -49,10 +45,7 @@ type Props = {
   /** Node ID whose More Actions menu was opened from this bar. */
   moreMenuNodeId: string | null
   onAddChild: (nodeId: string) => void
-  onOpenMoreMenu: (
-    nodeId: string,
-    anchorRect: { x: number; y: number; width: number; height: number },
-  ) => void
+  onOpenMoreMenu: (nodeId: string, anchorRect: { x: number; y: number; width: number; height: number }) => void
   onRegisterSync: (fn: (() => void) | null) => void
 }
 
@@ -83,21 +76,11 @@ export const NodeActionBar = memo(function NodeActionBar({
   const summon = useExploreStore((state) => state.summon)
   const activeLens = useExploreStore((state) => state.activeLens)
   const workingSetSize = useExploreStore((state) => state.workingSetIds.size)
-  const toggleUnfoldedNode = useExploreStore(
-    (state) => state.toggleUnfoldedNode,
-  )
-  const setFullNotesNode = useExploreStore((state) => state.setFullNotesNode)
-  const openSummon = useExploreStore((state) => state.openSummon)
-  const clearInspection = useExploreStore((state) => state.clearInspection)
+  const { toggleUnfoldedNode, setFullNotesNode, openSummon, clearInspection } = useExploreStore.getState()
 
   const selectedIds = getSelectedNodeIds(selection)
-  const singleSelectedId =
-    selection?.kind === 'nodes' && selectedIds.length === 1
-      ? selectedIds[0]
-      : null
-  const hasMultiOrEdgeSelection =
-    selection !== null &&
-    (selection.kind === 'edge' || selectedIds.length > 1)
+  const singleSelectedId = selection?.kind === 'nodes' && selectedIds.length === 1 ? selectedIds[0] : null
+  const hasMultiOrEdgeSelection = selection !== null && (selection.kind === 'edge' || selectedIds.length > 1)
 
   const isSuppressed =
     editing !== null ||
@@ -140,52 +123,29 @@ export const NodeActionBar = memo(function NodeActionBar({
       setStickyHoverId(null)
     }, HOVER_LEAVE_MS)
     return clearTimer
-  }, [
-    hoveredNodeId,
-    stickyHoverId,
-    isBarHovered,
-    isSuppressed,
-    moreMenuNodeId,
-    clearTimer,
-  ])
+  }, [hoveredNodeId, stickyHoverId, isBarHovered, isSuppressed, moreMenuNodeId, clearTimer])
 
-  const effectiveHoverId = isSuppressed
-    ? null
-    : (hoveredNodeId ?? stickyHoverId)
+  const effectiveHoverId = isSuppressed ? null : (hoveredNodeId ?? stickyHoverId)
 
   // Target precedence: open More menu -> hovered node -> single-selected node.
-  const candidateId = isSuppressed
-    ? null
-    : (moreMenuNodeId ?? effectiveHoverId ?? singleSelectedId)
+  const candidateId = isSuppressed ? null : (moreMenuNodeId ?? effectiveHoverId ?? singleSelectedId)
 
-  const targetNode = candidateId
-    ? (nodes.find((node) => node.id === candidateId) ?? null)
-    : null
+  const targetNode = candidateId ? (nodes.find((node) => node.id === candidateId) ?? null) : null
 
   // Suppress on Pivot header tiles and on hover in Sheet view (densely stacked rows).
-  const isHoverOnly =
-    targetNode !== null &&
-    targetNode.id !== singleSelectedId &&
-    targetNode.id !== moreMenuNodeId
+  const isHoverOnly = targetNode !== null && targetNode.id !== singleSelectedId && targetNode.id !== moreMenuNodeId
   const isPivotHeaderTile =
     targetNode !== null &&
     layoutMode?.kind === 'pivot' &&
     layoutMode.mode === 'relation-matrix' &&
     layoutMode.colType === targetNode.type
   const isSheetHover =
-    targetNode !== null &&
-    isHoverOnly &&
-    layoutMode?.kind === 'sheet' &&
-    layoutMode.entityType === targetNode.type
+    targetNode !== null && isHoverOnly && layoutMode?.kind === 'sheet' && layoutMode.entityType === targetNode.type
 
-  const activeNode =
-    targetNode && !isPivotHeaderTile && !isSheetHover ? targetNode : null
+  const activeNode = targetNode && !isPivotHeaderTile && !isSheetHover ? targetNode : null
 
   const hasActiveStrip =
-    activeMode !== null ||
-    arrangePreview !== null ||
-    activeLens !== null ||
-    workingSetSize > 0
+    activeMode !== null || arrangePreview !== null || activeLens !== null || workingSetSize > 0
   const safeTop = hasActiveStrip ? 96 : 60
   const safeBottom = singleSelectedId !== null ? 60 : 16
 
@@ -201,8 +161,7 @@ export const NodeActionBar = memo(function NodeActionBar({
   const syncPosition = useCallback(() => {
     const el = barRef.current
     const canvas = canvasRef.current
-    const { nodeId, isHoverOnly: hoverOnly, safeTop: top, safeBottom: bottom, isMoreOpen } =
-      syncStateRef.current
+    const { nodeId, isHoverOnly: hoverOnly, safeTop: top, safeBottom: bottom, isMoreOpen } = syncStateRef.current
     if (!el || !canvas || !nodeId) return
 
     const hide = () => {
@@ -263,15 +222,7 @@ export const NodeActionBar = memo(function NodeActionBar({
     onRegisterSync(syncPosition)
     syncPosition()
     return () => onRegisterSync(null)
-  }, [
-    onRegisterSync,
-    syncPosition,
-    activeNode?.id,
-    isHoverOnly,
-    safeTop,
-    safeBottom,
-    moreMenuNodeId,
-  ])
+  }, [onRegisterSync, syncPosition, activeNode?.id, isHoverOnly, safeTop, safeBottom, moreMenuNodeId])
 
   if (!activeNode) return null
 
@@ -279,39 +230,14 @@ export const NodeActionBar = memo(function NodeActionBar({
   const isEntity = isEntityNode(activeNode)
   const isUnfolded = unfoldedNodeId === nodeId
   const hasNotes = isEntity && Boolean(activeNode.data.notes?.trim())
-  const canAddChild =
-    layoutMode === null ||
-    layoutMode.kind === 'gravity' ||
-    layoutMode.kind === 'ribbon'
+  const canAddChild = layoutMode === null || layoutMode.kind === 'gravity' || layoutMode.kind === 'ribbon'
   const isEmphasized = !isHoverOnly || moreMenuNodeId === nodeId
 
-  const preventFocusSteal = (event: MouseEvent) => event.preventDefault()
-
-  const handleEdit = () => {
-    run(ops.edit(nodeId))
-  }
-
+  const FoldToggleIcon = isUnfolded ? FoldIcon : UnfoldIcon
   const handleToggleUnfold = () => {
     if (!isEntity) return
     if (activeMode?.kind === 'compare') clearInspection()
     toggleUnfoldedNode(nodeId)
-  }
-
-  const handleOpenNotes = () => {
-    if (!isEntity) return
-    setFullNotesNode(nodeId)
-  }
-
-  const handleAddChild = () => {
-    onAddChild(nodeId)
-  }
-
-  const handleConnect = () => {
-    openSummon({ sourceId: nodeId, portId: 'right', direction: 'out' })
-  }
-
-  const handleDuplicate = () => {
-    run(ops.duplicateNodes([nodeId]))
   }
 
   const handleOpenMore = (event: MouseEvent<HTMLButtonElement>) => {
@@ -344,153 +270,51 @@ export const NodeActionBar = memo(function NodeActionBar({
         className="absolute right-0 left-0 h-3 group-data-[placement=above]/action-bar:top-full group-data-[placement=below]/action-bar:bottom-full"
       />
 
-      <Tooltip
-        label={
-          <span className="flex items-center gap-1.5">
-            <span>Edit</span>
-            {!isEntity && <Kbd>Space</Kbd>}
-          </span>
-        }
-      >
-        <button
-          type="button"
-          aria-label="Edit"
-          onMouseDown={preventFocusSteal}
-          onClick={handleEdit}
-          className={BAR_BUTTON_CLASS}
-        >
-          <EditIcon width={15} height={15} />
-        </button>
-      </Tooltip>
-
+      <NodeAction label="Edit" shortcut={isEntity ? undefined : 'Space'} onClick={() => run(ops.edit(nodeId))}>
+        <EditIcon width={15} height={15} />
+      </NodeAction>
       {isEntity && (
-        <Tooltip
-          label={
-            <span className="flex items-center gap-1.5">
-              <span>{isUnfolded ? 'Fold Card' : 'Unfold Card'}</span>
-              <Kbd>Space</Kbd>
-            </span>
-          }
-        >
-          <button
-            type="button"
-            aria-label={isUnfolded ? 'Fold Card' : 'Unfold Card'}
+        <>
+          <NodeAction
+            label={isUnfolded ? 'Fold Card' : 'Unfold Card'}
+            shortcut="Space"
             aria-pressed={isUnfolded}
-            onMouseDown={preventFocusSteal}
             onClick={handleToggleUnfold}
-            className={cn(
-              BAR_BUTTON_CLASS,
-              isUnfolded && 'bg-hover text-foreground',
-            )}
           >
-            {isUnfolded ? (
-              <FoldIcon width={15} height={15} />
-            ) : (
-              <UnfoldIcon width={15} height={15} />
-            )}
-          </button>
-        </Tooltip>
-      )}
-
-      {isEntity && (
-        <Tooltip label={hasNotes ? 'Edit Notes' : 'Add Notes'}>
-          <button
-            type="button"
-            aria-label={hasNotes ? 'Edit Notes' : 'Add Notes'}
-            onMouseDown={preventFocusSteal}
-            onClick={handleOpenNotes}
-            className={BAR_BUTTON_CLASS}
-          >
+            <FoldToggleIcon width={15} height={15} />
+          </NodeAction>
+          <NodeAction label={hasNotes ? 'Edit Notes' : 'Add Notes'} onClick={() => setFullNotesNode(nodeId)}>
             <NotesIcon width={15} height={15} />
-            {hasNotes && (
-              <span
-                aria-hidden="true"
-                className="absolute top-1.5 right-1.5 size-1 bg-foreground"
-              />
-            )}
-          </button>
-        </Tooltip>
+            {hasNotes && <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-1 bg-foreground" />}
+          </NodeAction>
+        </>
       )}
-
       {canAddChild && (
-        <Tooltip
-          label={
-            <span className="flex items-center gap-1.5">
-              <span>Add Child</span>
-              <Kbd>Tab</Kbd>
-            </span>
-          }
-        >
-          <button
-            type="button"
-            aria-label="Add Child"
-            onMouseDown={preventFocusSteal}
-            onClick={handleAddChild}
-            className={BAR_BUTTON_CLASS}
-          >
-            <AddChildIcon width={15} height={15} />
-          </button>
-        </Tooltip>
+        <NodeAction label="Add Child" shortcut="Tab" onClick={() => onAddChild(nodeId)}>
+          <AddChildIcon width={15} height={15} />
+        </NodeAction>
       )}
-
-      <Tooltip
-        label={
-          <span className="flex items-center gap-1.5">
-            <span>Connect</span>
-            <Kbd>C</Kbd>
-          </span>
-        }
+      <NodeAction
+        label="Connect"
+        shortcut="C"
+        onClick={() => openSummon({ sourceId: nodeId, portId: 'right', direction: 'out' })}
       >
-        <button
-          type="button"
-          aria-label="Connect"
-          onMouseDown={preventFocusSteal}
-          onClick={handleConnect}
-          className={BAR_BUTTON_CLASS}
-        >
-          <ConnectIcon width={15} height={15} />
-        </button>
-      </Tooltip>
-
+        <ConnectIcon width={15} height={15} />
+      </NodeAction>
       {!isEntity && (
-        <Tooltip
-          label={
-            <span className="flex items-center gap-1.5">
-              <span>Duplicate</span>
-              <Kbd>{MOD_KEY}D</Kbd>
-            </span>
-          }
-        >
-          <button
-            type="button"
-            aria-label="Duplicate"
-            onMouseDown={preventFocusSteal}
-            onClick={handleDuplicate}
-            className={BAR_BUTTON_CLASS}
-          >
-            <DuplicateIcon width={15} height={15} />
-          </button>
-        </Tooltip>
+        <NodeAction label="Duplicate" shortcut={MOD_KEY + 'D'} onClick={() => run(ops.duplicateNodes([nodeId]))}>
+          <DuplicateIcon width={15} height={15} />
+        </NodeAction>
       )}
-
       <span aria-hidden="true" className="h-5 w-px bg-border" />
-
-      <Tooltip label="More Actions">
-        <button
-          type="button"
-          aria-label="More Actions"
-          aria-haspopup="menu"
-          aria-expanded={moreMenuNodeId === nodeId}
-          onMouseDown={preventFocusSteal}
-          onClick={handleOpenMore}
-          className={cn(
-            BAR_BUTTON_CLASS,
-            moreMenuNodeId === nodeId && 'bg-hover text-foreground',
-          )}
-        >
-          <MoreHorizontalIcon width={15} height={15} />
-        </button>
-      </Tooltip>
+      <NodeAction
+        label="More Actions"
+        aria-haspopup="menu"
+        aria-expanded={moreMenuNodeId === nodeId}
+        onClick={handleOpenMore}
+      >
+        <MoreHorizontalIcon width={15} height={15} />
+      </NodeAction>
     </div>
   )
 })

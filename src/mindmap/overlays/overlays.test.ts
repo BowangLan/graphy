@@ -251,3 +251,32 @@ describe('unified Group chrome rendering & hit registration', () => {
     }
   })
 })
+
+it('registers group sort targets independently of the sheet header fallback', () => {
+  const hits = createHitRegistry()
+  const ctx = {
+    save() {}, restore() {}, fillRect() {}, strokeRect() {}, setLineDash() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillText() {},
+    measureText: () => ({ width: 20 }),
+  } as unknown as CanvasRenderingContext2D
+  const rect = { x: 0, y: 0, width: 200, height: 30 }
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
+  try {
+    drawWorldUnderlay(ctx, {
+      groups: [{
+        id: 'people', kind: 'entity-type', entityType: 'entity:person', label: 'Person',
+        count: 0, nodeIds: [], itemStyle: 'table', isDirty: false, draggable: false, supportsItemStyle: false,
+        rect: { ...rect, height: 90 }, headerRect: rect, tableHeaderRect: { ...rect, y: 30 },
+        columns: [
+          { x: 0, width: 100, key: '__label', label: 'Name' },
+          { x: 100, width: 100, key: 'count', label: 'Count', isRollup: true, rollupId: 'total' },
+        ],
+      }],
+    }, item => item, hits)
+    expect(hits.findWorldAt({ x: 150, y: 45 })).toMatchObject({
+      kind: 'group-sort', groupId: 'people', entityType: 'entity:person', key: 'count', rollupId: 'total',
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

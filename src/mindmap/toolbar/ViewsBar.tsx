@@ -1,13 +1,10 @@
+import { entityOptions } from '../explore/explore-helpers'
 import { memo, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { cn } from '../../components/ui/cn'
 import { Dialog, DialogContent } from '../../components/ui/dialog'
 import { Field } from '../../components/ui/field'
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  PlusIcon,
-} from '../../components/ui/icons'
+import { CheckIcon, ChevronDownIcon, PlusIcon } from '../../components/ui/icons'
 import { Input } from '../../components/ui/input'
 import {
   Menu,
@@ -20,8 +17,8 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from '../../components/ui/menu'
-import { Select, type SelectOption } from '../../components/ui/select'
-import { isEntityNode, type EntityNodeType } from '../../graph/model'
+import { Select } from '../../components/ui/select'
+import type { EntityNodeType } from '../../graph/model'
 import { Icon } from '../../icons/Icon'
 import { AxisConfigPopover } from '../explore/AxisConfigPopover'
 import { PivotConfigPopover } from '../explore/PivotConfigPopover'
@@ -34,12 +31,7 @@ import {
   type ViewKind,
 } from '../state/explore'
 import { useEntityTypes, useGraph } from '../state/store'
-import {
-  convertViewSpec,
-  describeView,
-  VIEW_KIND_LABELS,
-  VIEW_KINDS,
-} from './view-kinds'
+import { convertViewSpec, describeView, VIEW_KIND_LABELS, VIEW_KINDS } from './view-kinds'
 import { ViewKindIcon } from './ViewKindIcon'
 import { ViewNameDialog } from './ViewNameDialog'
 
@@ -52,20 +44,12 @@ export type ViewsBarProps = {
  * Renders a quiet `Graph ▾` menu in Calm Mode, and expands into a compact
  * segmented view strip once multiple views are pinned or a non-Graph view is active.
  */
-export const ViewsBar = memo(function ViewsBar({
-  onSelectView,
-}: ViewsBarProps) {
+export const ViewsBar = memo(function ViewsBar({ onSelectView }: ViewsBarProps) {
   const views = useExploreStore((state) => state.views)
   const activeViewId = useExploreStore((state) => state.activeViewId)
   const activeInspection = useExploreStore((state) => state.activeInspection)
-  const renameView = useExploreStore((state) => state.renameView)
-  const duplicateView = useExploreStore((state) => state.duplicateView)
-  const setViewPinned = useExploreStore((state) => state.setViewPinned)
-  const deleteView = useExploreStore((state) => state.deleteView)
-  const createView = useExploreStore((state) => state.createView)
-  const updateActiveViewSpec = useExploreStore(
-    (state) => state.updateActiveViewSpec,
-  )
+  const { renameView, duplicateView, setViewPinned, deleteView, createView, updateActiveViewSpec } =
+    useExploreStore.getState()
 
   const document = useGraph((graph) => graph.document)
   const entityTypes = useEntityTypes()
@@ -74,15 +58,11 @@ export const ViewsBar = memo(function ViewsBar({
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [lifecycleMenuOpen, setLifecycleMenuOpen] = useState(false)
 
-  const [axisDialog, setAxisDialog] = useState<'board' | 'timeline' | null>(
-    null,
-  )
+  const [axisDialog, setAxisDialog] = useState<'board' | 'timeline' | null>(null)
   const [pivotOpen, setPivotOpen] = useState(false)
 
   const [tableDialogOpen, setTableDialogOpen] = useState(false)
-  const [tableEntityType, setTableEntityType] = useState<EntityNodeType | null>(
-    null,
-  )
+  const [tableEntityType, setTableEntityType] = useState<EntityNodeType | null>(null)
   const [tableName, setTableName] = useState('')
 
   const [graphDialogOpen, setGraphDialogOpen] = useState(false)
@@ -96,14 +76,8 @@ export const ViewsBar = memo(function ViewsBar({
   const lifecycleFinalFocus = useReturnFocus(lifecycleMenuOpen)
   const tableFinalFocus = useReturnFocus(tableDialogOpen)
 
-  const pinnedViews = useMemo(
-    () => views.filter((view) => view.pinned),
-    [views],
-  )
-  const unpinnedViews = useMemo(
-    () => views.filter((view) => !view.pinned),
-    [views],
-  )
+  const pinnedViews = useMemo(() => views.filter((view) => view.pinned), [views])
+  const unpinnedViews = useMemo(() => views.filter((view) => !view.pinned), [views])
   const activeView = useMemo(
     () => views.find((view) => view.id === activeViewId) ?? views[0],
     [views, activeViewId],
@@ -112,31 +86,14 @@ export const ViewsBar = memo(function ViewsBar({
   const visibleTabs = useMemo<SavedView[]>(() => {
     const graphView = views.find((view) => view.id === GRAPH_VIEW_ID)
     const otherPinned = pinnedViews.filter((view) => view.id !== GRAPH_VIEW_ID)
-    const tabs: SavedView[] = graphView
-      ? [graphView, ...otherPinned]
-      : [...otherPinned]
-    if (
-      activeView &&
-      !activeView.pinned &&
-      !tabs.some((view) => view.id === activeView.id)
-    ) {
+    const tabs: SavedView[] = graphView ? [graphView, ...otherPinned] : [...otherPinned]
+    if (activeView && !activeView.pinned && !tabs.some((view) => view.id === activeView.id)) {
       tabs.push(activeView)
     }
     return tabs
   }, [views, pinnedViews, activeView])
 
-  const typeOptions = useMemo<SelectOption<EntityNodeType>[]>(() => {
-    const counts = new Map<EntityNodeType, number>()
-    for (const node of document.nodes) {
-      if (isEntityNode(node)) {
-        counts.set(node.type, (counts.get(node.type) ?? 0) + 1)
-      }
-    }
-    return entityTypes.map((entity) => ({
-      value: entity.type,
-      label: `${entity.label} (${counts.get(entity.type) ?? 0})`,
-    }))
-  }, [document.nodes, entityTypes])
+  const typeOptions = useMemo(() => entityOptions(document), [document])
 
   const hasEntityTypes = entityTypes.length > 0
   const effectiveTableType: EntityNodeType | null =
@@ -145,14 +102,11 @@ export const ViewsBar = memo(function ViewsBar({
       : (entityTypes[0]?.type ?? null)
 
   const effectiveTableLabel = useMemo(
-    () =>
-      entityTypes.find((entry) => entry.type === effectiveTableType)?.label ??
-      null,
+    () => entityTypes.find((entry) => entry.type === effectiveTableType)?.label ?? null,
     [entityTypes, effectiveTableType],
   )
 
-  const isCalmMode =
-    pinnedViews.length === 1 && activeView?.id === GRAPH_VIEW_ID
+  const isCalmMode = pinnedViews.length === 1 && activeView?.id === GRAPH_VIEW_ID
 
   const openTableDialog = () => {
     setTableEntityType(entityTypes[0]?.type ?? null)
@@ -162,9 +116,7 @@ export const ViewsBar = memo(function ViewsBar({
 
   const handleCreateTableView = () => {
     if (!effectiveTableType) return
-    const resolvedName =
-      tableName.trim() ||
-      (effectiveTableLabel ? `${effectiveTableLabel} Table` : '')
+    const resolvedName = tableName.trim() || (effectiveTableLabel ? `${effectiveTableLabel} Table` : '')
     const createdId = createView({
       name: resolvedName,
       spec: {
@@ -196,25 +148,17 @@ export const ViewsBar = memo(function ViewsBar({
       <MenuItem disabled={!hasEntityTypes} onClick={openTableDialog}>
         New Table View…
       </MenuItem>
-      <MenuItem
-        disabled={!hasEntityTypes}
-        onClick={() => setAxisDialog('board')}
-      >
+      <MenuItem disabled={!hasEntityTypes} onClick={() => setAxisDialog('board')}>
         New Board View…
       </MenuItem>
-      <MenuItem
-        disabled={!hasEntityTypes}
-        onClick={() => setAxisDialog('timeline')}
-      >
+      <MenuItem disabled={!hasEntityTypes} onClick={() => setAxisDialog('timeline')}>
         New Timeline View…
       </MenuItem>
       <MenuItem disabled={!hasEntityTypes} onClick={() => setPivotOpen(true)}>
         New Matrix View…
       </MenuItem>
       {!hasEntityTypes && (
-        <div className="px-2.5 py-1.5 text-xs text-muted">
-          Add an entity type to create structured views.
-        </div>
+        <div className="px-2.5 py-1.5 text-xs text-muted">Add an entity type to create structured views.</div>
       )}
     </>
   )
@@ -226,13 +170,7 @@ export const ViewsBar = memo(function ViewsBar({
         <MenuItem key={view.id} onClick={() => onSelectView(view.id)}>
           <span className="flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-1.5">
-              {isSelected ? (
-                <CheckIcon
-                  width={12}
-                  height={12}
-                  className="shrink-0 text-foreground"
-                />
-              ) : null}
+              {isSelected ? <CheckIcon width={12} height={12} className="shrink-0 text-foreground" /> : null}
               <span className="truncate">{view.name}</span>
             </span>
             <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
@@ -281,11 +219,7 @@ export const ViewsBar = memo(function ViewsBar({
 
             if (isActive && !isGraph) {
               return (
-                <Menu
-                  key={view.id}
-                  open={lifecycleMenuOpen}
-                  onOpenChange={setLifecycleMenuOpen}
-                >
+                <Menu key={view.id} open={lifecycleMenuOpen} onOpenChange={setLifecycleMenuOpen}>
                   <MenuTrigger
                     render={
                       <button
@@ -294,9 +228,7 @@ export const ViewsBar = memo(function ViewsBar({
                         title={describeView(view)}
                         className={cn(
                           'flex h-full items-center gap-1.5 px-2.5 text-sm font-medium whitespace-nowrap transition-colors select-none hover:bg-hover hover:text-foreground data-popup-open:bg-hover data-popup-open:text-foreground',
-                          activeInspection === null
-                            ? 'bg-hover text-foreground'
-                            : 'bg-hover/60 text-muted',
+                          activeInspection === null ? 'bg-hover text-foreground' : 'bg-hover/60 text-muted',
                         )}
                       />
                     }
@@ -307,35 +239,20 @@ export const ViewsBar = memo(function ViewsBar({
                       </span>
                     )}
                     <ViewKindIcon kind={view.spec.kind} className="shrink-0" />
-                    <span className={cn(isUnpinned && 'italic')}>
-                      {view.name}
-                    </span>
-                    <ChevronDownIcon
-                      width={12}
-                      height={12}
-                      className="text-muted"
-                    />
+                    <span className={cn(isUnpinned && 'italic')}>{view.name}</span>
+                    <ChevronDownIcon width={12} height={12} className="text-muted" />
                   </MenuTrigger>
-                  <MenuContent
-                    finalFocus={lifecycleFinalFocus}
-                    className="min-w-48"
-                  >
+                  <MenuContent finalFocus={lifecycleFinalFocus} className="min-w-48">
                     <MenuGroup>
                       <MenuGroupLabel>View Kind</MenuGroupLabel>
                       <MenuRadioGroup
                         value={view.spec.kind}
                         onValueChange={(kind: ViewKind) =>
-                          updateActiveViewSpec((prev) =>
-                            convertViewSpec(prev, kind, document),
-                          )
+                          updateActiveViewSpec((prev) => convertViewSpec(prev, kind, document))
                         }
                       >
                         {VIEW_KINDS.map(({ value, label }) => (
-                          <MenuRadioItem
-                            key={value}
-                            value={value}
-                            disabled={value !== 'graph' && !hasEntityTypes}
-                          >
+                          <MenuRadioItem key={value} value={value} disabled={value !== 'graph' && !hasEntityTypes}>
                             <span className="flex items-center gap-1.5">
                               <ViewKindIcon kind={value} />
                               {label}
@@ -345,9 +262,7 @@ export const ViewsBar = memo(function ViewsBar({
                       </MenuRadioGroup>
                     </MenuGroup>
                     <MenuSeparator />
-                    <MenuItem onClick={() => openRenameDialog(view)}>
-                      Rename View…
-                    </MenuItem>
+                    <MenuItem onClick={() => openRenameDialog(view)}>Rename View…</MenuItem>
                     <MenuItem
                       onClick={() => {
                         const copyId = duplicateView(view.id)
@@ -356,16 +271,11 @@ export const ViewsBar = memo(function ViewsBar({
                     >
                       Duplicate View
                     </MenuItem>
-                    <MenuItem
-                      onClick={() => setViewPinned(view.id, !view.pinned)}
-                    >
+                    <MenuItem onClick={() => setViewPinned(view.id, !view.pinned)}>
                       {view.pinned ? 'Unpin from Bar' : 'Pin to Bar'}
                     </MenuItem>
                     <MenuSeparator />
-                    <MenuItem
-                      variant="danger"
-                      onClick={() => deleteView(view.id)}
-                    >
+                    <MenuItem variant="danger" onClick={() => deleteView(view.id)}>
                       Delete View
                     </MenuItem>
                   </MenuContent>
@@ -445,17 +355,10 @@ export const ViewsBar = memo(function ViewsBar({
           className="max-w-sm"
           footer={
             <>
-              <Button
-                variant="ghost"
-                onClick={() => setTableDialogOpen(false)}
-              >
+              <Button variant="ghost" onClick={() => setTableDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button
-                variant="primary"
-                disabled={!effectiveTableType}
-                onClick={handleCreateTableView}
-              >
+              <Button variant="primary" disabled={!effectiveTableType} onClick={handleCreateTableView}>
                 Create Table View
               </Button>
             </>
@@ -470,18 +373,11 @@ export const ViewsBar = memo(function ViewsBar({
                 placeholder="Choose Entity Type…"
               />
             </Field>
-            <Field
-              label="View Name"
-              description="Leave blank to use the default entity table name."
-            >
+            <Field label="View Name" description="Leave blank to use the default entity table name.">
               <Input
                 value={tableName}
                 onChange={(event) => setTableName(event.target.value)}
-                placeholder={
-                  effectiveTableLabel
-                    ? `${effectiveTableLabel} Table`
-                    : 'Table View'
-                }
+                placeholder={effectiveTableLabel ? `${effectiveTableLabel} Table` : 'Table View'}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && effectiveTableType) {
                     event.preventDefault()
@@ -502,9 +398,7 @@ export const ViewsBar = memo(function ViewsBar({
         confirmLabel="Create Graph View"
         name={graphName}
         onNameChange={setGraphName}
-        onConfirm={(name) =>
-          onSelectView(createView({ name, spec: { kind: 'graph' } }))
-        }
+        onConfirm={(name) => onSelectView(createView({ name, spec: { kind: 'graph' } }))}
       />
 
       <ViewNameDialog

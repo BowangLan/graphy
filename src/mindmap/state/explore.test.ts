@@ -587,3 +587,21 @@ describe('initViewsForPreset', () => {
     expect(useExploreStore.getState().edgeLabelMode).toBe('off')
   })
 })
+
+test('ribbon navigation wraps paths and resets traversal settings when tracing', () => {
+  const store = useExploreStore.getState()
+  store.setUnfoldedNode('a')
+  store.openRibbon(['a', 'b'], 'both', true)
+  expect(useExploreStore.getState()).toMatchObject({
+    unfoldedNodeId: null,
+    activeInspection: { mode: 'paths', directed: false, maxHops: 6, isUnrolled: true, activePathIndex: 0 },
+  })
+  store.stepRibbon(-1, 3)
+  expect(useExploreStore.getState().activeMode).toMatchObject({ activePathIndex: 2 })
+  store.stepRibbon(1, 3)
+  expect(useExploreStore.getState().activeMode).toMatchObject({ activePathIndex: 0 })
+  store.openRibbon(['a'], 'upstream')
+  expect(useExploreStore.getState().activeMode).toMatchObject({
+    mode: 'trace', direction: 'upstream', directed: true, maxHops: Infinity, isUnrolled: false, showAllPaths: true,
+  })
+})

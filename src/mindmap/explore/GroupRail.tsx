@@ -28,11 +28,9 @@ export const GroupRail = memo(function GroupRail({
 }: GroupRailProps) {
   const stageGroups = useExploreStore((s) => s.stageGroups)
   const groupRailOpen = useExploreStore((s) => s.groupRailOpen)
-  const toggleGroupRail = useExploreStore((s) => s.toggleGroupRail)
+  const { toggleGroupRail, setSoloGroupId, setActiveGroupId } = useExploreStore.getState()
   const soloGroupId = useExploreStore((s) => s.soloGroupId)
-  const setSoloGroupId = useExploreStore((s) => s.setSoloGroupId)
   const activeGroupId = useExploreStore((s) => s.activeGroupId)
-  const setActiveGroupId = useExploreStore((s) => s.setActiveGroupId)
   const entityTypes = useEntityTypes()
 
   const rafRef = useRef(0)
@@ -44,11 +42,7 @@ export const GroupRail = memo(function GroupRail({
       if (!handle) return
       const groups = useExploreStore.getState().stageGroups
       if (groups.length < 2) return
-      const next = findScrollSpyGroupId(
-        groups,
-        handle.getCamera(),
-        handle.getViewportSize(),
-      )
+      const next = findScrollSpyGroupId(groups, handle.getCamera(), handle.getViewportSize())
       if (useExploreStore.getState().activeGroupId !== next) {
         useExploreStore.getState().setActiveGroupId(next)
       }
@@ -85,10 +79,7 @@ export const GroupRail = memo(function GroupRail({
   }
 
   return (
-    <nav
-      aria-label="Groups"
-      className="flex w-[160px] flex-col border border-border bg-surface select-none"
-    >
+    <nav aria-label="Groups" className="flex w-[160px] flex-col border border-border bg-surface select-none">
       <div className="flex h-7 items-center justify-between border-b border-border px-2">
         <span className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted uppercase">
           <span>Groups</span>
@@ -118,9 +109,7 @@ export const GroupRail = memo(function GroupRail({
           }}
           className={cn(
             'relative flex h-7 w-full items-center justify-between gap-2 px-2 text-left text-xs transition-colors hover:bg-hover hover:text-foreground',
-            activeGroupId === null && soloGroupId === null
-              ? 'bg-hover font-medium text-foreground'
-              : 'text-muted',
+            activeGroupId === null && soloGroupId === null ? 'bg-hover font-medium text-foreground' : 'text-muted',
           )}
         >
           {activeGroupId === null && soloGroupId === null && (
@@ -133,9 +122,7 @@ export const GroupRail = memo(function GroupRail({
         {stageGroups.map((group) => {
           const isActive = activeGroupId === group.id
           const isSolo = soloGroupId === group.id
-          const typeConfig = group.entityType
-            ? getEntityTypeConfig(entityTypes, group.entityType)
-            : undefined
+          const typeConfig = group.entityType ? getEntityTypeConfig(entityTypes, group.entityType) : undefined
           const accent =
             typeConfig && typeConfig.colorMode !== 'none'
               ? getNodeColor({
@@ -152,9 +139,7 @@ export const GroupRail = memo(function GroupRail({
                 isActive || isSolo ? 'bg-hover' : '',
               )}
             >
-              {(isActive || isSolo) && (
-                <span className="absolute inset-y-0 left-0 w-0.5 bg-foreground" />
-              )}
+              {(isActive || isSolo) && <span className="absolute inset-y-0 left-0 w-0.5 bg-foreground" />}
               <button
                 type="button"
                 title={`${group.label} · ${group.count}${group.summary ? ` · ${group.summary}` : ''}`}
@@ -176,12 +161,7 @@ export const GroupRail = memo(function GroupRail({
                     : 'text-muted group-hover/row:text-foreground',
                 )}
               >
-                {accent && (
-                  <span
-                    className="size-1.5 shrink-0"
-                    style={{ background: accent }}
-                  />
-                )}
+                {accent && <span className="size-1.5 shrink-0" style={{ background: accent }} />}
                 <span className="truncate">{group.label}</span>
               </button>
 
@@ -208,9 +188,7 @@ export const GroupRail = memo(function GroupRail({
                     Solo
                   </button>
                 </Tooltip>
-                <span className="text-xs text-muted tabular-nums">
-                  {group.count}
-                </span>
+                <span className="text-xs text-muted tabular-nums">{group.count}</span>
               </div>
             </div>
           )

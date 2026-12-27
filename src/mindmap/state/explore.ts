@@ -1,19 +1,9 @@
+import type { RollupSpec as ExploreRollupSpec } from '../../graph/queries/rollup'
 import { create } from 'zustand'
 import type { Camera } from '../../canvas/camera'
 import type { Point, Rect } from '../../geometry'
-import type {
-  GroupItemStyle,
-  GroupSort,
-  LayoutType,
-  ManualFrame,
-} from '../../graph/layouts'
-import type {
-  EntityNodeType,
-  EntityTypeConfig,
-  MindMapDocument,
-  NodeType,
-  Selection,
-} from '../../graph/model'
+import type { GroupItemStyle, GroupSort, LayoutType, ManualFrame } from '../../graph/layouts'
+import type { EntityNodeType, EntityTypeConfig, MindMapDocument, NodeType, Selection } from '../../graph/model'
 
 /** Edge density threshold where `'auto'` curtain mode engages `'quiet'`. */
 export const AUTO_CURTAIN_EDGE_THRESHOLD = 24
@@ -33,28 +23,9 @@ export type CommandTab = 'search' | 'capture'
 const CURTAIN_CYCLE: readonly CurtainMode[] = ['auto', 'quiet', 'stubs', 'all']
 
 export type ExploreLens =
-  | 'hubs'
-  | 'shared-writers'
-  | 'single-threaded'
-  | 'no-incoming'
-  | 'no-outgoing'
-  | 'isolated'
+  'hubs' | 'shared-writers' | 'single-threaded' | 'no-incoming' | 'no-outgoing' | 'isolated'
 
-/** Structural match to rollup hop definitions in `src/graph/queries/rollup.ts`. */
-export type ExploreRollupHop = {
-  direction: 'in' | 'out' | 'any'
-  verb?: string
-  targetType?: EntityNodeType
-}
-
-/** Structural match to rollup specs in `src/graph/queries/rollup.ts`. */
-export type ExploreRollupSpec = {
-  id: string
-  label: string
-  hops: ExploreRollupHop[]
-  propertyKey?: string
-  aggregation: 'count' | 'sum' | 'avg' | 'min' | 'max'
-}
+export type { RollupHop as ExploreRollupHop, RollupSpec as ExploreRollupSpec } from '../../graph/queries/rollup'
 
 export type SheetExploreMode = {
   kind: 'sheet'
@@ -131,12 +102,7 @@ export type ExploreMode =
   | null
 
 /** Transient inspection overlays that sit above the active saved view. */
-export type InspectionMode =
-  | GravityExploreMode
-  | CompareExploreMode
-  | RibbonExploreMode
-  | CorralExploreMode
-  | null
+export type InspectionMode = GravityExploreMode | CompareExploreMode | RibbonExploreMode | CorralExploreMode | null
 
 export type ViewKind = 'graph' | 'sheet' | 'board' | 'timeline' | 'matrix'
 
@@ -224,22 +190,15 @@ export function resolveGraphLayout(
   entityTypes: readonly EntityTypeConfig[] | undefined,
 ): GraphLayout {
   if (layout) return layout
-  return columns || entityTypes?.some((t) => t.defaultGroupBy !== undefined)
-    ? 'columns'
-    : 'freeform'
+  return columns || entityTypes?.some((t) => t.defaultGroupBy !== undefined) ? 'columns' : 'freeform'
 }
 
-export function resolveGraphColumn(
-  entity: EntityTypeConfig,
-  column?: GraphColumn,
-  grouping?: ViewGroupingState,
-) {
-  const inheritedGroupBy = grouping?.subGroupBy !== undefined
-    ? grouping.subGroupBy
-    : entity.defaultGroupBy ?? null
+export function resolveGraphColumn(entity: EntityTypeConfig, column?: GraphColumn, grouping?: ViewGroupingState) {
+  const inheritedGroupBy =
+    grouping?.subGroupBy !== undefined ? grouping.subGroupBy : (entity.defaultGroupBy ?? null)
   return {
-    view: grouping?.groupItemStyles?.[`type:${entity.type}`] ??
-      column?.view ?? grouping?.defaultItemStyle ?? 'list',
+    view:
+      grouping?.groupItemStyles?.[`type:${entity.type}`] ?? column?.view ?? grouping?.defaultItemStyle ?? 'list',
     groupBy: column?.groupBy === undefined ? inheritedGroupBy : column.groupBy,
     inheritedGroupBy,
     sort: column?.sort,
@@ -272,11 +231,7 @@ function resetColumnStyles(spec: ViewConfig): ViewConfig {
   return { ...spec, columns }
 }
 
-export function updateGraphColumn(
-  spec: ViewConfig,
-  type: EntityNodeType,
-  patch: GraphColumn,
-): ViewConfig {
+export function updateGraphColumn(spec: ViewConfig, type: EntityNodeType, patch: GraphColumn): ViewConfig {
   if (spec.kind !== 'graph') return spec
   return {
     ...spec,
@@ -290,16 +245,7 @@ export type ViewConfig =
   | { kind: 'sheet'; config: Omit<SheetExploreMode, 'kind'> }
   | { kind: 'board'; entityType: EntityNodeType; propertyKey: string }
   | { kind: 'timeline'; entityType: EntityNodeType; propertyKey: string }
-  | {
-      kind: 'matrix'
-      mode: 'card-grid' | 'relation-matrix'
-      entityType?: EntityNodeType
-      colKey?: string
-      rowKey?: string
-      rowType?: EntityNodeType
-      colType?: EntityNodeType
-      maxHops?: 1 | 2
-    }
+  | (Omit<PivotExploreMode, 'kind'> & { kind: 'matrix' })
 
 export type SavedView = {
   id: string
@@ -339,10 +285,7 @@ export type SummonState = {
   selectedIndex: number
 }
 
-export type OpenSummonInput = Omit<
-  SummonState,
-  'query' | 'verb' | 'selectedIndex'
-> &
+export type OpenSummonInput = Omit<SummonState, 'query' | 'verb' | 'selectedIndex'> &
   Partial<Pick<SummonState, 'query' | 'verb' | 'selectedIndex'>>
 
 export type HoveredProvenance = {
@@ -406,6 +349,8 @@ export type ExploreState = {
 }
 
 export type ExploreActions = {
+  openRibbon: (seedIds: readonly string[], direction: RibbonExploreMode['direction'], isUnrolled?: boolean) => void
+  stepRibbon: (step: 1 | -1, count: number) => void
   selectView: (viewId: string) => void
   createView: (input: CreateViewInput) => string
   updateActiveViewSpec: (updater: (spec: ViewConfig) => ViewConfig) => void
@@ -415,9 +360,7 @@ export type ExploreActions = {
   deleteView: (viewId: string) => void
   openOrSelectSheetView: (entityType: EntityNodeType, label?: string, groupBy?: string | null) => string
 
-  setInspection: (
-    mode: InspectionMode | ((prev: InspectionMode) => InspectionMode),
-  ) => void
+  setInspection: (mode: InspectionMode | ((prev: InspectionMode) => InspectionMode)) => void
   clearInspection: () => void
   setApplyViewFilterInInspection: (apply: boolean) => void
 
@@ -438,9 +381,7 @@ export type ExploreActions = {
   togglePinNodes: (nodeIds: readonly string[]) => void
   clearWorkingSet: () => void
   setActiveLens: (lens: ExploreLens | null) => void
-  setActiveMode: (
-    mode: ExploreMode | ((prev: ExploreMode) => ExploreMode),
-  ) => void
+  setActiveMode: (mode: ExploreMode | ((prev: ExploreMode) => ExploreMode)) => void
   clearActiveMode: () => void
   setArrangePreview: (preview: ArrangePreviewState | null) => void
   setStageCount: (count: StageCount | null) => void
@@ -455,11 +396,7 @@ export type ExploreActions = {
   setSubGroupBy: (propertyKey: string | null) => void
   setViewSort: (sort: GroupSort | null) => void
   setGroupOffset: (groupId: string, offset: Point | null) => void
-  setFreeNodeOffset: (
-    groupId: string,
-    nodeId: string,
-    offset: Point | null,
-  ) => void
+  setFreeNodeOffset: (groupId: string, nodeId: string, offset: Point | null) => void
   tidyGroup: (groupId: string) => void
   tidyView: () => void
   addManualFrame: (label: string, nodeIds: readonly string[]) => void
@@ -521,9 +458,7 @@ function defaultViewName(spec: ViewConfig): string {
   }
 }
 
-export function createDefaultViewFilter(
-  overrides?: Partial<ViewFilterState>,
-): ViewFilterState {
+export function createDefaultViewFilter(overrides?: Partial<ViewFilterState>): ViewFilterState {
   return {
     hiddenTypes: new Set<NodeType>(overrides?.hiddenTypes),
     hiddenEdgeLabels: new Set<string>(overrides?.hiddenEdgeLabels),
@@ -531,9 +466,7 @@ export function createDefaultViewFilter(
   }
 }
 
-export function createDefaultViewDisplay(
-  overrides?: Partial<ViewDisplayState>,
-): ViewDisplayState {
+function createDefaultViewDisplay(overrides?: Partial<ViewDisplayState>): ViewDisplayState {
   return {
     curtainMode: overrides?.curtainMode ?? 'auto',
     edgeLabelMode: overrides?.edgeLabelMode ?? 'auto',
@@ -541,78 +474,10 @@ export function createDefaultViewDisplay(
   }
 }
 
-export function createDefaultViewGrouping(
-  overrides?: Partial<ViewGroupingState>,
-): ViewGroupingState {
-  return {
-    ...(overrides?.defaultItemStyle
-      ? { defaultItemStyle: overrides.defaultItemStyle }
-      : {}),
-    ...(overrides?.groupItemStyles
-      ? { groupItemStyles: { ...overrides.groupItemStyles } }
-      : {}),
-    ...(overrides?.subGroupBy !== undefined
-      ? { subGroupBy: overrides.subGroupBy }
-      : {}),
-    ...(overrides?.sort !== undefined
-      ? { sort: overrides.sort ? { ...overrides.sort } : null }
-      : {}),
-    ...(overrides?.groupOffsets
-      ? {
-          groupOffsets: Object.fromEntries(
-            Object.entries(overrides.groupOffsets).map(([k, v]) => [
-              k,
-              v ? { ...v } : v,
-            ]),
-          ),
-        }
-      : {}),
-    ...(overrides?.freeNodeOffsets
-      ? {
-          freeNodeOffsets: Object.fromEntries(
-            Object.entries(overrides.freeNodeOffsets).map(([gid, map]) => [
-              gid,
-              map
-                ? Object.fromEntries(
-                    Object.entries(map).map(([nid, pt]) => [
-                      nid,
-                      pt ? { ...pt } : pt,
-                    ]),
-                  )
-                : map,
-            ]),
-          ),
-        }
-      : {}),
-    ...(overrides?.frames
-      ? {
-          frames: overrides.frames.map((frame) => ({
-            ...frame,
-            nodeIds: [...frame.nodeIds],
-          })),
-        }
-      : {}),
-  }
-}
-
 export function hasDirtyGrouping(grouping: ViewGroupingState): boolean {
-  const hasGroupOffset = Boolean(
-    grouping.groupOffsets &&
-      Object.values(grouping.groupOffsets).some(
-        (pt) => pt && (Math.abs(pt.x) > 0.5 || Math.abs(pt.y) > 0.5),
-      ),
-  )
-  if (hasGroupOffset) return true
-  return Boolean(
-    grouping.freeNodeOffsets &&
-      Object.values(grouping.freeNodeOffsets).some(
-        (nodeMap) =>
-          nodeMap &&
-          Object.values(nodeMap).some(
-            (pt) => pt && (Math.abs(pt.x) > 0.5 || Math.abs(pt.y) > 0.5),
-          ),
-      ),
-  )
+  const moved = (offsets?: Partial<Record<string, Point>>) =>
+    Object.values(offsets ?? {}).some((pt) => pt && (Math.abs(pt.x) > 0.5 || Math.abs(pt.y) > 0.5))
+  return moved(grouping.groupOffsets) || Object.values(grouping.freeNodeOffsets ?? {}).some(moved)
 }
 
 export function createDefaultSheetConfig(
@@ -632,43 +497,25 @@ export function createDefaultSheetConfig(
   }
 }
 
-export function createGraphView(): SavedView {
-  return {
-    id: GRAPH_VIEW_ID,
-    name: 'Graph',
-    pinned: true,
-    spec: { kind: 'graph' },
-    filter: createDefaultViewFilter(),
-    display: createDefaultViewDisplay(),
-    grouping: createDefaultViewGrouping(),
+function makeView(id: string, input: CreateViewInput): SavedView {
+  const spec = structuredClone(input.spec)
+  const grouping = structuredClone(input.grouping ?? {})
+  if (spec.kind === 'sheet') grouping.defaultItemStyle ??= 'table'
+  const view = {
+    id,
+    spec,
+    grouping,
+    name: input.name.trim() || defaultViewName(spec),
+    pinned: input.pinned ?? true,
+    filter: createDefaultViewFilter(input.filter),
+    display: createDefaultViewDisplay(input.display),
   }
+  normalizeColumnStyles(view)
+  return view
 }
 
-function cloneViewConfig(spec: ViewConfig): ViewConfig {
-  switch (spec.kind) {
-    case 'graph':
-      return { ...spec }
-    case 'sheet':
-      return {
-        kind: 'sheet',
-        config: {
-          ...spec.config,
-          rollups: spec.config.rollups.map((rollup) => ({
-            ...rollup,
-            hops: rollup.hops.map((hop) => ({ ...hop })),
-          })),
-          visibleKeys: spec.config.visibleKeys
-            ? [...spec.config.visibleKeys]
-            : null,
-        },
-      }
-    case 'board':
-      return { ...spec }
-    case 'timeline':
-      return { ...spec }
-    case 'matrix':
-      return { ...spec }
-  }
+function createGraphView() {
+  return makeView(GRAPH_VIEW_ID, { name: 'Graph', spec: { kind: 'graph' } })
 }
 
 export function viewSpecToExploreMode(spec: ViewConfig): ExploreMode {
@@ -678,94 +525,42 @@ export function viewSpecToExploreMode(spec: ViewConfig): ExploreMode {
     case 'sheet':
       return { kind: 'sheet', ...spec.config }
     case 'board':
-      return {
-        kind: 'axis',
-        entityType: spec.entityType,
-        propertyKey: spec.propertyKey,
-        isTimeline: false,
-      }
     case 'timeline':
-      return {
-        kind: 'axis',
-        entityType: spec.entityType,
-        propertyKey: spec.propertyKey,
-        isTimeline: true,
-      }
+      return { ...spec, kind: 'axis', isTimeline: spec.kind === 'timeline' }
     case 'matrix':
-      return {
-        kind: 'pivot',
-        mode: spec.mode,
-        ...(spec.entityType !== undefined
-          ? { entityType: spec.entityType }
-          : {}),
-        ...(spec.colKey !== undefined ? { colKey: spec.colKey } : {}),
-        ...(spec.rowKey !== undefined ? { rowKey: spec.rowKey } : {}),
-        ...(spec.rowType !== undefined ? { rowType: spec.rowType } : {}),
-        ...(spec.colType !== undefined ? { colType: spec.colType } : {}),
-        ...(spec.maxHops !== undefined ? { maxHops: spec.maxHops } : {}),
-      }
+      return { ...spec, kind: 'pivot' }
   }
 }
 
-export function exploreModeToViewConfig(
-  mode: SheetExploreMode | AxisExploreMode | PivotExploreMode,
-): ViewConfig {
+function exploreModeToViewConfig(mode: SheetExploreMode | AxisExploreMode | PivotExploreMode): ViewConfig {
   switch (mode.kind) {
     case 'sheet': {
       const { kind: _kind, ...config } = mode
       return { kind: 'sheet', config }
     }
     case 'axis':
-      return mode.isTimeline
-        ? {
-            kind: 'timeline',
-            entityType: mode.entityType,
-            propertyKey: mode.propertyKey,
-          }
-        : {
-            kind: 'board',
-            entityType: mode.entityType,
-            propertyKey: mode.propertyKey,
-          }
-    case 'pivot':
       return {
-        kind: 'matrix',
-        mode: mode.mode,
-        ...(mode.entityType !== undefined
-          ? { entityType: mode.entityType }
-          : {}),
-        ...(mode.colKey !== undefined ? { colKey: mode.colKey } : {}),
-        ...(mode.rowKey !== undefined ? { rowKey: mode.rowKey } : {}),
-        ...(mode.rowType !== undefined ? { rowType: mode.rowType } : {}),
-        ...(mode.colType !== undefined ? { colType: mode.colType } : {}),
-        ...(mode.maxHops !== undefined ? { maxHops: mode.maxHops } : {}),
+        kind: mode.isTimeline ? 'timeline' : 'board',
+        entityType: mode.entityType,
+        propertyKey: mode.propertyKey,
       }
+    case 'pivot':
+      return { ...mode, kind: 'matrix' }
   }
 }
 
-export function isInspectionMode(
-  mode: ExploreMode,
-): mode is Exclude<InspectionMode, null> {
+export function isInspectionMode(mode: ExploreMode): mode is Exclude<InspectionMode, null> {
   return (
     mode !== null &&
-    (mode.kind === 'gravity' ||
-      mode.kind === 'compare' ||
-      mode.kind === 'ribbon' ||
-      mode.kind === 'corral')
+    (mode.kind === 'gravity' || mode.kind === 'compare' || mode.kind === 'ribbon' || mode.kind === 'corral')
   )
 }
 
 export function hasActiveViewFilter(filter: ViewFilterState): boolean {
-  return (
-    filter.hiddenTypes.size > 0 ||
-    filter.hiddenEdgeLabels.size > 0 ||
-    filter.hideUnconnectedByFilter
-  )
+  return filter.hiddenTypes.size > 0 || filter.hiddenEdgeLabels.size > 0 || filter.hideUnconnectedByFilter
 }
 
-export function getActiveView(
-  state: Pick<ExploreState, 'views' | 'activeViewId'>,
-): SavedView {
+export function getActiveView(state: Pick<ExploreState, 'views' | 'activeViewId'>): SavedView {
   return (
     state.views.find((view) => view.id === state.activeViewId) ??
     state.views.find((view) => view.id === GRAPH_VIEW_ID) ??
@@ -774,18 +569,13 @@ export function getActiveView(
   )
 }
 
-function findMatchingViewForSpec(
-  views: readonly SavedView[],
-  spec: ViewConfig,
-): SavedView | undefined {
+function findMatchingViewForSpec(views: readonly SavedView[], spec: ViewConfig): SavedView | undefined {
   switch (spec.kind) {
     case 'graph':
       return views.find((view) => view.id === GRAPH_VIEW_ID)
     case 'sheet':
       return views.find(
-        (view) =>
-          view.spec.kind === 'sheet' &&
-          view.spec.config.entityType === spec.config.entityType,
+        (view) => view.spec.kind === 'sheet' && view.spec.config.entityType === spec.config.entityType,
       )
     case 'board':
       return views.find(
@@ -826,52 +616,59 @@ function syncViewDerivedFields(
     activeViewId: activeView.id,
     activeInspection,
     activeMode: activeInspection ?? viewSpecToExploreMode(activeView.spec),
-    curtainMode: activeView.display.curtainMode,
-    edgeLabelMode: activeView.display.edgeLabelMode,
-    semanticEdgeStyles: activeView.display.semanticEdgeStyles,
-    hiddenTypes: activeView.filter.hiddenTypes,
-    hiddenEdgeLabels: activeView.filter.hiddenEdgeLabels,
-    hideUnconnectedByFilter: activeView.filter.hideUnconnectedByFilter,
+    ...activeView.display,
+    ...activeView.filter,
   }
 }
 
-function updateActiveView(
-  state: ExploreState,
-  updater: (view: SavedView) => SavedView,
-) {
+function withoutInspection(views: readonly SavedView[], id: string) {
+  return { ...syncViewDerivedFields(views, id, null), hygieneOpen: false, applyViewFilterInInspection: false }
+}
+
+function switchView(views: readonly SavedView[], id: string) {
+  return {
+    ...withoutInspection(views, id),
+    unfoldedNodeId: null,
+    revealOverrideNodeIds: new Set<string>(),
+  }
+}
+
+function openView(views: readonly SavedView[], id: string) {
+  return { ...switchView(views, id), soloGroupId: null, activeGroupId: null, walkAnchor: null }
+}
+
+function toggle<T>(entries: ReadonlySet<T>, value: T) {
+  const next = new Set(entries)
+  if (!next.delete(value)) next.add(value)
+  return next
+}
+
+function updateEntry<T>(entries: Partial<Record<string, T>> | undefined, key: string, value?: T) {
+  const next = { ...entries }
+  if (value === undefined) delete next[key]
+  else next[key] = value
+  return Object.keys(next).length ? next : undefined
+}
+
+function savedOffset(offset: Point | null) {
+  if (!offset || (Math.abs(offset.x) < 0.5 && Math.abs(offset.y) < 0.5)) return undefined
+  return { x: offset.x, y: offset.y }
+}
+
+function updateActiveView(state: ExploreState, updater: (view: SavedView) => SavedView) {
   const activeView = getActiveView(state)
-  const nextViews = state.views.map((view) =>
-    view.id === activeView.id ? updater(view) : view,
-  )
-  return syncViewDerivedFields(
-    nextViews,
-    activeView.id,
-    state.activeInspection,
-  )
+  const nextViews = state.views.map((view) => (view.id === activeView.id ? updater(view) : view))
+  return syncViewDerivedFields(nextViews, activeView.id, state.activeInspection)
 }
 
-function hasEntityTypeInDoc(
-  doc: MindMapDocument,
-  entityType: EntityNodeType,
-): boolean {
-  return doc.nodes.some((node) => node.type === entityType)
-}
+function buildStarterViewsForPreset(presetId: string, doc: MindMapDocument): SavedView[] {
+  const views = [createGraphView()]
+  const has = (type: EntityNodeType) => doc.nodes.some((node) => node.type === type)
 
-function buildStarterViewsForPreset(
-  presetId: string,
-  doc: MindMapDocument,
-): SavedView[] {
-  const views: SavedView[] = [createGraphView()]
-
-  if (presetId === 'system-architecture') {
-    if (
-      hasEntityTypeInDoc(doc, 'entity:service') &&
-      hasEntityTypeInDoc(doc, 'entity:database')
-    ) {
-      views.push({
-        id: 'preset-service-database',
+  if (presetId === 'system-architecture' && has('entity:service') && has('entity:database')) {
+    views.push(
+      makeView('preset-service-database', {
         name: 'Service × Database',
-        pinned: true,
         spec: {
           kind: 'matrix',
           mode: 'relation-matrix',
@@ -879,74 +676,42 @@ function buildStarterViewsForPreset(
           colType: 'entity:database',
           maxHops: 1,
         },
-        filter: createDefaultViewFilter(),
-        display: createDefaultViewDisplay(),
-        grouping: createDefaultViewGrouping(),
-      })
-    }
-  } else if (presetId === 'crm-network') {
-    if (hasEntityTypeInDoc(doc, 'entity:deal')) {
-      views.push(
-        {
-          id: 'preset-pipeline-board',
-          name: 'Pipeline Board',
-          pinned: true,
-          spec: {
-            kind: 'board',
-            entityType: 'entity:deal',
-            propertyKey: 'stage',
-          },
-          filter: createDefaultViewFilter(),
-          display: createDefaultViewDisplay(),
-          grouping: createDefaultViewGrouping(),
-        },
-        {
-          id: 'preset-arr-table',
-          name: 'ARR Table',
-          pinned: true,
-          spec: {
-            kind: 'sheet',
-            config: createDefaultSheetConfig('entity:deal', {
-              sortKey: 'arr',
-              sortDir: 'desc',
-            }),
-          },
-          filter: createDefaultViewFilter(),
-          display: createDefaultViewDisplay(),
-          grouping: createDefaultViewGrouping({ defaultItemStyle: 'table' }),
-        },
-      )
-    }
-  } else if (presetId === 'knowledge-graph') {
-    if (hasEntityTypeInDoc(doc, 'entity:paper')) {
-      views.push({
-        id: 'preset-paper-timeline',
-        name: 'Paper Timeline',
-        pinned: true,
-        spec: {
-          kind: 'timeline',
-          entityType: 'entity:paper',
-          propertyKey: 'year',
-        },
-        filter: createDefaultViewFilter(),
-        display: createDefaultViewDisplay({ edgeLabelMode: 'off' }),
-        grouping: createDefaultViewGrouping(),
-      })
-    }
+      }),
+    )
   }
-
+  if (presetId === 'crm-network' && has('entity:deal')) {
+    views.push(
+      makeView('preset-pipeline-board', {
+        name: 'Pipeline Board',
+        spec: { kind: 'board', entityType: 'entity:deal', propertyKey: 'stage' },
+      }),
+      makeView('preset-arr-table', {
+        name: 'ARR Table',
+        spec: {
+          kind: 'sheet',
+          config: createDefaultSheetConfig('entity:deal', { sortKey: 'arr', sortDir: 'desc' }),
+        },
+      }),
+    )
+  }
+  if (presetId === 'knowledge-graph' && has('entity:paper')) {
+    views.push(
+      makeView('preset-paper-timeline', {
+        name: 'Paper Timeline',
+        spec: { kind: 'timeline', entityType: 'entity:paper', propertyKey: 'year' },
+        display: { edgeLabelMode: 'off' },
+      }),
+    )
+  }
   return views
 }
 
-export function resolveCurtainMode(
-  mode: CurtainMode,
-  edgeCount: number,
-): ResolvedCurtainMode {
+export function resolveCurtainMode(mode: CurtainMode, edgeCount: number): ResolvedCurtainMode {
   if (mode !== 'auto') return mode
   return edgeCount >= AUTO_CURTAIN_EDGE_THRESHOLD ? 'quiet' : 'all'
 }
 
-export function createInitialExploreState(): ExploreState {
+function createInitialExploreState(): ExploreState {
   const graphView = createGraphView()
   return {
     ...syncViewDerivedFields([graphView], GRAPH_VIEW_ID, null),
@@ -979,723 +744,389 @@ export function createInitialExploreState(): ExploreState {
  * call `resetExplore()` or `initViewsForPreset()` when loading a new preset or
  * clearing the workspace.
  */
-export const useExploreStore = create<ExploreStore>()((set, get) => ({
-  ...createInitialExploreState(),
-
-  selectView: (viewId) =>
-    set((state) => {
-      if (!state.views.some((view) => view.id === viewId)) return state
-      return {
-        ...syncViewDerivedFields(state.views, viewId, null),
-        unfoldedNodeId: null,
-        hygieneOpen: false,
-        applyViewFilterInInspection: false,
-        revealOverrideNodeIds: new Set<string>(),
-        soloGroupId: null,
-        activeGroupId: null,
-        walkAnchor: null,
-      }
-    }),
-
-  createView: (input) => {
-    const id = generateViewId(input.spec.kind)
-    const spec = cloneViewConfig(input.spec)
-    const defaultStyle: GroupItemStyle | undefined =
-      input.grouping?.defaultItemStyle ??
-      (spec.kind === 'sheet' ? 'table' : undefined)
-    const newView: SavedView = {
-      id,
-      name: input.name.trim() || defaultViewName(spec),
-      pinned: input.pinned ?? true,
-      spec,
-      filter: createDefaultViewFilter(input.filter),
-      display: createDefaultViewDisplay(input.display),
-      grouping: createDefaultViewGrouping({
-        ...input.grouping,
-        ...(defaultStyle ? { defaultItemStyle: defaultStyle } : {}),
-      }),
-    }
-    normalizeColumnStyles(newView)
-    set((state) => ({
-      ...syncViewDerivedFields([...state.views, newView], id, null),
-      unfoldedNodeId: null,
-      hygieneOpen: false,
-      applyViewFilterInInspection: false,
-      revealOverrideNodeIds: new Set<string>(),
-      soloGroupId: null,
-      activeGroupId: null,
-      walkAnchor: null,
+export const useExploreStore = create<ExploreStore>()((set, get) => {
+  const editView = (update: (view: SavedView) => SavedView) => set((state) => updateActiveView(state, update))
+  const display = (patch: Partial<ViewDisplayState>) =>
+    editView((view) => ({ ...view, display: { ...view.display, ...patch } }))
+  const filter = (patch: Partial<ViewFilterState>) =>
+    editView((view) => ({ ...view, filter: { ...view.filter, ...patch } }))
+  const group = (patch: Partial<ViewGroupingState>, sheet?: Partial<Omit<SheetExploreMode, 'kind'>>) =>
+    editView((view) => ({
+      ...view,
+      grouping: { ...view.grouping, ...patch },
+      spec:
+        sheet && view.spec.kind === 'sheet'
+          ? { kind: 'sheet', config: { ...view.spec.config, ...sheet } }
+          : view.spec,
     }))
-    return id
-  },
+  const grouping = () => getActiveView(get()).grouping
 
-  updateActiveViewSpec: (updater) =>
-    set((state) => {
-      const activeView = getActiveView(state)
-      const nextSpec = updater(activeView.spec)
-      const isNewKind = nextSpec.kind !== activeView.spec.kind
-      if (activeView.id === GRAPH_VIEW_ID && isNewKind) return state
-      const next = updateActiveView(state, (view) => ({
-        ...view,
-        spec: nextSpec,
-        grouping: isNewKind
-          ? createDefaultViewGrouping({
-              defaultItemStyle:
-                nextSpec.kind === 'sheet'
-                  ? 'table'
-                  : view.grouping.defaultItemStyle === 'table' &&
-                      activeView.spec.kind === 'sheet'
-                    ? 'list'
-                    : view.grouping.defaultItemStyle,
-              subGroupBy:
-                nextSpec.kind === 'sheet'
-                  ? nextSpec.config.groupBy
-                  : view.grouping.subGroupBy,
-              sort: view.grouping.sort,
-            })
-          : view.grouping,
-      }))
-      if (!isNewKind) return next
-      // Like opening another view, so nothing covers the new kind.
-      return {
-        ...syncViewDerivedFields(next.views, activeView.id, null),
-        unfoldedNodeId: null,
-        hygieneOpen: false,
-        applyViewFilterInInspection: false,
-        revealOverrideNodeIds: new Set<string>(),
-        soloGroupId: null,
-        activeGroupId: null,
-        walkAnchor: null,
-      }
-    }),
+  return {
+    ...createInitialExploreState(),
 
-  renameView: (viewId, name) =>
-    set((state) => {
-      const trimmed = name.trim()
-      if (!trimmed) return state
-      if (!state.views.some((view) => view.id === viewId)) return state
-      return {
-        views: state.views.map((view) =>
-          view.id === viewId ? { ...view, name: trimmed } : view,
-        ),
-      }
-    }),
-
-  duplicateView: (viewId) => {
-    const source = get().views.find((view) => view.id === viewId)
-    if (!source) return null
-    const id = generateViewId(source.spec.kind)
-    const copy: SavedView = {
-      id,
-      name: `${source.name} Copy`,
-      pinned: true,
-      spec: cloneViewConfig(source.spec),
-      filter: createDefaultViewFilter(source.filter),
-      display: createDefaultViewDisplay(source.display),
-      grouping: createDefaultViewGrouping(source.grouping),
-    }
-    set((state) => ({
-      ...syncViewDerivedFields([...state.views, copy], id, null),
-      unfoldedNodeId: null,
-      hygieneOpen: false,
-      applyViewFilterInInspection: false,
-      revealOverrideNodeIds: new Set<string>(),
-      soloGroupId: null,
-      activeGroupId: null,
-      walkAnchor: null,
-    }))
-    return id
-  },
-
-  setViewPinned: (viewId, pinned) =>
-    set((state) => {
-      if (viewId === GRAPH_VIEW_ID && !pinned) return state
-      if (!state.views.some((view) => view.id === viewId)) return state
-      const nextViews = state.views.map((view) =>
-        view.id === viewId ? { ...view, pinned } : view,
-      )
-      if (!pinned && state.activeViewId === viewId) {
-        return {
-          ...syncViewDerivedFields(nextViews, GRAPH_VIEW_ID, null),
-          unfoldedNodeId: null,
-          hygieneOpen: false,
-          applyViewFilterInInspection: false,
-          revealOverrideNodeIds: new Set<string>(),
-        }
-      }
-      return { views: nextViews }
-    }),
-
-  deleteView: (viewId) =>
-    set((state) => {
-      if (viewId === GRAPH_VIEW_ID) return state
-      if (!state.views.some((view) => view.id === viewId)) return state
-      const nextViews = state.views.filter((view) => view.id !== viewId)
-      if (state.activeViewId === viewId) {
-        return {
-          ...syncViewDerivedFields(nextViews, GRAPH_VIEW_ID, null),
-          unfoldedNodeId: null,
-          hygieneOpen: false,
-          applyViewFilterInInspection: false,
-          revealOverrideNodeIds: new Set<string>(),
-        }
-      }
-      return { views: nextViews }
-    }),
-
-  openOrSelectSheetView: (entityType, label, groupBy) => {
-    const existing = get().views.find(
-      (view) =>
-        view.spec.kind === 'sheet' && view.spec.config.entityType === entityType,
-    )
-    if (existing) {
-      set((state) => {
-        const nextViews = existing.pinned
-          ? state.views
-          : state.views.map((view) =>
-              view.id === existing.id ? { ...view, pinned: true } : view,
-            )
-        return {
-          ...syncViewDerivedFields(nextViews, existing.id, null),
-          unfoldedNodeId: null,
-          hygieneOpen: false,
-          applyViewFilterInInspection: false,
-          revealOverrideNodeIds: new Set<string>(),
-        }
+    openRibbon: (seedIds, direction, isUnrolled = false) => {
+      const trace = direction !== 'both'
+      get().setUnfoldedNode(null)
+      get().setInspection({
+        kind: 'ribbon',
+        seedIds,
+        direction,
+        isUnrolled,
+        mode: trace ? 'trace' : 'paths',
+        maxHops: trace ? Infinity : 6,
+        directed: trace,
+        showAllPaths: trace,
+        extraNodeIds: new Set(),
+        activePathIndex: 0,
       })
-      return existing.id
-    }
+    },
+    stepRibbon: (step, count) => {
+      const current = get().activeInspection
+      if (current?.kind !== 'ribbon' || count <= 1) return
+      get().setInspection({ ...current, activePathIndex: (current.activePathIndex + step + count) % count })
+    },
 
-    const resolvedLabel = label?.trim() || formatEntityTypeLabel(entityType)
-    return get().createView({
-      name: `${resolvedLabel} Table`,
-      pinned: true,
-      spec: {
-        kind: 'sheet',
-        config: createDefaultSheetConfig(entityType, { groupBy: groupBy ?? null }),
-      },
-    })
-  },
+    selectView: (viewId) =>
+      set((state) => {
+        if (!state.views.some((view) => view.id === viewId)) return state
+        return openView(state.views, viewId)
+      }),
 
-  setInspection: (mode) =>
-    set((state) => {
-      const next =
-        typeof mode === 'function' ? mode(state.activeInspection) : mode
-      if (next === null) {
-        return {
-          ...syncViewDerivedFields(state.views, state.activeViewId, null),
-          hygieneOpen: false,
-          applyViewFilterInInspection: false,
-        }
-      }
-      return syncViewDerivedFields(state.views, state.activeViewId, next)
-    }),
+    createView: (input) => {
+      const id = generateViewId(input.spec.kind)
+      const newView = makeView(id, input)
+      set((state) => openView([...state.views, newView], id))
+      return id
+    },
 
-  clearInspection: () =>
-    set((state) => ({
-      ...syncViewDerivedFields(state.views, state.activeViewId, null),
-      hygieneOpen: false,
-      applyViewFilterInInspection: false,
-    })),
-
-  setApplyViewFilterInInspection: (applyViewFilterInInspection) =>
-    set({ applyViewFilterInInspection }),
-
-  setCurtainMode: (curtainMode) =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        display: { ...view.display, curtainMode },
-      })),
-    ),
-
-  cycleCurtainMode: () =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const currentIndex = CURTAIN_CYCLE.indexOf(view.display.curtainMode)
-        const nextCurtain =
-          CURTAIN_CYCLE[(currentIndex + 1) % CURTAIN_CYCLE.length]
-        return {
+    updateActiveViewSpec: (updater) =>
+      set((state) => {
+        const activeView = getActiveView(state)
+        const nextSpec = updater(activeView.spec)
+        const isNewKind = nextSpec.kind !== activeView.spec.kind
+        if (activeView.id === GRAPH_VIEW_ID && isNewKind) return state
+        const next = updateActiveView(state, (view) => ({
           ...view,
-          display: { ...view.display, curtainMode: nextCurtain },
+          spec: nextSpec,
+          grouping: isNewKind
+            ? structuredClone({
+                defaultItemStyle:
+                  nextSpec.kind === 'sheet'
+                    ? 'table'
+                    : view.grouping.defaultItemStyle === 'table' && activeView.spec.kind === 'sheet'
+                      ? 'list'
+                      : view.grouping.defaultItemStyle,
+                subGroupBy: nextSpec.kind === 'sheet' ? nextSpec.config.groupBy : view.grouping.subGroupBy,
+                sort: view.grouping.sort,
+              })
+            : view.grouping,
+        }))
+        if (!isNewKind) return next
+        // Like opening another view, so nothing covers the new kind.
+        return openView(next.views, activeView.id)
+      }),
+
+    renameView: (viewId, name) =>
+      set((state) => {
+        const trimmed = name.trim()
+        if (!trimmed) return state
+        if (!state.views.some((view) => view.id === viewId)) return state
+        return {
+          views: state.views.map((view) => (view.id === viewId ? { ...view, name: trimmed } : view)),
         }
       }),
-    ),
 
-  setEdgeLabelMode: (edgeLabelMode) =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        display: { ...view.display, edgeLabelMode },
-      })),
-    ),
+    duplicateView: (viewId) => {
+      const source = get().views.find((view) => view.id === viewId)
+      if (!source) return null
+      const id = generateViewId(source.spec.kind)
+      const copy = { ...structuredClone(source), id, name: source.name + ' Copy', pinned: true }
+      set((state) => openView([...state.views, copy], id))
+      return id
+    },
 
-  setSemanticEdgeStyles: (semanticEdgeStyles) =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        display: { ...view.display, semanticEdgeStyles },
-      })),
-    ),
-
-  toggleUnfoldedNode: (nodeId) =>
-    set((state) => ({
-      unfoldedNodeId: state.unfoldedNodeId === nodeId ? null : nodeId,
-    })),
-
-  setUnfoldedNode: (unfoldedNodeId) => set({ unfoldedNodeId }),
-
-  setFullNotesNode: (fullNotesNodeId) => set({ fullNotesNodeId }),
-
-  toggleHiddenType: (type) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const next = new Set(view.filter.hiddenTypes)
-        if (next.has(type)) next.delete(type)
-        else next.add(type)
-        return {
-          ...view,
-          filter: { ...view.filter, hiddenTypes: next },
+    setViewPinned: (viewId, pinned) =>
+      set((state) => {
+        if (viewId === GRAPH_VIEW_ID && !pinned) return state
+        if (!state.views.some((view) => view.id === viewId)) return state
+        const nextViews = state.views.map((view) => (view.id === viewId ? { ...view, pinned } : view))
+        if (!pinned && state.activeViewId === viewId) {
+          return switchView(nextViews, GRAPH_VIEW_ID)
         }
+        return { views: nextViews }
       }),
-    ),
 
-  showAllTypes: () =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        filter: { ...view.filter, hiddenTypes: new Set<NodeType>() },
-      })),
-    ),
-
-  toggleHiddenEdgeLabel: (label) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const next = new Set(view.filter.hiddenEdgeLabels)
-        if (next.has(label)) next.delete(label)
-        else next.add(label)
-        return {
-          ...view,
-          filter: { ...view.filter, hiddenEdgeLabels: next },
+    deleteView: (viewId) =>
+      set((state) => {
+        if (viewId === GRAPH_VIEW_ID) return state
+        if (!state.views.some((view) => view.id === viewId)) return state
+        const nextViews = state.views.filter((view) => view.id !== viewId)
+        if (state.activeViewId === viewId) {
+          return switchView(nextViews, GRAPH_VIEW_ID)
         }
+        return { views: nextViews }
       }),
-    ),
 
-  onlyEdgeLabel: (label, allLabels) =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        filter: {
-          ...view.filter,
-          hiddenEdgeLabels: new Set(
-            allLabels.filter((entry) => entry !== label),
-          ),
-        },
-      })),
-    ),
-
-  showAllEdgeLabels: () =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        filter: { ...view.filter, hiddenEdgeLabels: new Set<string>() },
-      })),
-    ),
-
-  setHideUnconnectedByFilter: (hideUnconnectedByFilter) =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        filter: { ...view.filter, hideUnconnectedByFilter },
-      })),
-    ),
-
-  resetActiveViewFilters: () =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        filter: createDefaultViewFilter(),
-      })),
-    ),
-
-  togglePinNodes: (nodeIds) =>
-    set((state) => {
-      if (nodeIds.length === 0) return state
-      const next = new Set(state.workingSetIds)
-      const allPinned = nodeIds.every((id) => next.has(id))
-      if (allPinned) {
-        for (const id of nodeIds) next.delete(id)
-      } else {
-        for (const id of nodeIds) next.add(id)
-      }
-      return { workingSetIds: next }
-    }),
-
-  clearWorkingSet: () => set({ workingSetIds: new Set<string>() }),
-
-  setActiveLens: (activeLens) => set({ activeLens }),
-
-  setActiveMode: (mode) =>
-    set((state) => {
-      const next = typeof mode === 'function' ? mode(state.activeMode) : mode
-
-      if (next === null) {
-        if (state.activeInspection !== null) {
-          return {
-            ...syncViewDerivedFields(state.views, state.activeViewId, null),
-            hygieneOpen: false,
-            applyViewFilterInInspection: false,
-          }
-        }
-        return {
-          ...syncViewDerivedFields(state.views, GRAPH_VIEW_ID, null),
-          unfoldedNodeId: null,
-          hygieneOpen: false,
-          applyViewFilterInInspection: false,
-          revealOverrideNodeIds: new Set<string>(),
-        }
+    openOrSelectSheetView: (entityType, label, groupBy) => {
+      const existing = get().views.find(
+        (view) => view.spec.kind === 'sheet' && view.spec.config.entityType === entityType,
+      )
+      if (existing) {
+        set((state) => {
+          const nextViews = existing.pinned
+            ? state.views
+            : state.views.map((view) => (view.id === existing.id ? { ...view, pinned: true } : view))
+          return switchView(nextViews, existing.id)
+        })
+        return existing.id
       }
 
-      if (isInspectionMode(next)) {
-        return syncViewDerivedFields(state.views, state.activeViewId, next)
-      }
-
-      const nextSpec = exploreModeToViewConfig(next)
-      const activeView = getActiveView(state)
-
-      if (activeView.spec.kind === nextSpec.kind) {
-        const nextViews = state.views.map((view) =>
-          view.id === activeView.id ? { ...view, spec: nextSpec } : view,
-        )
-        return {
-          ...syncViewDerivedFields(nextViews, activeView.id, null),
-          hygieneOpen: false,
-          applyViewFilterInInspection: false,
-        }
-      }
-
-      const matching = findMatchingViewForSpec(state.views, nextSpec)
-      if (matching) {
-        const nextViews = state.views.map((view) =>
-          view.id === matching.id
-            ? { ...view, pinned: true, spec: nextSpec }
-            : view,
-        )
-        return {
-          ...syncViewDerivedFields(nextViews, matching.id, null),
-          unfoldedNodeId: null,
-          hygieneOpen: false,
-          applyViewFilterInInspection: false,
-          revealOverrideNodeIds: new Set<string>(),
-        }
-      }
-
-      const id = generateViewId(nextSpec.kind)
-      const created: SavedView = {
-        id,
-        name: defaultViewName(nextSpec),
+      const resolvedLabel = label?.trim() || formatEntityTypeLabel(entityType)
+      return get().createView({
+        name: `${resolvedLabel} Table`,
         pinned: true,
-        spec: cloneViewConfig(nextSpec),
-        filter: createDefaultViewFilter(),
-        display: createDefaultViewDisplay(),
-        grouping: createDefaultViewGrouping(
-          nextSpec.kind === 'sheet' ? { defaultItemStyle: 'table' } : undefined,
-        ),
-      }
-      return {
-        ...syncViewDerivedFields([...state.views, created], id, null),
-        unfoldedNodeId: null,
-        hygieneOpen: false,
-        applyViewFilterInInspection: false,
-        revealOverrideNodeIds: new Set<string>(),
-      }
-    }),
-
-  clearActiveMode: () => {
-    const state = get()
-    if (state.activeInspection !== null) {
-      state.clearInspection()
-    } else {
-      state.selectView(GRAPH_VIEW_ID)
-    }
-  },
-
-  setArrangePreview: (arrangePreview) => set({ arrangePreview }),
-
-  setStageCount: (stageCount) => set({ stageCount }),
-
-  setStageGroups: (stageGroups) => set({ stageGroups }),
-
-  toggleGroupRail: () =>
-    set((state) => ({ groupRailOpen: !state.groupRailOpen })),
-
-  setGroupRailOpen: (groupRailOpen) => set({ groupRailOpen }),
-
-  setSoloGroupId: (soloGroupId) => set({ soloGroupId }),
-
-  setActiveGroupId: (activeGroupId) => set({ activeGroupId }),
-
-  setWalkAnchor: (walkAnchor) => set({ walkAnchor }),
-
-  setDefaultItemStyle: (style) =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        spec: resetColumnStyles(view.spec),
-        grouping: {
-          ...view.grouping,
-          defaultItemStyle: style,
-          // Reset per-group overrides when the user picks a view-wide Item Style.
-          groupItemStyles: undefined,
+        spec: {
+          kind: 'sheet',
+          config: createDefaultSheetConfig(entityType, { groupBy: groupBy ?? null }),
         },
+      })
+    },
+
+    setInspection: (mode) =>
+      set((state) => {
+        const next = typeof mode === 'function' ? mode(state.activeInspection) : mode
+        return next
+          ? syncViewDerivedFields(state.views, state.activeViewId, next)
+          : withoutInspection(state.views, state.activeViewId)
+      }),
+    clearInspection: () => get().setInspection(null),
+
+    setApplyViewFilterInInspection: (applyViewFilterInInspection) => set({ applyViewFilterInInspection }),
+
+    setCurtainMode: (curtainMode) => display({ curtainMode }),
+    cycleCurtainMode: () => {
+      const index = CURTAIN_CYCLE.indexOf(getActiveView(get()).display.curtainMode)
+      display({ curtainMode: CURTAIN_CYCLE[(index + 1) % CURTAIN_CYCLE.length] })
+    },
+    setEdgeLabelMode: (edgeLabelMode) => display({ edgeLabelMode }),
+    setSemanticEdgeStyles: (semanticEdgeStyles) => display({ semanticEdgeStyles }),
+
+    toggleUnfoldedNode: (nodeId) =>
+      set((state) => ({
+        unfoldedNodeId: state.unfoldedNodeId === nodeId ? null : nodeId,
       })),
-    ),
 
-  setGroupItemStyle: (groupId, style) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        if (view.spec.kind === 'graph' && groupId.startsWith('type:entity:')) {
-          const type = groupId.slice('type:'.length) as EntityNodeType
-          return { ...view, spec: updateGraphColumn(view.spec, type, { view: style }) }
-        }
-        return {
-          ...view,
-          grouping: {
-            ...view.grouping,
-            groupItemStyles: {
-              ...view.grouping.groupItemStyles,
-              [groupId]: style,
-            },
-          },
-        }
-      }),
-    ),
+    setUnfoldedNode: (unfoldedNodeId) => set({ unfoldedNodeId }),
 
-  setSubGroupBy: (propertyKey) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const nextSpec =
-          view.spec.kind === 'sheet'
-            ? {
-                ...view.spec,
-                config: { ...view.spec.config, groupBy: propertyKey },
-              }
-            : view.spec
-        return {
-          ...view,
-          spec: nextSpec,
-          grouping: {
-            ...view.grouping,
-            subGroupBy: propertyKey,
-          },
-        }
-      }),
-    ),
+    setFullNotesNode: (fullNotesNodeId) => set({ fullNotesNodeId }),
 
-  setViewSort: (sort) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const nextSpec =
-          view.spec.kind === 'sheet'
-            ? {
-                ...view.spec,
-                config: {
-                  ...view.spec.config,
-                  sortKey: sort?.key ?? null,
-                  sortDir: sort?.dir ?? 'asc',
-                },
-              }
-            : view.spec
-        return {
-          ...view,
-          spec: nextSpec,
-          grouping: {
-            ...view.grouping,
-            sort,
-          },
-        }
-      }),
-    ),
+    toggleHiddenType: (type) => filter({ hiddenTypes: toggle(get().hiddenTypes, type) }),
+    showAllTypes: () => filter({ hiddenTypes: new Set() }),
+    toggleHiddenEdgeLabel: (label) => filter({ hiddenEdgeLabels: toggle(get().hiddenEdgeLabels, label) }),
+    onlyEdgeLabel: (label, allLabels) =>
+      filter({ hiddenEdgeLabels: new Set(allLabels.filter((entry) => entry !== label)) }),
+    showAllEdgeLabels: () => filter({ hiddenEdgeLabels: new Set() }),
+    setHideUnconnectedByFilter: (hideUnconnectedByFilter) => filter({ hideUnconnectedByFilter }),
+    resetActiveViewFilters: () => editView((view) => ({ ...view, filter: createDefaultViewFilter() })),
 
-  setGroupOffset: (groupId, offset) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const nextOffsets = { ...view.grouping.groupOffsets }
-        if (!offset || (Math.abs(offset.x) < 0.5 && Math.abs(offset.y) < 0.5)) {
-          delete nextOffsets[groupId]
+    togglePinNodes: (nodeIds) =>
+      set((state) => {
+        if (nodeIds.length === 0) return state
+        const next = new Set(state.workingSetIds)
+        const allPinned = nodeIds.every((id) => next.has(id))
+        if (allPinned) {
+          for (const id of nodeIds) next.delete(id)
         } else {
-          nextOffsets[groupId] = { x: offset.x, y: offset.y }
+          for (const id of nodeIds) next.add(id)
         }
-        return {
+        return { workingSetIds: next }
+      }),
+
+    clearWorkingSet: () => set({ workingSetIds: new Set<string>() }),
+
+    setActiveLens: (activeLens) => set({ activeLens }),
+
+    setActiveMode: (mode) =>
+      set((state) => {
+        const next = typeof mode === 'function' ? mode(state.activeMode) : mode
+
+        if (next === null) {
+          if (state.activeInspection) return withoutInspection(state.views, state.activeViewId)
+          return switchView(state.views, GRAPH_VIEW_ID)
+        }
+
+        if (isInspectionMode(next)) {
+          return syncViewDerivedFields(state.views, state.activeViewId, next)
+        }
+
+        const nextSpec = exploreModeToViewConfig(next)
+        const activeView = getActiveView(state)
+
+        if (activeView.spec.kind === nextSpec.kind) {
+          const nextViews = state.views.map((view) =>
+            view.id === activeView.id ? { ...view, spec: nextSpec } : view,
+          )
+          return withoutInspection(nextViews, activeView.id)
+        }
+
+        const matching = findMatchingViewForSpec(state.views, nextSpec)
+        if (matching) {
+          const nextViews = state.views.map((view) =>
+            view.id === matching.id ? { ...view, pinned: true, spec: nextSpec } : view,
+          )
+          return switchView(nextViews, matching.id)
+        }
+
+        const id = generateViewId(nextSpec.kind)
+        const created = makeView(id, { name: defaultViewName(nextSpec), spec: nextSpec })
+        return switchView([...state.views, created], id)
+      }),
+
+    clearActiveMode: () => {
+      const state = get()
+      if (state.activeInspection !== null) {
+        state.clearInspection()
+      } else {
+        state.selectView(GRAPH_VIEW_ID)
+      }
+    },
+
+    setArrangePreview: (arrangePreview) => set({ arrangePreview }),
+
+    setStageCount: (stageCount) => set({ stageCount }),
+
+    setStageGroups: (stageGroups) => set({ stageGroups }),
+
+    toggleGroupRail: () => set((state) => ({ groupRailOpen: !state.groupRailOpen })),
+
+    setGroupRailOpen: (groupRailOpen) => set({ groupRailOpen }),
+
+    setSoloGroupId: (soloGroupId) => set({ soloGroupId }),
+
+    setActiveGroupId: (activeGroupId) => set({ activeGroupId }),
+
+    setWalkAnchor: (walkAnchor) => set({ walkAnchor }),
+
+    setDefaultItemStyle: (style) =>
+      set((state) =>
+        updateActiveView(state, (view) => ({
           ...view,
+          spec: resetColumnStyles(view.spec),
           grouping: {
             ...view.grouping,
-            groupOffsets:
-              Object.keys(nextOffsets).length > 0 ? nextOffsets : undefined,
+            defaultItemStyle: style,
+            // Reset per-group overrides when the user picks a view-wide Item Style.
+            groupItemStyles: undefined,
           },
-        }
-      }),
-    ),
+        })),
+      ),
 
-  setFreeNodeOffset: (groupId, nodeId, offset) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const nextAll = { ...view.grouping.freeNodeOffsets }
-        const nextGroup = { ...nextAll[groupId] }
-        if (!offset || (Math.abs(offset.x) < 0.5 && Math.abs(offset.y) < 0.5)) {
-          delete nextGroup[nodeId]
-        } else {
-          nextGroup[nodeId] = { x: offset.x, y: offset.y }
-        }
-        if (Object.keys(nextGroup).length > 0) {
-          nextAll[groupId] = nextGroup
-        } else {
-          delete nextAll[groupId]
-        }
-        return {
-          ...view,
-          grouping: {
-            ...view.grouping,
-            freeNodeOffsets:
-              Object.keys(nextAll).length > 0 ? nextAll : undefined,
-          },
-        }
-      }),
-    ),
+    setGroupItemStyle: (groupId, style) => {
+      if (getActiveView(get()).spec.kind === 'graph' && groupId.startsWith('type:entity:')) {
+        const type = groupId.slice('type:'.length) as EntityNodeType
+        editView((view) => ({ ...view, spec: updateGraphColumn(view.spec, type, { view: style }) }))
+      } else {
+        group({ groupItemStyles: { ...grouping().groupItemStyles, [groupId]: style } })
+      }
+    },
 
-  tidyGroup: (groupId) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const nextOffsets = { ...view.grouping.groupOffsets }
-        delete nextOffsets[groupId]
-        const nextFree = { ...view.grouping.freeNodeOffsets }
-        delete nextFree[groupId]
-        return {
-          ...view,
-          grouping: {
-            ...view.grouping,
-            groupOffsets:
-              Object.keys(nextOffsets).length > 0 ? nextOffsets : undefined,
-            freeNodeOffsets:
-              Object.keys(nextFree).length > 0 ? nextFree : undefined,
-          },
-        }
-      }),
-    ),
+    setSubGroupBy: (subGroupBy) => group({ subGroupBy }, { groupBy: subGroupBy }),
+    setViewSort: (sort) => group({ sort }, { sortKey: sort?.key ?? null, sortDir: sort?.dir ?? 'asc' }),
 
-  tidyView: () =>
-    set((state) =>
-      updateActiveView(state, (view) => ({
-        ...view,
-        grouping: {
-          ...view.grouping,
-          groupOffsets: undefined,
-          freeNodeOffsets: undefined,
+    setGroupOffset: (id, offset) =>
+      group({ groupOffsets: updateEntry(grouping().groupOffsets, id, savedOffset(offset)) }),
+
+    setFreeNodeOffset: (id, nodeId, offset) => {
+      const { freeNodeOffsets } = grouping()
+      const nodes = updateEntry(freeNodeOffsets?.[id], nodeId, savedOffset(offset))
+      group({ freeNodeOffsets: updateEntry(freeNodeOffsets, id, nodes) })
+    },
+
+    tidyGroup: (id) => {
+      const { groupOffsets, freeNodeOffsets } = grouping()
+      group({
+        groupOffsets: updateEntry(groupOffsets, id),
+        freeNodeOffsets: updateEntry(freeNodeOffsets, id),
+      })
+    },
+    tidyView: () => group({ groupOffsets: undefined, freeNodeOffsets: undefined }),
+
+    addManualFrame: (label, nodeIds) => {
+      const frames = grouping().frames ?? []
+      const number = frames.length + 1
+      const id = `frame-${Date.now().toString(36)}-${number}`
+      const name = label.trim() || `Frame ${number}`
+      group({ frames: [...frames, { id, label: name, nodeIds: [...new Set(nodeIds)], itemStyle: 'free' }] })
+    },
+    removeManualFrame: (id) => {
+      const frames = grouping().frames?.filter((frame) => frame.id !== id)
+      group({ frames: frames?.length ? frames : undefined })
+    },
+
+    revealNodesAcrossFilter: (nodeIds) =>
+      set((state) => {
+        if (nodeIds.length === 0) return state
+        const next = new Set(state.revealOverrideNodeIds)
+        for (const id of nodeIds) next.add(id)
+        return { revealOverrideNodeIds: next }
+      }),
+
+    clearRevealOverrides: () => set({ revealOverrideNodeIds: new Set<string>() }),
+
+    setNodeTypeBarExpanded: (nodeTypeBarExpanded) => set({ nodeTypeBarExpanded }),
+
+    initViewsForPreset: (presetId, doc) => {
+      const views = buildStarterViewsForPreset(presetId, doc)
+      set({
+        ...createInitialExploreState(),
+        ...syncViewDerivedFields(views, GRAPH_VIEW_ID, null),
+      })
+    },
+
+    pullProxy: (nodeId) =>
+      set((state) => {
+        const without = state.pulledProxyIds.filter((id) => id !== nodeId)
+        const next = [...without, nodeId].slice(-MAX_PULLED_PROXIES)
+        return { pulledProxyIds: next }
+      }),
+
+    dismissProxy: (nodeId) =>
+      set((state) => ({
+        pulledProxyIds: state.pulledProxyIds.filter((id) => id !== nodeId),
+      })),
+
+    clearProxies: () => set({ pulledProxyIds: [] }),
+
+    openSummon: (input) =>
+      set({
+        summon: {
+          sourceId: input.sourceId,
+          portId: input.portId,
+          direction: input.direction,
+          query: input.query ?? '',
+          verb: input.verb ?? '',
+          selectedIndex: input.selectedIndex ?? 0,
         },
+      }),
+
+    updateSummon: (patch) => set((state) => (state.summon ? { summon: { ...state.summon, ...patch } } : state)),
+
+    closeSummon: () => set({ summon: null }),
+
+    setHoveredProvenance: (hoveredProvenance) => set({ hoveredProvenance }),
+
+    setRadarMode: (radarMode) => set({ radarMode }),
+
+    openCommand: (tab) =>
+      set((state) => ({
+        commandOpen: true,
+        commandTab: tab ?? state.commandTab,
       })),
-    ),
 
-  addManualFrame: (label, nodeIds) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const existing = view.grouping.frames ?? []
-        const id = `frame-${Date.now().toString(36)}-${existing.length + 1}`
-        const trimmed = label.trim() || `Frame ${existing.length + 1}`
-        return {
-          ...view,
-          grouping: {
-            ...view.grouping,
-            frames: [
-              ...existing,
-              { id, label: trimmed, nodeIds: [...new Set(nodeIds)], itemStyle: 'free' },
-            ],
-          },
-        }
-      }),
-    ),
+    closeCommand: () => set({ commandOpen: false }),
 
-  removeManualFrame: (frameId) =>
-    set((state) =>
-      updateActiveView(state, (view) => {
-        const existing = view.grouping.frames ?? []
-        const next = existing.filter((frame) => frame.id !== frameId)
-        return {
-          ...view,
-          grouping: {
-            ...view.grouping,
-            frames: next.length > 0 ? next : undefined,
-          },
-        }
-      }),
-    ),
+    setHygieneOpen: (hygieneOpen) => set({ hygieneOpen }),
 
-  revealNodesAcrossFilter: (nodeIds) =>
-    set((state) => {
-      if (nodeIds.length === 0) return state
-      const next = new Set(state.revealOverrideNodeIds)
-      for (const id of nodeIds) next.add(id)
-      return { revealOverrideNodeIds: next }
-    }),
-
-  clearRevealOverrides: () =>
-    set({ revealOverrideNodeIds: new Set<string>() }),
-
-  setNodeTypeBarExpanded: (nodeTypeBarExpanded) => set({ nodeTypeBarExpanded }),
-
-  initViewsForPreset: (presetId, doc) => {
-    const views = buildStarterViewsForPreset(presetId, doc)
-    set({
-      ...createInitialExploreState(),
-      ...syncViewDerivedFields(views, GRAPH_VIEW_ID, null),
-    })
-  },
-
-  pullProxy: (nodeId) =>
-    set((state) => {
-      const without = state.pulledProxyIds.filter((id) => id !== nodeId)
-      const next = [...without, nodeId].slice(-MAX_PULLED_PROXIES)
-      return { pulledProxyIds: next }
-    }),
-
-  dismissProxy: (nodeId) =>
-    set((state) => ({
-      pulledProxyIds: state.pulledProxyIds.filter((id) => id !== nodeId),
-    })),
-
-  clearProxies: () => set({ pulledProxyIds: [] }),
-
-  openSummon: (input) =>
-    set({
-      summon: {
-        sourceId: input.sourceId,
-        portId: input.portId,
-        direction: input.direction,
-        query: input.query ?? '',
-        verb: input.verb ?? '',
-        selectedIndex: input.selectedIndex ?? 0,
-      },
-    }),
-
-  updateSummon: (patch) =>
-    set((state) =>
-      state.summon ? { summon: { ...state.summon, ...patch } } : state,
-    ),
-
-  closeSummon: () => set({ summon: null }),
-
-  setHoveredProvenance: (hoveredProvenance) => set({ hoveredProvenance }),
-
-  setRadarMode: (radarMode) => set({ radarMode }),
-
-  openCommand: (tab) =>
-    set((state) => ({
-      commandOpen: true,
-      commandTab: tab ?? state.commandTab,
-    })),
-
-  closeCommand: () => set({ commandOpen: false }),
-
-  setHygieneOpen: (hygieneOpen) => set({ hygieneOpen }),
-
-  resetExplore: () => set(createInitialExploreState()),
-}))
+    resetExplore: () => set(createInitialExploreState()),
+  }
+})
